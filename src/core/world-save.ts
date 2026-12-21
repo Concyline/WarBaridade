@@ -1,0 +1,149 @@
+/**
+ * Leitura segura do mundo salvo. Fica separado de world.ts porque game.ts importa este arquivo:
+ * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
+ * na carga (balance.ts precisa de game.ts pronto).
+ */
+import { parseGameState, SPECIES_IDS, type Resources } from "./game";
+import type { Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, WorldState } from "./world";
+import type { Tropa } from "./battle";
+
+type Obj = Record<string, unknown>;
+
+class SaveInvalido extends Error {}
+
+function exige(ok: unknown): asserts ok {
+  if (!ok) throw new SaveInvalido();
+}
+function obj(v: unknown): Obj {
+  exige(v && typeof v === "object" && !Array.isArray(v));
+  return v as Obj;
+}
+function lista<T>(v: unknown, ler: (item: Obj) => T, max = 200): T[] {
+  exige(Array.isArray(v) && v.length <= max);
+  return v.map((item) => ler(obj(item)));
+}
+function texto(v: unknown): string {
+  exige(typeof v === "string" && v.length <= 300);
+  return v;
+}
+function num(v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  exige(typeof v === "number" && Number.isFinite(v) && v >= min && v <= max);
+  return v;
+}
+function int(v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  exige(Number.isInteger(v));
+  return num(v, min, max);
+}
+function um<T extends string>(v: unknown, opcoes: readonly T[]): T {
+  exige(opcoes.includes(v as T));
+  return v as T;
+}
+function numeros(v: unknown, ids: readonly string[], min: number, max: number): Record<string, number> {
+  return Object.fromEntries(Object.entries(obj(v)).map(([id, n]) => {
+    exige(ids.includes(id));
+    return [id, num(n, min, max)];
+  }));
+}
+function recursos(v: unknown): Resources {
+  const r = obj(v);
+  return { patacas: num(r.patacas), madeira: num(r.madeira), comida: num(r.comida) };
+}
+function tropa(v: unknown): Tropa {
+  const bruto = obj(v);
+  const lida: Tropa = {};
+  for (const id of SPECIES_IDS) if (bruto[id] !== undefined) lida[id] = int(bruto[id], 0, 999);
+  return lida;
+}
+const vazia = (t: Tropa) => SPECIES_IDS.every((id) => !t[id]);
+
+/** Mundo validado, ou null se o save está ausente, estragado ou é de uma versão desconhecida. */
+export function parseWorld(raw: unknown): WorldState | null {
+  try {
+    return ler(obj(raw));
+  } catch (erro) {
+    if (erro instanceof SaveInvalido) return null;
+    throw erro;
+  }
+}
+
+function ler(w: Obj): WorldState {
+  exige(w.versao === 1);
+  const ultimoTurnoEm = texto(w.ultimoTurnoEm);
+  exige(Number.isFinite(new Date(ultimoTurnoEm).getTime()));
+
+  const idsIa = lista(w.ias, (ia) => texto(ia.id), 20);
+  const players = ["jogador", ...idsIa];
+  exige(new Set(players).size === players.length);
+  const player = (v: unknown) => um(v, players);
+  const iaId = (v: unknown) => um(v, idsIa);
+  const idsTerra = lista(w.territorios, (t) => texto(t.id));
+  exige(new Set(idsTerra).size === idsTerra.length);
+
+  const territorios = lista(w.territorios, (t): Territorio => {
+    exige(typeof t.capital === "boolean" && Array.isArray(t.vizinhos));
+    const lido: Territorio = {
+      id: texto(t.id), nome: texto(t.nome), x: num(t.x), y: num(t.y), capital: t.capital,
+      nivel: int(t.nivel, 0, 5), terreno: um(t.terreno, ["campo", "floresta", "forte", "mel"]),
+      dono: t.dono === null ? null : player(t.dono), guarnicao: tropa(t.guarnicao),
+      bonus: recursos(t.bonus), saque: recursos(t.saque), vizinhos: t.vizinhos.map((v) => um(v, idsTerra)),
+    };
+    // Fora as terras do jogador e as capitais, sempre há alguém de guarda (a batalha exige).
+    exige(lido.capital || lido.dono === "jogador" || !vazia(lido.guarnicao));
+    return lido;
+  });
+  for (const id of players) exige(territorios.filter((t) => t.capital && t.dono === id).length === 1);
+
+  const ias = lista(w.ias, (ia): PlayerIA => {
+    // A vila da IA usa os mesmos tipos da vila do jogador, então passa pelo mesmo leitor.
+    const vila = parseGameState({
+      villageName: null, resources: ia.recursos, troops: ia.tropa, buildings: ia.predios, lastTickAt: "",
+    });
+    exige(vila);
+    const v = ia.vinganca === null ? null : obj(ia.vinganca);
+    return {
+      id: texto(ia.id), vila: texto(ia.vila), chefe: texto(ia.chefe), cor: texto(ia.cor),
+      personalidade: um(ia.personalidade, ["amistoso", "oportunista", "agressivo", "comerciante"]),
+      especieFavorita: um(ia.especieFavorita, SPECIES_IDS),
+      recursos: vila.resources, tropa: vila.troops, predios: vila.buildings,
+      opiniao: numeros(ia.opiniao, players, -100, 100), agirNoTurno: int(ia.agirNoTurno), obraAteTurno: int(ia.obraAteTurno),
+      vinganca: v && { contra: player(v.contra), ateTurno: int(v.ateTurno) }, fala: texto(ia.fala),
+    };
+  }, 20);
+
+  return {
+    versao: 1, seed: int(w.seed, 0, 0xffffffff), rng: int(w.rng, 0, 0xffffffff), turno: int(w.turno), ultimoTurnoEm,
+    territorios, ias,
+    pactos: lista(w.pactos, (p): Pacto => {
+      const pacto: Pacto = {
+        tipo: um(p.tipo, ["alianca", "guerra", "tregua"]), a: player(p.a), b: player(p.b),
+        desdeTurno: int(p.desdeTurno), ateTurno: p.ateTurno === null ? null : int(p.ateTurno),
+      };
+      exige(pacto.a !== pacto.b);
+      return pacto;
+    }),
+    reputacao: numeros(w.reputacao, players, 0, 100),
+    marchas: lista(w.marchas, (m): Marcha => {
+      const marcha: Marcha = {
+        id: int(m.id), ia: iaId(m.ia), alvo: um(m.alvo, idsTerra), tropa: tropa(m.tropa),
+        chegaNoTurno: int(m.chegaNoTurno), motivo: um(m.motivo, ["ambicao", "vinganca", "traicao"]),
+      };
+      exige(!vazia(marcha.tropa) && !territorios.find((t) => t.id === marcha.alvo)!.capital);
+      return marcha;
+    }),
+    propostas: lista(w.propostas, (p): Proposta => ({
+      id: int(p.id), ia: iaId(p.ia), tipo: um(p.tipo, ["alianca", "paz", "troca", "cobranca"]),
+      oferece: recursos(p.oferece), pede: recursos(p.pede), expiraNoTurno: int(p.expiraNoTurno), texto: texto(p.texto),
+    })),
+    noticias: lista(w.noticias, (n): Noticia => ({
+      turno: int(n.turno),
+      tipo: um(n.tipo, [
+        "conquista", "ataqueFalhou", "marcha", "defesa", "perda", "alianca", "fimAlianca", "guerra", "paz",
+        "traicao", "presente", "proposta", "troca",
+      ]),
+      texto: texto(n.texto), quem: player(n.quem), alvo: n.alvo === null ? null : player(n.alvo),
+      territorio: n.territorio === null ? null : um(n.territorio, idsTerra),
+    })),
+    vergonhaAte: numeros(w.vergonhaAte, players, 0, Number.MAX_SAFE_INTEGER),
+    sossegoAteTurno: int(w.sossegoAteTurno), proximoId: int(w.proximoId),
+  };
+}

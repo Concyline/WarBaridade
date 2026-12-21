@@ -39,3 +39,19 @@
   - Saque padrão pela força do vencido; defesa vitoriosa ganha metade das Patacas. Marcha: 40 vagas.
   - Comida continua vindo de game.ts (javali 1,4 come um pouco mais que lobo 1,3).
 - Pendente / próximo passo: Áureo validar números e a captura quando o jogador defende; guardar a vergonha no GameState; reforço de aliados e retirada no meio da luta; ligar render e UI.
+
+### PASSAGEM — Thread 2 (Mapa e players de IA) — 21/12/2026
+- Entregue: mapa por seed com vizinhança, 4 players de IA com personalidade, economia e decisões por turno, marchas contra o jogador, propostas, traição, migração de saves. 48 testes novos (97 no total).
+- Arquivos: src/core/world.ts, world-save.ts, ai.ts, world.test.ts, ai.test.ts (novos); game.ts e balance.ts (alterados).
+- Contratos/tipos novos que outras threads devem usar:
+  - GameState.world?: WorldState (opcional). GameWithWorld = GameState com world garantido. JOGADOR = "jogador".
+  - Ao carregar: ensureWorld(state, { seed?, now? }). A cada atualização: applyProduction(state, agora) e depois advanceWorld(state, agora) -> { state, eventos, turnos }. Não chamar advanceWorld durante a batalha; os turnos atrasados rodam depois.
+  - runWorldTurn(state): roda 1 turno sem relógio (tutorial, testes).
+  - Atacar: attackStatus(state, terrId) -> null ou o motivo; prepareAttack(state, terrId, tropa) -> { ataque, defesa, opcoes } para createBattle; applyPlayerAttack(state, terrId, relatorio) já soma saque, tropa, posse, guerra e vergonha. Não chamar applyResult de novo.
+  - Defender: world.marchas; prepareDefense(state, marchaId, tropa?); applyPlayerDefense(state, marchaId, relatorio). Sem resposta, a tropa pronta luta sozinha.
+  - Acordos: world.propostas (alianca, paz, troca, cobranca); answerProposal(state, id, aceita) -> { state, ok, mensagem }.
+  - Mapa: world.territorios (x, y, capital, nivel, terreno, dono, guarnicao, bonus, saque, vizinhos), mapCells(world) dá os contornos, MAPA 1000x700, ILHA, territoriesOf, getTerritory, dayOrNight.
+  - Diplomacia: relation, pactBetween, alliesOf, setPact, changeOpinion, changeReputation, betray, wouldAlly, readyStrength; world.noticias para o jornal e ia.fala para o balão do chefe.
+  - Funções com GameState devolvem estado novo; setPact, changeOpinion, changeReputation e betray alteram o mundo recebido.
+- Valores provisórios: BALANCE.mundo e BALANCE.ia. Também: capital das IAs segura, terras do jogador sem guarnição própria, IA não toma a última terra de outra IA.
+- Pendente / próximo passo: ações do jogador na diplomacia (propor aliança, presentear, pedir paz, trair); ligar ensureWorld e advanceWorld na API e conferir se ela grava o campo world; telas de mapa e diplomacia; reforço de aliados na batalha.

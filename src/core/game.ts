@@ -1,3 +1,6 @@
+import type { WorldState } from "./world";
+import { parseWorld } from "./world-save";
+
 export const SPECIES_IDS = [
   "galinha",
   "ovelha",
@@ -53,6 +56,8 @@ export interface GameState {
   troops: TroopMap;
   buildings: Buildings;
   lastTickAt: string;
+  /** Mapa e players de IA. Saves antigos não têm: ensureWorld (ai.ts) cria. */
+  world?: WorldState;
 }
 
 export interface Rates extends Resources {
@@ -201,8 +206,21 @@ interface SplitRates {
   foodConsumption: number;
 }
 
+/** Bônus por minuto dos territórios do jogador. Sem mapa no save, é zero. */
+function territoryRates(state: GameState): Resources {
+  const total: Resources = { ...zero };
+  for (const territorio of state.world?.territorios ?? []) {
+    if (territorio.dono !== "jogador") continue;
+    total.patacas += territorio.bonus.patacas;
+    total.madeira += territorio.bonus.madeira;
+    total.comida += territorio.bonus.comida;
+  }
+  return total;
+}
+
 function splitRates(state: GameState): SplitRates {
   const species: Resources = { ...zero };
+  const lands = territoryRates(state);
   let foodConsumption = 0;
 
   for (const item of SPECIES) {
@@ -219,9 +237,9 @@ function splitRates(state: GameState): SplitRates {
   return {
     species,
     buildings: {
-      patacas: state.buildings.mint * 2,
-      madeira: state.buildings.sawmill * 3,
-      comida: state.buildings.farm * 4,
+      patacas: state.buildings.mint * 2 + lands.patacas,
+      madeira: state.buildings.sawmill * 3 + lands.madeira,
+      comida: state.buildings.farm * 4 + lands.comida,
     },
     foodConsumption,
   };
@@ -443,6 +461,9 @@ export function parseGameState(raw: unknown): GameState | null {
     return null;
   }
 
+  // Mapa ausente ou estragado não derruba a vila: o campo some e ensureWorld gera outro.
+  const world = state.world === undefined ? null : parseWorld(state.world);
+
   return {
     villageName:
       state.villageName === null || validateVillageName(state.villageName)
@@ -452,5 +473,6 @@ export function parseGameState(raw: unknown): GameState | null {
     troops,
     buildings: { commandCenter, farm, sawmill, mint },
     lastTickAt: state.lastTickAt,
+    ...(world ? { world } : {}),
   };
 }

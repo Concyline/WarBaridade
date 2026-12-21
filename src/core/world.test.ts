@@ -1,0 +1,156 @@
+import { describe, expect, test } from "bun:test";
+import { createWorld } from "./ai";
+import { BALANCE } from "./balance";
+import { createInitialGameState, SPECIES_IDS } from "./game";
+import {
+  betray, canReach, changeOpinion, getTerritory, ILHA, JOGADOR, mapCells, pactBetween, relation, setPact,
+  territoriesOf, territoryBonus, type WorldState,
+} from "./world";
+import { parseWorld } from "./world-save";
+
+const AGORA = new Date("2026-12-21T12:00:00.000Z");
+const SEEDS = Array.from({ length: 150 }, (_, i) => i * 7_919);
+const mundo = (seed = 1): WorldState => createWorld(seed, AGORA);
+const bichos = (t: Partial<Record<string, number>>) => Object.values(t).reduce<number>((a, n) => a + (n ?? 0), 0);
+
+describe("geração do mapa", () => {
+  test("mesma seed = mesmo mundo; outra seed = outro mapa", () => {
+    expect(mundo(42)).toEqual(mundo(42));
+    expect(mundo(42).territorios).not.toEqual(mundo(43).territorios);
+  });
+
+  test("em 150 seeds: ids e nomes únicos, mapa ligado e vizinhança de mão dupla", () => {
+    for (const seed of SEEDS) {
+      const { territorios } = mundo(seed);
+      expect(territorios.length).toBe(BALANCE.mundo.mapa.territorios + 5);
+      expect(new Set(territorios.map((t) => t.id)).size).toBe(territorios.length);
+      expect(new Set(territorios.map((t) => t.nome)).size).toBe(territorios.length);
+      const porId = new Map(territorios.map((t) => [t.id, t]));
+      const vistos = new Set(["capital"]);
+      for (const id of vistos) for (const v of porId.get(id)!.vizinhos) vistos.add(v);
+      expect(vistos.size).toBe(territorios.length);
+      for (const t of territorios) {
+        expect(t.vizinhos).not.toContain(t.id);
+        for (const v of t.vizinhos) expect(porId.get(v)!.vizinhos).toContain(t.id);
+      }
+    }
+  });
+
+  test("em 150 seeds: começo justo para o jogador e para as IAs", () => {
+    for (const seed of SEEDS) {
+      const w = mundo(seed);
+      const capital = getTerritory(w, "capital");
+      expect(capital.dono).toBe(JOGADOR);
+      expect(capital.vizinhos.length).toBeGreaterThanOrEqual(2);
+      for (const v of capital.vizinhos) {
+        const t = getTerritory(w, v);
+        expect([t.dono, t.nivel, t.terreno, t.capital]).toEqual([null, 1, "campo", false]);
+      }
+      for (const c of w.territorios.filter((t) => t.capital)) {
+        expect(c.vizinhos.some((v) => getTerritory(w, v).capital)).toBe(false);
+      }
+      for (const ia of w.ias) {
+        const terras = territoriesOf(w, ia.id);
+        expect(terras.length).toBe(BALANCE.mundo.mapa.territoriosPorIa);
+        expect(terras.some((t) => canReach(w, ia.id, t))).toBe(true);
+      }
+    }
+  });
+
+  test("toda terra comum tem guarda, saque e bônus; mais longe = mais forte e mais rica", () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      for (const t of mundo(seed).territorios.filter((item) => !item.capital)) {
+        expect(bichos(t.guarnicao)).toBeGreaterThan(0);
+        expect(bichos({ ...t.bonus })).toBeGreaterThan(0);
+        expect(t.saque.patacas).toBe(BALANCE.mundo.saquePorNivel[t.nivel]!);
+        const forca = SPECIES_IDS.reduce((a, id) => a + (t.guarnicao[id] ?? 0) * BALANCE.especies[id].forca, 0);
+        expect(Math.abs(forca - BALANCE.mundo.forcaPorNivel[t.nivel]!)).toBeLessThanOrEqual(15);
+      }
+    }
+  });
+
+  test("mapCells dá um pedaço da ilha para cada território, sem sobra", () => {
+    const area = (p: readonly { x: number; y: number }[]) =>
+      Math.abs(p.reduce((a, q, i) => { const r = p[(i + 1) % p.length]!; return a + q.x * r.y - r.x * q.y; }, 0)) / 2;
+    const w = mundo(5);
+    const formas = mapCells(w);
+    expect(Object.keys(formas)).toEqual(w.territorios.map((t) => t.id));
+    const soma = Object.values(formas).reduce((a, forma) => a + area(forma), 0);
+    expect(soma).toBeCloseTo(area(ILHA), 3);
+  });
+});
+
+describe("posse e diplomacia", () => {
+  test("bônus soma só as terras do dono", () => {
+    const w = mundo();
+    expect(territoryBonus(w, JOGADOR)).toEqual({ patacas: 0, madeira: 0, comida: 0 });
+    const [a, b] = getTerritory(w, "capital").vizinhos.map((id) => getTerritory(w, id));
+    a!.dono = JOGADOR;
+    b!.dono = JOGADOR;
+    expect(territoryBonus(w, JOGADOR).patacas).toBe(a!.bonus.patacas + b!.bonus.patacas);
+  });
+
+  test("relação segue a opinião, e o pacto manda mais que a opinião", () => {
+    const w = mundo();
+    changeOpinion(w, "cafune", JOGADOR, 100);
+    expect(relation(w, "cafune")).toBe("amizade");
+    setPact(w, "cafune", JOGADOR, "guerra");
+    expect(relation(w, "cafune")).toBe("guerra");
+    setPact(w, JOGADOR, "cafune", "alianca"); // a ordem dos nomes não importa
+    expect(relation(w, "cafune")).toBe("alianca");
+    expect(w.pactos).toHaveLength(1);
+    setPact(w, "cafune", JOGADOR, null);
+    changeOpinion(w, "cafune", JOGADOR, -999);
+    expect(relation(w, "cafune")).toBe("hostil");
+    expect(w.ias.find((ia) => ia.id === "cafune")!.opiniao[JOGADOR]).toBe(-100);
+  });
+
+  test("traição custa reputação com todos e o traído quer vingança", () => {
+    const w = mundo();
+    expect(betray(w, JOGADOR, "cafune")).toBe(false); // sem aliança não há traição
+    setPact(w, JOGADOR, "cafune", "alianca");
+    const antes = structuredClone(w);
+    expect(betray(w, JOGADOR, "cafune")).toBe(true);
+    expect(pactBetween(w, "cafune", JOGADOR)!.tipo).toBe("guerra");
+    expect(w.reputacao[JOGADOR]!).toBeLessThan(antes.reputacao[JOGADOR]!);
+    w.ias.forEach((ia, i) => expect(ia.opiniao[JOGADOR]!).toBeLessThan(antes.ias[i]!.opiniao[JOGADOR]!));
+    expect(w.ias.find((ia) => ia.id === "cafune")!.vinganca!.contra).toBe(JOGADOR);
+    expect(w.noticias[0]!.tipo).toBe("traicao");
+  });
+});
+
+describe("leitura do save", () => {
+  test("vai e volta por JSON sem perder nada", () => {
+    const w = mundo(9);
+    expect(parseWorld(JSON.parse(JSON.stringify(w)))).toEqual(w);
+  });
+
+  test("recusa mundo estragado", () => {
+    const estragos: Array<(w: any) => void> = [
+      (w) => { w.versao = 2; },
+      (w) => { w.ultimoTurnoEm = "ontem"; },
+      (w) => { w.territorios[1].dono = "ninguem"; },
+      (w) => { w.territorios[6].bonus.patacas = "muitas"; },
+      (w) => { w.territorios.find((t: any) => !t.capital).guarnicao = {}; },
+      (w) => { w.territorios[0].dono = "encrenca"; }, // roubar a capital do jogador
+      (w) => { w.ias[0].tropa.urso.count = -1; },
+      (w) => { w.ias[0].personalidade = "fofo"; },
+      (w) => { delete w.pactos; },
+      (w) => { w.marchas = [{ id: 1, ia: "encrenca", alvo: "capital", tropa: { lobo: 3 }, chegaNoTurno: 1, motivo: "ambicao" }]; },
+    ];
+    for (const estragar of estragos) {
+      const w = JSON.parse(JSON.stringify(mundo()));
+      estragar(w);
+      expect(parseWorld(w)).toBeNull();
+    }
+    for (const lixo of [null, undefined, 3, "mundo", [], {}]) expect(parseWorld(lixo)).toBeNull();
+  });
+
+  test("a IA começa com a mesma vila do jogador", () => {
+    const vila = createInitialGameState(AGORA);
+    for (const ia of mundo().ias) {
+      expect(ia.predios).toEqual(vila.buildings);
+      expect(ia.tropa).toEqual(vila.troops);
+    }
+  });
+});

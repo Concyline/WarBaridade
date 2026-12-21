@@ -1,6 +1,6 @@
 /**
- * BALANCE: todas as constantes PROVISÓRIAS de tropa e batalha.
- * Áureo valida os números; nenhuma regra em battle.ts tem número escondido.
+ * BALANCE: todas as constantes PROVISÓRIAS de tropa, batalha, mapa e players de IA.
+ * Áureo valida os números; nenhuma regra em battle.ts, world.ts ou ai.ts tem número escondido.
  *
  * Unidades:
  * - tempo de batalha em milissegundos (sufixo `Ms`);
@@ -149,5 +149,111 @@ export const BALANCE = {
     /** Defesa vitoriosa cata só parte das Patacas que o atacante deixou cair. */
     saqueDefesa: 0.5,
     eventosNoRelatorio: 12,
+  },
+
+  /** Mapa de territórios e turnos do mundo (world.ts). Força = a mesma de troopStrength. */
+  mundo: {
+    /** Um turno de mundo a cada tantos minutos. Ausência longa simula no máximo `maxTurnosDeUmaVez`. */
+    turnoMin: 10, maxTurnosDeUmaVez: 48,
+    /** Um dia do mundo; a primeira metade é dia, a segunda é noite. */
+    turnosPorDia: 24,
+    mapa: {
+      territorios: 12, territoriosPorIa: 2, sorteiosPorPonto: 30, tentativas: 60,
+      /** Fronteira menor que isto é só uma quina: não conta como vizinho. */
+      fronteiraMin: 22,
+    },
+    /** Índice = nível do território (o 0 é a capital). */
+    forcaPorNivel: [0, 180, 380, 650, 950, 1_300],
+    saquePorNivel: [0, 180, 320, 520, 850, 1_300],
+    saqueMadeira: 0.7, saqueComida: 0.6,
+    /** Soma do bônus de produção por minuto, repartida conforme o terreno. */
+    bonusPorNivel: [0, 8, 14, 22, 30, 45],
+    bonusPorTerreno: {
+      campo: { patacas: 0.5, madeira: 0, comida: 0.5 },
+      floresta: { patacas: 0.3, madeira: 0.7, comida: 0 },
+      forte: { patacas: 0.5, madeira: 0.4, comida: 0.1 },
+      mel: { patacas: 0.4, madeira: 0, comida: 0.6 },
+    },
+    /** A cada tantos turnos, guarnição de terra sem dono ganha um bicho até voltar à força do nível. */
+    guarnicaoCresceCada: 6,
+    /** Peso extra da paliçada quando a IA calcula o risco. */
+    forteVale: 1.25,
+    reputacaoInicial: 60, reputacaoVoltaCada: 4,
+    noticiasGuardadas: 30,
+  },
+
+  /** Players de IA (ai.ts). Durações em turnos de mundo. */
+  ia: {
+    camasBase: 24, camasPorCentro: 6, treinosPorTurno: 2,
+    /** Obra para sair do nível N ocupa a vila da IA por N vezes este número de turnos. */
+    obraTurnosPorNivel: 2,
+    /** Guarda desejada em cada terra: força do nível, mais esta fração por nível do Centro do Chefe. */
+    guardaPorCentro: 0.02, reforcosPorTurno: 2,
+    /**
+     * Quem tem terra demais fica mais cauteloso: soma no `risco` por território além de
+     * `terrasTranquilas`. Não vale contra o jogador.
+     */
+    terrasTranquilas: 2, cautelaPorTerra: 0.25,
+    /** Nível do Centro do Chefe exigido para treinar os fortes (a espécie favorita não precisa). */
+    centroMinimo: { galinha: 1, ovelha: 1, coruja: 1, javali: 2, lobo: 2, urso: 3 },
+    /** Fração da tropa a mais no trabalho quando falta comida. */
+    fomeTrabalhaMais: 0.3,
+    /** Parte dos sobreviventes que fica de guarda no território tomado. */
+    ficaDeGuarda: 0.5,
+    /** Sobra de força que a IA leva além da defesa calculada. */
+    margemDaMarcha: 1.35,
+    amizade: 30, hostil: -30,
+    /** Opinião volta 1 ponto para o jeito natural da IA a cada tantos turnos. */
+    opiniaoVoltaCada: 3,
+    maxAliancas: 2, reputacaoParaAlianca: 35, aliancaAcabaAbaixoDe: 0,
+    guerraDura: 18, treguaDura: 18, vingancaDura: 24, vingancaRisco: 0.7,
+    opiniaoAtacado: -30, opiniaoAlianca: 10, opiniaoRecusa: -4, opiniaoTroca: 5, opiniaoPresente: 3,
+    traicao: { reputacao: -40, vitima: -100, outros: -25 },
+    propostaVale: 6, maxPropostas: 3,
+    cobranca: { patacas: 120, opiniaoPaga: 8, opiniaoRecusa: -15 },
+    troca: { minimo: 60, passo: 30, passos: 4 },
+    presente: { fracao: 0.2, maximo: 120 },
+    contraJogador: {
+      /** Turnos entre o aviso e a chegada da marcha. */
+      aviso: 3,
+      /** Sossego no começo do jogo e entre um ataque e outro. */
+      primeiroAtaque: 24, intervalo: 12,
+      /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
+      forcaMinima: 120, forcaVinganca: 1,
+    },
+    /**
+     * Pesos de cada decisão (maior = mais vontade). `risco` = quantas vezes mais forte que a defesa
+     * a IA precisa estar para atacar. `trair` só conta se o aliado estiver mais fraco que `traiSeRazao`.
+     */
+    personalidades: {
+      amistoso: {
+        trabalha: 0.6, agir: [6, 11], opiniaoBase: 15,
+        predios: { commandCenter: 1, farm: 1.5, sawmill: 1, mint: 1 },
+        atacarLivre: 0.35, atacarDono: 0, emGuerra: 0.5, risco: 1.5, forcaJogador: 0.6,
+        alianca: 1, aliancaOpiniao: 10, exigeForca: false,
+        troca: 0.3, presente: 1.1, cobrar: 0, paz: 2, trair: 0, traiSeRazao: 0,
+      },
+      oportunista: {
+        trabalha: 0.5, agir: [5, 10], opiniaoBase: 0,
+        predios: { commandCenter: 1.2, farm: 1, sawmill: 1, mint: 1.2 },
+        atacarLivre: 0.8, atacarDono: 0.7, emGuerra: 0.8, risco: 1.8, forcaJogador: 0.75,
+        alianca: 0.9, aliancaOpiniao: -5, exigeForca: true,
+        troca: 0.4, presente: 0, cobrar: 0, paz: 0.9, trair: 1.6, traiSeRazao: 0.7,
+      },
+      agressivo: {
+        trabalha: 0.45, agir: [5, 10], opiniaoBase: -20,
+        predios: { commandCenter: 1.5, farm: 1.3, sawmill: 0.8, mint: 1 },
+        atacarLivre: 1, atacarDono: 1.3, emGuerra: 1.6, risco: 1.05, forcaJogador: 0.85,
+        alianca: 0.3, aliancaOpiniao: 25, exigeForca: true,
+        troca: 0, presente: 0, cobrar: 0.6, paz: 0.2, trair: 0.6, traiSeRazao: 0.5,
+      },
+      comerciante: {
+        trabalha: 0.7, agir: [6, 11], opiniaoBase: 8,
+        predios: { commandCenter: 1, farm: 1, sawmill: 1.2, mint: 1.8 },
+        atacarLivre: 0.4, atacarDono: 0.12, emGuerra: 0.6, risco: 1.6, forcaJogador: 0.6,
+        alianca: 0.7, aliancaOpiniao: 5, exigeForca: false,
+        troca: 1.5, presente: 0.1, cobrar: 0, paz: 1.6, trair: 0.1, traiSeRazao: 0.4,
+      },
+    },
   },
 } as const;
