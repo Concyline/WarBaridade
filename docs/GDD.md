@@ -9,10 +9,10 @@
 | Gênero | Estratégia medieval: construção de aldeia + gestão de recursos + diplomacia/alianças + guerra por conquista |
 | Tom | Épico e divertido, cartunesco, acessível — bárbaros são **animais engraçados** |
 | Referência visual principal | Key art do projeto: castelo/aldeia, tropas marchando, paleta quente (madeira, pedra, dourado, verde e vermelho). **Ajuste necessário:** o bárbaro em primeiro plano vira um animal engraçado e carismático (nova arte/conceitos de personagem) |
-| Plataforma | **A definir** — ver §13 |
-| Engine | **A definir** — ver §13 |
-| Público-alvo | **A definir** — hipótese inicial em §4 |
-| Status | Rascunho v0.3 — concepção e decisões pré-tecnologia registradas; tecnologia (plataforma/engine/backend) a definir na próxima etapa |
+| Plataforma | **Web (navegador)** — ver §13 e [TECNOLOGIA.md](TECNOLOGIA.md) |
+| Engine | **Browser (HTML5): Canvas 2D + DOM em TypeScript, sem engine nativa** — ver §13 |
+| Público-alvo | Família 10+ (§4) |
+| Status | Rascunho v0.3 — concepção registrada; plataforma/engine browser definidas, backend multiplayer real na fase 2+ |
 | Data | 2026-12-21 |
 
 ---
@@ -208,20 +208,11 @@ O tutorial termina com o jogador liberado para o modo livre (vila, mapa e diplom
 - **Humor visual/sonoro:** animações idle, de vitória e de derrota cômicas; sons cartoon dos animais; nada de gore — a graça está na expressão e no timing.
 - **Humor como mecânica (definido por Áureo):** a comédia altera o jogo e deve ser legível como regra, por exemplo: cacarejo que atordoa/desorganiza (§3.1), javali que bate na parede e fica tonto, urso distraído por mel, ovelha tosquiada após o casulo quebrar e coruja sonolenta de dia. Regra: a piada pode atrapalhar quem a sofre, mas o jogador sempre entende por quê — humor nunca vira ruído que esconde a tática.
 - **Áudio (definido por Áureo): sons-assinatura por espécie** sobre trilha medieval animada — cacarejo da Galinha, balido da Ovelha, piada/suspiro da Coruja, ronco do Javali, uivo do Lobo e rugido/mel do Urso — além de efeitos cartunescos de construção/combate e identidade sonora para diplomacia (acordo vs. traição). Cada espécie deve ser reconhecível de olhos fechados.
-- **Direção visual (definido por Áureo): 2D ilustrado** — sprites cartunescos como as artes/sprite sheets dos 6 bichos já geradas, e vila/mapa em 2D legível. Plataforma/engine (definidos depois) devem servir a essa direção, não o contrário.
+- **Direção visual (definido por Áureo): 2D ilustrado** — sprites cartunescos como as artes/sprite sheets dos 6 bichos já geradas, e vila/mapa em 2D legível. A plataforma/engine definida (§13: browser) serve a essa direção, não o contrário.
 
-## 10. Requisitos técnicos (a definir)
+## 10. Requisitos técnicos — decisão: só browser
 
-Critérios para escolher plataforma + engine:
-
-| Critério | Pergunta-guia |
-|---|---|
-| Onde joga | PC, web, mobile? Onde está o público de Áureo? |
-| Multiplayer | Alianças com jogadores reais exigem backend/servidor; só IA dispensa |
-| Equipe e prazo | Quem desenvolve, em quanto tempo, com quais ferramentas conhecidas? |
-| Arte | Pipeline 2D ilustrado favorece portabilidade; 3D exige outro custo |
-
-Opções prováveis (decidir com Áureo, sem assumir): **Godot** (leve, 2D forte, PC/web/mobile), **Unity** (mobile/multiplayer mais maduro, custo de licença), **Web/HTML5** (protótipo rápido no navegador). Ver §16.
+**Decidido: o jogo roda só no browser; não há engine nativa.** O browser é a plataforma e a engine (HTML5: Canvas 2D + DOM em React + TypeScript/Vite, Web Audio, estado da vila salvo pela API na conta do jogador). A aplicação é publicada na **Vercel** (front estático); a **API roda em Bun + TypeScript com dados no Turso** (libSQL), em processo separado para o multiplayer real da fase 2+. Detalhes e justificativa: **[TECNOLOGIA.md](TECNOLOGIA.md)**.
 
 ## 11. MVP — primeira versão jogável
 
@@ -239,7 +230,7 @@ Objetivo: provar o loop completo jogável em escala mínima, divertido, antes de
 
 **Fica fora do MVP (fase 2+)**
 - Evolução completa Vila→Cidade→Império, corrida ao Rei do Mundo e seu imposto periódico
-- Multiplayer PvP com jogadores reais, chat de aliança e ranking global (o MVP roda com players de IA; o multiplayer real vem depois que a tecnologia for definida)
+- Multiplayer PvP com jogadores reais, chat de aliança e ranking global (o MVP roda no browser com players de IA; o backend multiplayer real vem na fase 2+ — ver [TECNOLOGIA.md](TECNOLOGIA.md))
 - Monetização, passe de batalha, eventos sazonais
 - Árvore completa de prédios/unidades e campanha roteirizada longa
 
@@ -255,11 +246,11 @@ Objetivo: provar o loop completo jogável em escala mínima, divertido, antes de
 
 ## 13. Plataforma e engine
 
-**Decisão pendente.** Registrar aqui quando Áureo escolher, com justificativa (público, multiplayer, custo, prazo).
+**Decidido: só browser, sem engine nativa.** Plataforma web responsiva (desktop/mobile, HTTPS); engine = HTML5 no navegador — Canvas 2D para aldeia/mapa/batalha e sprites, DOM para as telas de gestão/diplomacia, React + TypeScript + Vite, Web Audio e estado da vila salvo pela API na conta do jogador. **Aplicação na Vercel** (front estático), **API em Bun + TypeScript** (HTTP/JSON, processo separado; WebSocket na fase 2+) e **dados no Turso** (libSQL via `@libsql/client`) para conta/save online e multiplayer real na fase 2+. Justificativa completa e estrutura prevista do código: **[TECNOLOGIA.md](TECNOLOGIA.md)**.
 
 ## 14. Questões abertas (decidir com Áureo)
 
-1. **Plataforma e engine:** PC, web, mobile? Godot, Unity ou web puro?
+1. **Plataforma e engine (decidido):** só browser — HTML5/Canvas 2D + DOM em TypeScript, sem engine nativa (§13, [TECNOLOGIA.md](TECNOLOGIA.md)).
 2. **Multiplayer (decidido: multiplayer + players de IA):** como os players de IA se comportam (nomes, personalidades, dificuldade) e como/sob que critério a IA vai saindo conforme jogadores reais entram (§6.5)?
 3. **Combate híbrido (decidido):** o que ainda falta definir é o detalhamento — formação/posicionamento pré-batalha conta quanto, e quais são os tempos de recarga e janelas de ativação dos superpoderes (§6.3)?
 4. **É 2D ou 3D?** A key art é ilustrada — manter esse visual 2D?
