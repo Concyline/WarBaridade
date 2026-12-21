@@ -31,7 +31,24 @@
 - **[GDD — Game Design Document](docs/GDD.md)** — pitch, tema, pilares, sistemas, economia, progressão/jornada ao trono, MVP, roadmap e questões abertas.
 - **[Pesquisa de similares e diferencial](docs/PESQUISA-SIMILARES.md)** — Clash of Clans, Rise of Kingdoms, Tribal Wars, Forge of Empires e The Battle Cats; o que cada um tem e onde mora o diferencial do WarBaridade.
 - **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) e sprite sheets de movimento dos 6 bichos.
+- **[Tecnologia](docs/TECNOLOGIA.md)** — decisão da branch `TEC`: só browser (HTML5/Canvas 2D + DOM, React + TypeScript + Vite), sem engine nativa; aplicação na Vercel, API em Bun e dados no Turso (multiplayer real na fase 2+).
+
+## ▶️ Rodando o starter
+
+Requer [Bun](https://bun.sh) instalado. Na primeira vez:
+
+```bash
+cp .env.example .env.local   # ajuste TURSO_* só para produção; no dev o banco é local
+bun install
+bun run dev                  # API Bun em localhost:3000 + Vite em localhost:5173
+```
+
+- Acesse **http://localhost:5173**: crie conta (`nickname` + senha), nomeie sua vila e aloque a tropa entre trabalhar, ficar pronta ou reserva. O progresso salva na API (banco local em dev: `data/warbaridade.db`).
+- **Dev nunca grava no Turso:** as credenciais só valem com `NODE_ENV=production` (deploy da API) ou `WARBARIDADE_USE_TURSO=1` explícito — ver [TECNOLOGIA.md](docs/TECNOLOGIA.md).
+- **Build de produção:** `bun run build` gera `dist/`; `bun run start` sobe a API Bun servindo a tela principal em `GET /` e a API em `/api/*`.
+- **Deploy:** front estático na **Vercel** (build `bun run build`, saída `dist/`, `VITE_API_BASE_URL` = URL pública da API) e API Bun separada com `NODE_ENV=production`, Turso via `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`, `WEB_ORIGIN` = domínio da Vercel e `SESSION_COOKIE_SAMESITE=None`.
+- Testes: `bun run test` · typecheck + build: `bun run build`.
 
 ## 🚧 Status
 
-Concepção e decisões pré-tecnologia registradas (v0.3). Plataforma, engine e arquitetura multiplayer/backend serão definidos na próxima etapa — veja §14 do GDD.
+Starter jogável na branch `TEC` (login validado na API, vila nomeável, economia por tempo, tropa trabalhando/pronta/reserva e construções evolutivas) — ainda **sem** batalha, mapa, diplomacia, tutorial, treino/tempo de construção e WebSocket: são as próximas fatias do MVP (§11 do GDD). Tecnologia definida (v0.3) — veja §13 do GDD e [TECNOLOGIA.md](docs/TECNOLOGIA.md).
