@@ -18,3 +18,24 @@
 - Contratos/tipos novos: prédios "barracks" e "lodge" (saves antigos entram com nível 1); GameState ganha clock, obras, fila, terr, ias, ataque, ofertas. TroopGroup não mudou (count/working/standbyMode). Funções a portar: advance, calcRates, aplicarBatalha, criarBatalha, passoBatalha, usarPoder.
 - Valores provisórios: tudo em BALANCE (ritmo, custos, camas, combate, perdas, saque, diplomacia, meta).
 - Pendente / próximo passo: Áureo jogar e validar números e sons; portar CORE, IA e BATALHA para src/core/*.ts; trocar os desenhos pelas artes dos bichos.
+
+### PASSAGEM — Thread 1 (Core da batalha) — 21/12/2026
+- Entregue: batalha híbrida em TypeScript puro, determinística (seed + ticks de 50 ms), com 6 poderes, 6 fraquezas, cerco dos fracos, 4 terrenos, IA de poderes, relatório, derrota leve e captura. 49 testes.
+- Arquivos: src/core/balance.ts, src/core/battle.ts, src/core/battle.test.ts. game.ts não mudou.
+- Contratos/tipos novos que outras threads devem usar:
+  - createBattle(ataque: Tropa, defesa: Tropa, { diaOuNoite, seed?, terreno?, ia?, envergonhados?, saque?, captura?, nomes? }): BattleState. ia = lados que usam poder sozinhos; padrão ["defesa"].
+  - step(state, dtMs): altera o próprio state; aceita qualquer dt.
+  - triggerPower(state, lado, especie): boolean. lado = "ataque" | "defesa".
+  - isOver(state): boolean; result(state): RelatorioBatalha | null.
+  - RelatorioBatalha: vencedor, perdedor, motivo, duracaoMs, conquista, ataque/defesa { enviados, caidos, perdas, sobreviventes, saldo }, capturados, saque, vergonha { lado, forca, duracaoMin }, resumo, eventosComicos: string[].
+  - Render: state.unidades (x, y, vida, vidaMax, especie, lado, oculto), CAMPO 900x520 (ataque à esquerda), unitPose(u), state.mel, state.palicada, drainEvents(state) uma vez por quadro (som, balão de fala, dano, onda, flecha, parede...).
+  - UI: powerStatus(state, lado, especie) { disponivel, pronto, faltaMs, totalMs }, armyHealth(state, lado) de 0 a 1, isGoodMoment (dica do tutorial), troopStrength (risco), troopSlots (vagas).
+  - Vila: readyTroops(troops) diz quem pode lutar; applyResult(troops, relatorio, lado) devolve o TroopMap novo. O saque é somado por quem chama.
+- Valores provisórios: tudo em BALANCE (src/core/balance.ts).
+  - Golpe (s), galinha a urso: 0,6 / 0,9 / 1,3 / 1,8 / 2,0 / 3,2. Recarga (s): 8 / 10 / 12 / 15 / 16 / 21. Treino (min): 3 / 4 / 6 / 10 / 11 / 16.
+  - Vida, dano, alcance, velocidade, custo, vagas, força e efeitos de cada poder.
+  - Perdas: 60% dos caídos do perdedor e 35% dos do vencedor. Vergonha: -10% por 15 min.
+  - Cerco: 4 ou mais bichos mais fracos em volta. Rendição: abaixo de 12% da saúde. Limite: 100 s.
+  - Saque padrão pela força do vencido; defesa vitoriosa ganha metade das Patacas. Marcha: 40 vagas.
+  - Comida continua vindo de game.ts (javali 1,4 come um pouco mais que lobo 1,3).
+- Pendente / próximo passo: Áureo validar números e a captura quando o jogador defende; guardar a vergonha no GameState; reforço de aliados e retirada no meio da luta; ligar render e UI.
