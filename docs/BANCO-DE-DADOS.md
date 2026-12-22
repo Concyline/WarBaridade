@@ -19,7 +19,7 @@ Decidido em `databaseConfig()` (`api/db.ts:26`), nesta ordem:
 | Produção sem banco configurado | A API não sobe (exceto com `ALLOW_LOCAL_DB=1`) |
 | Qualquer outro caso | Arquivo local `data/warbaridade.db` |
 
-**Atenção:** ao subir, a API chama `initDb()` (`api/server.ts:47`), que cria as tabelas que faltam e tenta adicionar
+**Atenção:** ao subir, a API chama `initDb()` (`api/server.ts:41`), que cria as tabelas que faltam e tenta adicionar
 a coluna `version`. Ligar o servidor com o Turso ativo, portanto, já pode escrever no banco.
 
 ## Diagrama
@@ -139,9 +139,9 @@ Ela conta gravações. **Não** é a versão do formato do save.
 | `createGameState` (239) | `game_states` | INSERT; nunca grava por cima | Só `readVersionedGameState` |
 
 - **Jogo novo:** `/api/jogo` e `/api/aldeia` chegam a `handleGameRequest` (`api/jogo.ts`) por `gameDeps`
-  (`api/server.ts:284`), que converte o id de texto para número.
-- **Rotas antigas:** `mutateGame` (`api/server.ts:239`) atende nome da vila, tropas e evolução de prédio.
-- **Leitura da sessão:** `tickedState` (`api/server.ts:254`) só grava a produção se passaram 5 minutos ou mais.
+  (`api/server.ts:278`), que converte o id de texto para número.
+- **Rota antiga:** `mutateGame` (`api/server.ts:233`) atende `PUT /api/game/village` (nome da vila).
+- **Leitura da sessão:** `tickedState` (`api/server.ts:248`) só grava a produção se passaram 5 minutos ou mais.
 
 Toda alteração de um save que já existe passa pela trava de versão.
 
@@ -153,10 +153,7 @@ vila abre e o jogo cria outro mapa.
 
 ## Pontos de atenção
 
-1. **As rotas antigas ainda aceitam pedidos.** `PUT /api/game/troops` e `POST /api/game/buildings/:id/upgrade` não apagam
-   dados, mas pulam regras novas: a obra sai na hora, sem fila, e a tropa troca de função sem descanso. A tela já não
-   usa essas rotas.
-2. **`initDb()` não corrige tabelas diferentes.** `CREATE TABLE IF NOT EXISTS` ignora uma tabela que já existe, mesmo com
+1. **`initDb()` não corrige tabelas diferentes.** `CREATE TABLE IF NOT EXISTS` ignora uma tabela que já existe, mesmo com
    outras colunas. Só `version` tem migração.
 
 ## Conferência com o Turso

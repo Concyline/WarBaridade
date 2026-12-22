@@ -111,6 +111,14 @@ describe("servidor: jogo ligado à conta", () => {
     expect(salvo.tutorial).toEqual(dados.state.tutorial);
   });
 
+  test("os atalhos antigos de obra e tropa não existem mais", async () => {
+    const { id, cookie } = await cadastrar("leo_teste");
+    const antes = linha(id);
+    expect((await pedir("POST", "/api/game/buildings/farm/upgrade", cookie)).status).toBe(404);
+    expect((await pedir("PUT", "/api/game/troops", cookie, { troops: JSON.parse(antes!.state_json).troops })).status).toBe(404);
+    expect(linha(id)).toEqual(antes);
+  });
+
   test("sem sessão: 401", async () => {
     expect((await pedir("GET", "/api/jogo")).status).toBe(401);
     expect((await renomear("", 1, "Vila Mel")).status).toBe(401);

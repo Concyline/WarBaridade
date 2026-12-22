@@ -31,16 +31,10 @@ import {
 } from "./db.ts";
 import { handleGameRequest, type GameDeps } from "./jogo.ts";
 import {
-  BUILDINGS,
-  MAX_BUILDING_LEVEL,
   applyProduction,
-  buildingCost,
-  canAfford,
   calculateRates,
-  parseTroopAllocation,
   validateVillageName,
   villageNameError,
-  type BuildingId,
   type GameState,
 } from "../src/core/game.ts";
 
@@ -459,49 +453,6 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
         };
       }
       return { state: { ...state, villageName }, value: villageName };
-    });
-    if ("error" in outcome) return errorResponse(request, outcome.status, outcome.error, outcome.fields);
-    return json(request, gamePayload(outcome.state));
-  }
-
-  if (method === "PUT" && pathname === "/api/game/troops") {
-    const body = await readJson(request);
-    const outcome = await mutateGame(user.id, (state) => {
-      const troops = parseTroopAllocation(body?.troops, state.troops);
-      if (!troops) return { error: "Alocação de tropas inválida.", status: 400 };
-      return { state: { ...state, troops }, value: troops };
-    });
-    if ("error" in outcome) return errorResponse(request, outcome.status, outcome.error, outcome.fields);
-    return json(request, gamePayload(outcome.state));
-  }
-
-  const buildingMatch = pathname.match(/^\/api\/game\/buildings\/([^/]+)\/upgrade$/);
-  if (method === "POST" && buildingMatch) {
-    const buildingId = buildingMatch[1] as BuildingId;
-    if (!BUILDINGS.some((building) => building.id === buildingId)) {
-      return errorResponse(request, 404, "Construção não encontrada.");
-    }
-    const outcome = await mutateGame(user.id, (state) => {
-      const level = state.buildings[buildingId];
-      if (level >= MAX_BUILDING_LEVEL) {
-        return { error: "Esta construção já está no nível máximo.", status: 400 };
-      }
-      const cost = buildingCost(buildingId, level);
-      if (!canAfford(state.resources, cost)) {
-        return { error: "Recursos insuficientes para evoluir esta construção.", status: 400 };
-      }
-      return {
-        state: {
-          ...state,
-          resources: {
-            patacas: state.resources.patacas - cost.patacas,
-            madeira: state.resources.madeira - cost.madeira,
-            comida: state.resources.comida - cost.comida,
-          },
-          buildings: { ...state.buildings, [buildingId]: level + 1 },
-        },
-        value: buildingId,
-      };
     });
     if ("error" in outcome) return errorResponse(request, outcome.status, outcome.error, outcome.fields);
     return json(request, gamePayload(outcome.state));
