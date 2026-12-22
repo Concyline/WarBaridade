@@ -28,7 +28,7 @@ import {
 import { FALAS } from "./diplomacy-text";
 import {
   applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL,
-  SPECIES_IDS, type BuildingId, type GameState, type SpeciesId, type TroopMap,
+  SPECIES_IDS, type GameState, type SpeciesId, type TroopMap,
 } from "./game";
 import {
   addNews, alliesOf, betray, canReach, changeOpinion, changeReputation, dayOrNight, garrisonStrength, generateMap,
@@ -227,6 +227,8 @@ const comoVila = (ia: PlayerIA): GameState => ({
   lastTickAt: new Date(0).toISOString(),
 });
 
+type PredioDaIA = keyof (typeof BALANCE.ia.personalidades)["amistoso"]["predios"];
+
 const contar = (tropas: TroopMap): Tropa =>
   Object.fromEntries(SPECIES_IDS.map((id) => [id, tropas[id].count])) as Tropa;
 
@@ -245,8 +247,9 @@ function cuidarDaVila(w: WorldState, ia: PlayerIA): void {
 
   // 2. Construir: o prédio mais atrasado para o gosto desta IA (com fome, Fazenda primeiro)
   const niveis = ia.predios;
-  const gosto = (id: BuildingId) => niveis[id] / (jeito.predios[id] * (id === "farm" && faltaComida ? 3 : 1));
-  const obra = (Object.keys(jeito.predios) as BuildingId[])
+  // A IA não tem Quartel nem Alojamento próprios: as camas dela saem de camasBase e camasPorCentro.
+  const gosto = (id: PredioDaIA) => niveis[id] / (jeito.predios[id] * (id === "farm" && faltaComida ? 3 : 1));
+  const obra = (Object.keys(jeito.predios) as PredioDaIA[])
     .filter((id) => niveis[id] < MAX_BUILDING_LEVEL && (id === "commandCenter" || niveis[id] <= niveis.commandCenter))
     .sort((a, b) => gosto(a) - gosto(b))[0];
   if (obra && w.turno >= ia.obraAteTurno) {

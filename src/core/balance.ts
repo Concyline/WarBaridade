@@ -1,13 +1,14 @@
 /**
- * BALANCE: todas as constantes PROVISÓRIAS de tropa, batalha, mapa, diplomacia e players de IA.
- * Áureo valida os números; nenhuma regra em battle.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
+ * BALANCE: todas as constantes PROVISÓRIAS de aldeia, tropa, batalha, mapa, diplomacia e players de IA.
+ * Áureo valida os números; nenhuma regra em village.ts, battle.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
+ * (Custo de obra e produção dos prédios ficam em game.ts, que não pode importar este arquivo.)
  *
  * Unidades:
  * - tempo de batalha em milissegundos (sufixo `Ms`);
  * - distância em unidades do campo (900 x 520);
  * - tempo de aldeia em minutos (sufixo `Min`), a mesma unidade de `calculateRates` em game.ts.
  */
-import { SPECIES, type Resources, type SpeciesId } from "./game";
+import { SPECIES, type BuildingId, type Resources, type SpeciesId } from "./game";
 
 export interface EspecieBalance {
   /** Pontos de vida em combate. */
@@ -76,8 +77,33 @@ const especies: Record<SpeciesId, EspecieBalance> = {
   },
 };
 
+/** Minutos da obra que leva o prédio do nível 1 ao 2. */
+const obraMin: Record<BuildingId, number> = {
+  commandCenter: 5, barracks: 3, farm: 2, sawmill: 2, mint: 2, housing: 3,
+};
+/** Nível do Quartel que libera cada espécie. */
+const quartelMinimo: Record<SpeciesId, number> = {
+  galinha: 1, ovelha: 1, coruja: 1, javali: 2, lobo: 2, urso: 3,
+};
+
 export const BALANCE = {
   especies,
+
+  /** Filas, tempos e camas da vila do jogador (village.ts). */
+  aldeia: {
+    obraMin,
+    /** Cada nível multiplica o tempo da obra por isto. */
+    obraCresce: 1.6,
+    /** Obras na fila, contando a que está em andamento. */
+    filaDeObras: 3,
+    /** Vagas na fila de treino = base + nível do Quartel. */
+    filaDeTreino: 3,
+    quartelMinimo,
+    /** Cada nível do Quartel acima do 1 corta esta fração do tempo de treino. */
+    quartelRapidez: 0.07,
+    /** Vagas de tropa = base + porNivel x nível do Alojamento. */
+    vagasBase: 16, vagasPorNivel: 8,
+  },
 
   /** Superpoder e fraqueza engraçada de cada espécie. */
   poderes: {

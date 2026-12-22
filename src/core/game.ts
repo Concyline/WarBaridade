@@ -41,13 +41,40 @@ export interface TroopGroup {
 
 export type TroopMap = Record<SpeciesId, TroopGroup>;
 
-export type BuildingId = "commandCenter" | "farm" | "sawmill" | "mint";
+export const BUILDING_IDS = [
+  "commandCenter",
+  "barracks",
+  "farm",
+  "sawmill",
+  "mint",
+  "housing",
+] as const;
 
-export interface Buildings {
-  commandCenter: number;
-  farm: number;
-  sawmill: number;
-  mint: number;
+export type BuildingId = (typeof BUILDING_IDS)[number];
+export type Buildings = Record<BuildingId, number>;
+
+/** Obra na fila. Datas em ISO; só uma obra roda por vez, então cada uma começa quando a anterior acaba. */
+export interface BuildJob {
+  id: number;
+  building: BuildingId;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** Um bicho em treino no Quartel. Mesma regra de datas da obra. */
+export interface TrainJob {
+  id: number;
+  species: SpeciesId;
+  startsAt: string;
+  endsAt: string;
+}
+
+/** Filas da aldeia. As regras (custo, tempo, vagas) ficam em village.ts. */
+export interface VillageQueues {
+  /** Nunca volta atrás: um id cancelado não é reaproveitado. */
+  nextId: number;
+  build: BuildJob[];
+  train: TrainJob[];
 }
 
 export interface GameState {
@@ -56,6 +83,8 @@ export interface GameState {
   troops: TroopMap;
   buildings: Buildings;
   lastTickAt: string;
+  /** Filas de construção e treino. Ausente (save antigo) = filas vazias; leia com getQueues. */
+  queues?: VillageQueues;
   /** Mapa e players de IA. Saves antigos não têm: ensureWorld (ai.ts) cria. */
   world?: WorldState;
 }
@@ -67,6 +96,8 @@ export interface Rates extends Resources {
 export const MAX_RESOURCE = 999_999;
 export const MAX_TICK_MINUTES = 8 * 60;
 export const MAX_BUILDING_LEVEL = 10;
+/** Limite de bichos por espécie que o save aceita. */
+export const MAX_TROOP_COUNT = 999;
 
 const zero: Resources = { patacas: 0, madeira: 0, comida: 0 };
 
@@ -161,7 +192,13 @@ export const BUILDINGS: Array<{
     id: "commandCenter",
     name: "Centro do Chefe",
     description: "O coração da vila: comanda o crescimento do assentamento.",
-    effect: "+ prestígio da vila",
+    effect: "Libera o próximo nível dos outros prédios",
+  },
+  {
+    id: "barracks",
+    name: "Quartel",
+    description: "Onde bicho medroso entra e bárbaro medroso de elmo sai.",
+    effect: "Treina a tropa, mais rápido a cada nível",
   },
   {
     id: "farm",
@@ -181,6 +218,12 @@ export const BUILDINGS: Array<{
     description: "Guarda e multiplica a moeda carimbada com pata de pato.",
     effect: "+2 Patacas/min por nível",
   },
+  {
+    id: "housing",
+    name: "Alojamento",
+    description: "Beliches para todos. O urso dorme embaixo, por segurança.",
+    effect: "+8 vagas de tropa por nível",
+  },
 ];
 
 export function createInitialGameState(now: Date = new Date()): GameState {
@@ -195,9 +238,18 @@ export function createInitialGameState(now: Date = new Date()): GameState {
       lobo: { count: 1, working: 0, standbyMode: "ready" },
       urso: { count: 1, working: 0, standbyMode: "ready" },
     },
-    buildings: { commandCenter: 1, farm: 1, sawmill: 1, mint: 1 },
+    buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
     lastTickAt: now.toISOString(),
+    queues: emptyQueues(),
   };
+}
+
+export function emptyQueues(): VillageQueues {
+  return { nextId: 1, build: [], train: [] };
+}
+
+export function getQueues(state: GameState): VillageQueues {
+  return state.queues ?? emptyQueues();
 }
 
 interface SplitRates {
@@ -255,16 +307,66 @@ export function calculateRates(state: GameState): Rates {
   return { ...rates, hunger: rates.comida < 0 && state.resources.comida <= 0 };
 }
 
+/** Obras e treinos que terminam até `now`, na ordem em que terminam. Útil para avisos na tela. */
+export function dueJobs(state: GameState, now: Date): Array<BuildJob | TrainJob> {
+  const { build, train } = getQueues(state);
+  return [...build, ...train]
+    .filter((job) => Date.parse(job.endsAt) <= now.getTime())
+    .sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt) || a.id - b.id);
+}
+
+function finishJob(state: GameState, job: BuildJob | TrainJob): GameState {
+  const queues = getQueues(state);
+  if ("building" in job) {
+    const level = Math.min(MAX_BUILDING_LEVEL, state.buildings[job.building] + 1);
+    return {
+      ...state,
+      buildings: { ...state.buildings, [job.building]: level },
+      queues: { ...queues, build: queues.build.filter((item) => item.id !== job.id) },
+    };
+  }
+  const group = state.troops[job.species];
+  return {
+    ...state,
+    troops: {
+      ...state.troops,
+      [job.species]: { ...group, count: Math.min(MAX_TROOP_COUNT, group.count + 1) },
+    },
+    queues: { ...queues, train: queues.train.filter((item) => item.id !== job.id) },
+  };
+}
+
+/**
+ * Leva a vila até `now`. O intervalo é cortado em cada obra ou treino que termina no meio:
+ * o prédio novo só produz, e o bicho novo só come, a partir da hora em que fica pronto.
+ * Produção e fome contam no máximo MAX_TICK_MINUTES; as filas andam pelo relógio, sem esse teto.
+ */
 export function applyProduction(state: GameState, now: Date = new Date()): GameState {
-  const last = new Date(state.lastTickAt).getTime();
-  const safeLast = Number.isFinite(last) ? last : now.getTime();
-  const elapsedMinutes = Math.min(
-    Math.max(0, (now.getTime() - safeLast) / 60_000),
-    MAX_TICK_MINUTES,
-  );
+  const last = Date.parse(state.lastTickAt);
+  // Data estragada no save: recomeça a contar de agora, em vez de congelar a vila.
+  if (!Number.isFinite(last)) return { ...state, lastTickAt: now.toISOString() };
+  if (now.getTime() <= last) return state;
 
-  if (elapsedMinutes <= 0) return state;
+  const productionEnd = Math.min(now.getTime(), last + MAX_TICK_MINUTES * 60_000);
+  let clock = last;
+  let next = state;
+  const produceUntil = (time: number) => {
+    const until = Math.min(time, productionEnd);
+    if (until <= clock) return;
+    next = { ...next, resources: produce(next, (until - clock) / 60_000) };
+    clock = until;
+  };
 
+  for (const job of dueJobs(state, now)) {
+    produceUntil(Date.parse(job.endsAt));
+    next = finishJob(next, job);
+  }
+  produceUntil(now.getTime());
+  return { ...next, lastTickAt: now.toISOString() };
+}
+
+/** Recursos depois de `minutes` com a mesma tropa e os mesmos prédios. */
+function produce(state: GameState, minutes: number): Resources {
   const split = splitRates(state);
   const netFood =
     split.species.comida + split.buildings.comida - split.foodConsumption;
@@ -272,31 +374,20 @@ export function applyProduction(state: GameState, now: Date = new Date()): GameS
 
   // A fome entra no meio do intervalo: produção cheia até a comida zerar,
   // depois a produção da tropa cai pela metade (prédios não param).
-  let fullMinutes = elapsedMinutes;
-  if (netFood < 0) {
-    fullMinutes =
-      state.resources.comida <= 0
-        ? 0
-        : Math.min(elapsedMinutes, state.resources.comida / -netFood);
-  }
-  const hungryMinutes = elapsedMinutes - fullMinutes;
-  const speciesMultiplier =
-    elapsedMinutes === 0 ? 1 : (fullMinutes + hungryMinutes * 0.5) / elapsedMinutes;
+  const fullMinutes =
+    netFood < 0 ? Math.min(minutes, state.resources.comida / -netFood) : minutes;
+  const speciesMinutes = fullMinutes + (minutes - fullMinutes) * 0.5;
 
   return {
-    ...state,
-    resources: {
-      patacas: clamp(
-        state.resources.patacas +
-          (split.buildings.patacas + split.species.patacas * speciesMultiplier) * elapsedMinutes,
-      ),
-      madeira: clamp(
-        state.resources.madeira +
-          (split.buildings.madeira + split.species.madeira * speciesMultiplier) * elapsedMinutes,
-      ),
-      comida: clamp(state.resources.comida + netFood * elapsedMinutes),
-    },
-    lastTickAt: now.toISOString(),
+    patacas: clamp(
+      state.resources.patacas +
+        split.buildings.patacas * minutes + split.species.patacas * speciesMinutes,
+    ),
+    madeira: clamp(
+      state.resources.madeira +
+        split.buildings.madeira * minutes + split.species.madeira * speciesMinutes,
+    ),
+    comida: clamp(state.resources.comida + netFood * minutes),
   };
 }
 
@@ -305,12 +396,16 @@ export function buildingCost(id: BuildingId, currentLevel: number): Resources {
   switch (id) {
     case "commandCenter":
       return { patacas: 90 * step, madeira: 70 * step, comida: 25 * step };
+    case "barracks":
+      return { patacas: 50 + 35 * (step - 1), madeira: 35 + 25 * (step - 1), comida: 0 };
     case "farm":
       return { patacas: 35 + 25 * (step - 1), madeira: 25 + 20 * (step - 1), comida: 0 };
     case "sawmill":
       return { patacas: 35 + 25 * (step - 1), madeira: 0, comida: 15 + 10 * (step - 1) };
     case "mint":
       return { patacas: 0, madeira: 30 + 25 * (step - 1), comida: 20 + 15 * (step - 1) };
+    case "housing":
+      return { patacas: 40 + 30 * (step - 1), madeira: 45 + 35 * (step - 1), comida: 0 };
   }
 }
 
@@ -396,7 +491,7 @@ export function parseTroopMap(raw: unknown): TroopMap | null {
     const { count, working, standbyMode } = group;
     if (typeof count !== "number" || typeof working !== "number") return null;
     if (!Number.isInteger(count) || !Number.isInteger(working)) return null;
-    if (count < 0 || count > 999 || working < 0 || working > count) return null;
+    if (count < 0 || count > MAX_TROOP_COUNT || working < 0 || working > count) return null;
     if (standbyMode !== "ready" && standbyMode !== "reserve") return null;
     result[id] = { count, working, standbyMode };
   }
@@ -425,6 +520,37 @@ export function parseTroopAllocation(raw: unknown, current: TroopMap): TroopMap 
   return result;
 }
 
+/** Lê uma fila salva. Item estragado ou repetido é descartado; o resto da fila continua. */
+function parseJobs<T extends string>(raw: unknown, key: string, options: readonly T[], once: boolean) {
+  const jobs: Array<{ id: number; what: T; startsAt: string; endsAt: string }> = [];
+  for (const item of Array.isArray(raw) ? raw.slice(0, 50) : []) {
+    if (!item || typeof item !== "object") continue;
+    const { id, startsAt, endsAt } = item as Record<string, unknown>;
+    const what = (item as Record<string, unknown>)[key] as T;
+    if (!Number.isSafeInteger(id) || (id as number) < 1 || !options.includes(what)) continue;
+    if (typeof startsAt !== "string" || typeof endsAt !== "string") continue;
+    if (!(Date.parse(startsAt) <= Date.parse(endsAt))) continue;
+    if (jobs.some((job) => job.id === id || (once && job.what === what))) continue;
+    jobs.push({ id: id as number, what, startsAt, endsAt });
+  }
+  return jobs;
+}
+
+/** Save antigo não tem filas: entra com elas vazias. */
+export function parseQueues(raw: unknown): VillageQueues {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyQueues();
+  const input = raw as Record<string, unknown>;
+  const build = parseJobs(input.build, "building", BUILDING_IDS, true).map(
+    ({ what, ...job }): BuildJob => ({ ...job, building: what }),
+  );
+  const used = new Set(build.map((job) => job.id));
+  const train = parseJobs(input.train, "species", SPECIES_IDS, false)
+    .filter((job) => !used.has(job.id))
+    .map(({ what, ...job }): TrainJob => ({ ...job, species: what }));
+  const saved = Number.isSafeInteger(input.nextId) ? (input.nextId as number) : 1;
+  return { nextId: Math.max(saved, 1, ...[...build, ...train].map((job) => job.id + 1)), build, train };
+}
+
 export function parseGameState(raw: unknown): GameState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const state = raw as Partial<GameState>;
@@ -445,6 +571,9 @@ export function parseGameState(raw: unknown): GameState | null {
     Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_BUILDING_LEVEL
       ? (value as number)
       : null;
+  // Prédios da Thread 4: save antigo não tem, então entram com nível 1.
+  const barracks = buildings.barracks === undefined ? 1 : level(buildings.barracks);
+  const housing = buildings.housing === undefined ? 1 : level(buildings.housing);
   const commandCenter = level(buildings.commandCenter);
   const farm = level(buildings.farm);
   const sawmill = level(buildings.sawmill);
@@ -454,6 +583,8 @@ export function parseGameState(raw: unknown): GameState | null {
     madeira === null ||
     comida === null ||
     commandCenter === null ||
+    barracks === null ||
+    housing === null ||
     farm === null ||
     sawmill === null ||
     mint === null
@@ -471,8 +602,9 @@ export function parseGameState(raw: unknown): GameState | null {
         : null,
     resources: { patacas, madeira, comida },
     troops,
-    buildings: { commandCenter, farm, sawmill, mint },
+    buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
     lastTickAt: state.lastTickAt,
+    queues: parseQueues(state.queues),
     ...(world ? { world } : {}),
   };
 }

@@ -69,3 +69,19 @@
   - Ordem de imports: game < balance < battle < world < diplomacy < ai. diplomacy.ts nunca importa ai.ts.
 - Valores provisórios: BALANCE.diplomacia; em BALANCE.ia: aliancaOpiniao (30/30/40/30), convivio, forcaParaAlianca, traidoRisco, traidoVontade, traidoTrabalha, forcaTraido, presente.aliado.
 - Pendente / próximo passo: Áureo validar números; tela de diplomacia; marcar na batalha quais bichos são de aliados; aliado pedir ajuda ao jogador (cobrar lealdade); sons de acordo e traição.
+
+### PASSAGEM — Thread 4 (Aldeia, parte core) — 22/12/2026
+- Entregue: Quartel e Alojamento, filas de obra e treino com tempo, vagas, cancelamento, comida no intervalo inteiro, migração de saves. 31 testes novos (167 no total).
+- Arquivos: src/core/village.ts, village.test.ts (novos); game.ts, balance.ts, ai.ts (alterados).
+- Contratos/tipos novos que outras threads devem usar:
+  - BuildingId ganhou "barracks" e "housing"; BUILDING_IDS lista os 6.
+  - GameState.queues? { nextId, build: BuildJob[], train: TrainJob[] }; ler com getQueues(state). Cada item tem id, startsAt e endsAt (ISO).
+  - applyProduction(state, agora) entrega o que ficou pronto. dueJobs(state, agora), chamado ANTES dela, diz o que terminou (avisos e sons).
+  - Ações (village.ts): startBuilding(state, predio, agora), startTraining(state, especie, quantidade, agora), cancelJob(state, id, agora). Devolvem { state, ok, mensagem }, já chamam applyProduction e validam o pedido do cliente.
+  - Tela: villageOverview(state) traz vagas, filas, custos, minutos e o motivo de cada botão apagado; jobProgress(item, agora) dá a barra de progresso.
+  - Ordem de imports: game < balance < battle < village.
+- Valores provisórios:
+  - BALANCE.aldeia: obra do nível 1 ao 2 em 5 min (Centro), 3 (Quartel, Alojamento) e 2 (demais), x1,6 por nível; fila de 3 obras; fila de treino 3 + nível do Quartel; Quartel mínimo 1/1/1/2/2/3; -7% no tempo de treino por nível; vagas 16 + 8 por nível.
+  - buildingCost (game.ts): Quartel 50 Patacas + 35 Madeira; Alojamento 40 + 45 no nível 1.
+  - Regras: prédio até 1 nível acima do Centro do Chefe; captura pode superlotar; cancelar devolve a parte não usada.
+- Pendente / próximo passo: rotas em api/server.ts para obra, treino, cancelar e ver filas, com version (falta receber a pasta api/); tela da aldeia; Áureo validar números.
