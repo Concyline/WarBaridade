@@ -85,3 +85,10 @@
   - buildingCost (game.ts): Quartel 50 Patacas + 35 Madeira; Alojamento 40 + 45 no nível 1.
   - Regras: prédio até 1 nível acima do Centro do Chefe; captura pode superlotar; cancelar devolve a parte não usada.
 - Pendente / próximo passo: rotas em api/server.ts para obra, treino, cancelar e ver filas, com version (falta receber a pasta api/); tela da aldeia; Áureo validar números.
+
+### PASSAGEM — Thread 5: Render e áudio (integração no App) — 21/12/2026
+- Entregue: aldeia, mapa, batalha de treino e som ligados ao App.tsx.
+- Arquivos: src/App.tsx; src/ui/{AldeiaViva,MapaDeGuerra,BatalhaAoVivo,BotaoSom}.tsx; src/ui/treino.ts; src/ui/treino.test.ts; src/ui/cenas.css. Zip: entregas/thread-5-app-integrado.zip.
+- Contratos/tipos novos que outras threads devem usar: <AldeiaViva game onBuilding onSpecies>; <MapaDeGuerra game contaId>; <BatalhaAoVivo luta onEnd onQuit>; comMapa, marchaSugerida, maximoNaMarcha, ajustarMarcha e criarTreino em src/ui/treino.ts. GameState não mudou.
+- Valores provisórios: altura das cenas; marcha sugerida; mapa fixo por conta, sempre de dia, enquanto o save não tiver mapa.
+- Pendente / próximo passo: receber api/server.ts; gravar mapa e batalhas no servidor (prepareAttack + applyPlayerAttack); ligar api/aldeia.ts (filas); tela de diplomacia; testar em celular real.

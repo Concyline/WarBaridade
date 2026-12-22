@@ -6,6 +6,7 @@ import {
   buildingCost,
   calculateRates,
   canAfford,
+  parseGameState,
   villageNameError,
   validateVillageName,
   type BuildingId,
@@ -15,6 +16,10 @@ import {
   type TroopGroup,
   type TroopMap,
 } from "./core/game.ts";
+import { audio } from "./audio/audio.ts";
+import { AldeiaViva } from "./ui/AldeiaViva.tsx";
+import { BotaoSom } from "./ui/BotaoSom.tsx";
+import { MapaDeGuerra } from "./ui/MapaDeGuerra.tsx";
 import keyArt from "../img/key-art-01-principal-menor.jpg";
 import patacaCoin from "../img/pataca-icone.png";
 
@@ -108,6 +113,19 @@ function stars(count: number): string {
   return "★".repeat(count) + "☆".repeat(5 - count);
 }
 
+/** Leva a página até um cartão e acende a borda dele por um instante. */
+function showCard(id: string) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+  card.classList.add("cena-destaque");
+  window.setTimeout(() => card.classList.remove("cena-destaque"), 1_600);
+}
+
+const showBuilding = (id: BuildingId) => showCard(`building-${id}`);
+const showSpecies = (id: SpeciesId) => showCard(`troop-${id}`);
+
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -121,7 +139,12 @@ export default function App() {
   const mutationChain = useRef<Promise<unknown>>(Promise.resolve());
   const mutationsInFlight = useRef(0);
 
-  function applyGame(next: GameState) {
+  // Navegador só libera som depois de um toque ou tecla.
+  useEffect(() => audio.ligarNoPrimeiroToque(), []);
+
+  function applyGame(raw: GameState) {
+    // Save antigo chega sem Quartel, Alojamento e filas: parseGameState completa.
+    const next = parseGameState(raw) ?? raw;
     gameRef.current = next;
     setGame(next);
   }
@@ -660,6 +683,7 @@ function VillageScreen({
         onSessionExpired();
         return;
       }
+      audio.efeito("negado");
       setBuildingError(error instanceof ApiError ? error.message : "Não consegui evoluir a construção.");
     } finally {
       setUpgradingId(null);
@@ -720,6 +744,7 @@ function VillageScreen({
 
         <div className="user-box">
           <span>{user.nickname}</span>
+          <BotaoSom />
           <button type="button" className="ghost-button light" onClick={onLogout}>Sair</button>
         </div>
       </header>
@@ -759,6 +784,10 @@ function VillageScreen({
         </div>
       </section>
 
+      <section className="section-block" aria-label="Sua vila ao vivo">
+        <AldeiaViva game={game} onBuilding={showBuilding} onSpecies={showSpecies} />
+      </section>
+
       <section className="section-block" aria-labelledby="buildings-title">
         <div className="section-heading">
           <div>
@@ -775,7 +804,7 @@ function VillageScreen({
             const affordable = canAfford(game.resources, cost);
             const maxed = level >= MAX_BUILDING_LEVEL;
             return (
-              <article className="building-card" key={building.id}>
+              <article className="building-card" id={`building-${building.id}`} key={building.id}>
                 <div className="building-top">
                   <h3>{building.name}</h3>
                   <span className="level-badge">Nv. {level}</span>
@@ -811,7 +840,7 @@ function VillageScreen({
             const readyCount = group.count - group.working;
             const image = speciesImages[`../img/${species.image}`];
             return (
-              <article className="troop-card" key={species.id}>
+              <article className="troop-card" id={`troop-${species.id}`} key={species.id}>
                 {image && <img className="troop-image" src={image} alt={`Arte de movimento: ${species.name}`} loading="lazy" />}
                 <div className="troop-body">
                   <div className="troop-heading">
@@ -853,12 +882,13 @@ function VillageScreen({
         </div>
       </section>
 
+      <MapaDeGuerra game={game} contaId={user.id} />
+
       <section className="soon-panel" aria-label="Próximas etapas">
-        <h2>A seguir: a batalha perfeita</h2>
+        <h2>A seguir: batalha valendo</h2>
         <p>
-          O starter já tem conta, vila, economia e tropa alocada. A próxima fatia liga o mapa de
-          territórios, a batalha híbrida (composição antes + superpoder na hora certa) e a
-          diplomacia simples com players de IA.
+          O treino já roda no mapa. A próxima fatia grava conquista, saque e perdas na sua conta e
+          abre a diplomacia com os players de IA.
         </p>
       </section>
     </main>
