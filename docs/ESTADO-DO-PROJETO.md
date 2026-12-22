@@ -176,3 +176,19 @@
 - Áureo decide: trocar o mapa entre temporadas. O GDD §6.6 diz que o mundo não termina e deixa "o que permanece ou muda" a definir. Com `BALANCE.temporada.mapaNovo = false`, o desenho do mapa se repete. O título de Chefão da Ilha ficou de fora.
 - Medido (8 vilas simuladas, 3 temporadas): vitórias de 83% a 93% na 1ª, 86% a 90% na 2ª e 87% a 89% na 3ª. Terras no fim: 10 a 21 na 1ª, 8 a 12 na 2ª e 8 a 15 na 3ª; melhor rival com 3 a 8.
 - Pendente / próximo passo: testar com gente. O jogador simulado ainda termina sempre em 1º e não perde terra. Relógio automático opcional (passo 6) só se a pessoa quiser.
+
+### PASSAGEM — Tabuleiro com heróis, passo 1: regras no core — 22/12/2026
+- Entregue: a luta nova em TypeScript puro, sem sorteio: tabuleiro 11 por 7, seis heróis com duas classes cada, três planos, terreno, seis superpoderes e fraquezas, gritos do chefe e repetição da luta para o servidor conferir. O jogo ainda usa a luta antiga; a troca é no passo 5.
+- Arquivos: novos src/core/{tabuleiro,herois,terras-de-treino}.ts e src/core/tabuleiro.test.ts (50 testes). Alterado: src/core/balance.ts, só com o bloco `BALANCE.tabuleiro` a mais.
+- Contratos/tipos novos que outras threads devem usar:
+  - criarLuta(terra: TerraDeLuta, bando: HeroiNoTabuleiro[], { gritos?, inimigo? }): Luta. A Luta é JSON puro e é alterada pelas funções abaixo.
+  - proximoLance(luta): EventoDoTabuleiro[]. Abre a rodada ou dá a vez a uma peça; a tela anima os eventos na ordem.
+  - gritar(luta, { tipo: "poder", heroi } ou { tipo: "plano", heroi, plano }) entre dois lances; problemaDoGrito diz por que não dá. `luta.historico` guarda os gritos.
+  - repetirLuta(terra, bando, gritos, opcoes): Luta | null. Null = algum grito não valia. problemaDaArrumacao(terra, bando, vagas) confere o que veio do jogador.
+  - Preparação: casaDoJogador, casasAoAlcance, escolherJogada (setas dos inimigos), preverGolpe, ordemDaRodada.
+  - herois.ts: HEROIS, CLASSES e classesDe. O freguês continua em `BALANCE.especies[id].fregues`.
+  - Ordem de imports: game < balance < herois < tabuleiro.
+- Diferenças da demonstração: Uivaldo com vida 95, força 24 e 4 casas (eram 78, 21 e 5), porque chegava sozinho e caía cedo; o grito do Barão Melado fica guardado até ter alguém ao lado (antes se perdia). Fora isso, 4.639 lutas sorteadas deram os mesmos eventos no motor da demonstração e no novo.
+- Valores provisórios: tudo em `BALANCE.tabuleiro`.
+- Medido (4 heróis sem treino, em casas sorteadas, todos em Avançar): 96% de vitória na fácil, 65% na média e 12% na difícil; gritando sempre que dá, 97%, 78% e 27%. Times com o lobo: 98%, 56% e 9% (antes 92%, 23% e 5%).
+- Pendente / próximo passo: passo 2, mapa irregular. A média ficou mais fácil que a meta de 42%; o ajuste fino vem no passo 3, com as terras geradas. Prêmios dos objetivos e duplas ficam para o passo 7.

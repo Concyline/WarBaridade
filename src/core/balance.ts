@@ -1,5 +1,5 @@
 /**
- * BALANCE: todas as constantes PROVISÓRIAS de aldeia, tropa, batalha, mapa, diplomacia e players de IA.
+ * BALANCE: todas as constantes PROVISÓRIAS de aldeia, tropa, batalha, tabuleiro, mapa, diplomacia e players de IA.
  * Áureo valida os números; nenhuma regra em village.ts, battle.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
  * (Custo de obra e produção dos prédios ficam em game.ts, que não pode importar este arquivo.)
  *
@@ -160,6 +160,64 @@ export const BALANCE = {
     vagasDaMarcha: 40,
     /** Trava técnica de bichos por lado na simulação. */
     maxBichosPorLado: 150,
+  },
+
+  /**
+   * Tabuleiro dos heróis (tabuleiro.ts e herois.ts). Não há sorteio na luta.
+   * Quem é freguês de quem vem de `especies[id].fregues`, para existir um lugar só.
+   */
+  tabuleiro: {
+    colunas: 11, linhas: 7, rodadas: 12,
+    /** Colunas da esquerda onde o jogador arruma o bando. */
+    colunasDoJogador: 3,
+    /** Gritos do chefe por luta: soltam um superpoder ou trocam um plano. */
+    gritos: 3,
+    /** O capitão inimigo solta o poder dele a partir desta rodada. */
+    capitaoGritaNaRodada: 3,
+    /** `ordem`: quem tem o maior número age primeiro na rodada. */
+    fichas: {
+      galinha: { vida: 60, forca: 16, passos: 4, alcance: 1, ordem: 6 },
+      ovelha: { vida: 80, forca: 13, passos: 3, alcance: 1, ordem: 4 },
+      coruja: { vida: 48, forca: 18, passos: 3, alcance: 3, ordem: 5 },
+      javali: { vida: 105, forca: 20, passos: 3, alcance: 1, ordem: 2 },
+      lobo: { vida: 95, forca: 24, passos: 4, alcance: 1, ordem: 7 },
+      urso: { vida: 125, forca: 27, passos: 2, alcance: 1, ordem: 1 },
+    },
+    planos: {
+      /** Proteger: dá poucos passos, não sai de perto do posto e apanha menos. */
+      proteger: { passos: 1, longeDoPosto: 1, dano: 0.75 },
+      /** Flanquear: anda mais e prefere arqueiro e capitão. */
+      flanquear: { passosAMais: 1 },
+    },
+    /** Multiplicadores do golpe. `cerco` soma por amigo encostado no alvo, até `cercoMaximo` amigos. */
+    dano: { fregues: 1.5, cerco: 0.25, cercoMaximo: 2, costas: 1.3, morro: 1.25, mata: 0.5, uivo: 1.5 },
+    /** Morro também dá alcance a quem atira. */
+    morroAlcance: 1,
+    poderes: {
+      galinha: { raio: 2 },
+      ovelha: { golpes: 1, devolve: 0.5 },
+      coruja: { dano: 1.8 },
+      javali: { casas: 7, dano: 1.5, porCasa: 0.15 },
+      lobo: { raio: 2 },
+      urso: { dano: 1.6 },
+    },
+    classes: {
+      corneteira: { raio: 3 }, espadachim: { passos: 1, forca: 1.15 },
+      muralha: { golpes: 2 }, tricoteira: { cura: 9 },
+      olho: { alcance: 1 }, assombracao: { dano: 2.2 },
+      ariete: { investida: 1.35 }, couracado: { guarda: 0.15 },
+      maestro: { raio: 3 }, cacador: { costas: 1.6 },
+      glutao: { cura: 45 }, lutador: { forca: 1.2 },
+    },
+    /** Como cada peça escolhe para onde ir e em quem bater: vale o maior total de pontos. */
+    mira: {
+      dano: 2, derruba: 40, porPasso: -1.5, morro: 5, mata: 3, lama: -8, vidaDoAlvo: -0.05, capitao: 4,
+      /** Quem atira prefere ficar longe e sem inimigo encostado. */
+      arqueiroDistancia: 4, arqueiroEncostado: -9,
+      flanquearPreferido: 22,
+      /** Na investida: vale mais correr bastante, e um pouco mais acertar o capitão. */
+      investidaCapitao: 3,
+    },
   },
 
   /** Derrota cômica e leve (GDD §6.4). Dos que CAÍRAM na luta, quantos somem de vez. */
