@@ -4,7 +4,9 @@
  * na carga (balance.ts precisa de game.ts pronto).
  */
 import { parseGameState, SPECIES_IDS, type Resources } from "./game";
-import type { Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, WorldState } from "./world";
+import type {
+  AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
+} from "./world";
 import type { Tropa } from "./battle";
 
 type Obj = Record<string, unknown>;
@@ -138,12 +140,27 @@ function ler(w: Obj): WorldState {
       turno: int(n.turno),
       tipo: um(n.tipo, [
         "conquista", "ataqueFalhou", "marcha", "defesa", "perda", "alianca", "fimAlianca", "guerra", "paz",
-        "traicao", "presente", "proposta", "troca",
+        "traicao", "presente", "proposta", "troca", "amizade", "reforco",
       ]),
       texto: texto(n.texto), quem: player(n.quem), alvo: n.alvo === null ? null : player(n.alvo),
       territorio: n.territorio === null ? null : um(n.territorio, idsTerra),
     })),
     vergonhaAte: numeros(w.vergonhaAte, players, 0, Number.MAX_SAFE_INTEGER),
     sossegoAteTurno: int(w.sossegoAteTurno), proximoId: int(w.proximoId),
+    // Campos da diplomacia: mundos salvos antes dela não têm, e continuam sem até o primeiro uso.
+    ...(w.traicoes === undefined ? {} : {
+      traicoes: lista(w.traicoes, (t): Traicao => ({
+        traidor: player(t.traidor), vitima: player(t.vitima), ateTurno: int(t.ateTurno),
+      })),
+    }),
+    ...(w.agenda === undefined ? {} : {
+      agenda: Object.fromEntries(Object.entries(obj(w.agenda)).map(([id, v]): [string, AgendaDiplomatica] => {
+        const a = obj(v);
+        return [iaId(id), {
+          mimos: int(a.mimos), mimoTurno: int(a.mimoTurno), recusaAteTurno: int(a.recusaAteTurno),
+          trocaAteTurno: int(a.trocaAteTurno), ajudaAteTurno: int(a.ajudaAteTurno),
+        }];
+      })),
+    }),
   };
 }

@@ -55,3 +55,17 @@
   - Funções com GameState devolvem estado novo; setPact, changeOpinion, changeReputation e betray alteram o mundo recebido.
 - Valores provisórios: BALANCE.mundo e BALANCE.ia. Também: capital das IAs segura, terras do jogador sem guarnição própria, IA não toma a última terra de outra IA.
 - Pendente / próximo passo: ações do jogador na diplomacia (propor aliança, presentear, pedir paz, trair); ligar ensureWorld e advanceWorld na API e conferir se ela grava o campo world; telas de mapa e diplomacia; reforço de aliados na batalha.
+
+### PASSAGEM — Thread 3 (Diplomacia) — 21/12/2026
+- Entregue: ações do jogador, respostas por personalidade e reputação, traição com retaliação, reforço e presentes de aliados, relações IA×IA. 39 testes novos (136 no total).
+- Arquivos: src/core/diplomacy.ts, diplomacy-text.ts, diplomacy.test.ts (novos); ai.ts, balance.ts, world.ts, world-save.ts (alterados).
+- Contratos/tipos novos que outras threads devem usar:
+  - Ações: giveGift(state, ia, recursos), proposeTrade(state, ia, { da, quantoDa, quer, quantoQuer }), proposeAlliance, leaveAlliance, declareWar, proposePeace(state, ia, patacas?), betrayAlly. Todas devolvem { state, ok, mensagem, dica?, opiniao, reputacao } sem alterar o state recebido.
+  - Tela: diplomacyContacts(state) dá relação, opinião, trégua, raiva, aliados, inimigos, fala e o motivo de cada botão apagado. Prévias: giftEffect, tradePrice, peacePrice, betrayalLoot, actionStatus.
+  - Reforço no ataque: askAllies(state, { tipo: "ataque", territorioId, enviados }) -> juntar os r.reforco não nulos -> prepareAttack(state, id, enviados, reforcos) -> createBattle -> applyPlayerAttack(state, id, relatorio, reforcos). Passar os MESMOS reforços nas duas chamadas.
+  - Reforço na defesa: askAllies(state, { tipo: "defesa", marchaId }), prepareDefense(state, marchaId, enviados, reforcos), applyPlayerDefense(state, marchaId, relatorio, reforcos).
+  - splitReport(relatorio, lado, reforcos) separa as perdas do jogador e as dos aliados para o relatório.
+  - WorldState ganhou traicoes? e agenda? (opcionais, versao continua 1, sem migração). Notícias novas: "amizade" e "reforco".
+  - Ordem de imports: game < balance < battle < world < diplomacy < ai. diplomacy.ts nunca importa ai.ts.
+- Valores provisórios: BALANCE.diplomacia; em BALANCE.ia: aliancaOpiniao (30/30/40/30), convivio, forcaParaAlianca, traidoRisco, traidoVontade, traidoTrabalha, forcaTraido, presente.aliado.
+- Pendente / próximo passo: Áureo validar números; tela de diplomacia; marcar na batalha quais bichos são de aliados; aliado pedir ajuda ao jogador (cobrar lealdade); sons de acordo e traição.

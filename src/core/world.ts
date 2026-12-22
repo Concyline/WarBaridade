@@ -100,7 +100,7 @@ export interface Proposta {
 
 export type TipoNoticia =
   | "conquista" | "ataqueFalhou" | "marcha" | "defesa" | "perda" | "alianca" | "fimAlianca" | "guerra"
-  | "paz" | "traicao" | "presente" | "proposta" | "troca";
+  | "paz" | "traicao" | "presente" | "proposta" | "troca" | "amizade" | "reforco";
 
 export interface Noticia {
   turno: number;
@@ -110,6 +110,26 @@ export interface Noticia {
   quem: PlayerId;
   alvo: PlayerId | null;
   territorio: string | null;
+}
+
+/** Traição ainda fresca: enquanto durar, a vítima luta com vantagem contra o traidor e não aceita paz. */
+export interface Traicao {
+  traidor: PlayerId;
+  vitima: PlayerId;
+  ateTurno: number;
+}
+
+/** O que cada IA lembra das últimas conversas com o jogador. */
+export interface AgendaDiplomatica {
+  /** Presentes recentes e quando chegou o último: muitos seguidos enjoam. */
+  mimos: number;
+  mimoTurno: number;
+  /** Até quando ela não quer ouvir outra proposta de aliança. */
+  recusaAteTurno: number;
+  /** Até quando novas trocas não melhoram a opinião. */
+  trocaAteTurno: number;
+  /** Até quando a tropa dela descansa do último reforço. */
+  ajudaAteTurno: number;
 }
 
 export interface WorldState {
@@ -134,6 +154,9 @@ export interface WorldState {
   /** Antes deste turno nenhuma IA marcha contra o jogador (menos por vingança). */
   sossegoAteTurno: number;
   proximoId: number;
+  /** Ausentes em mundos salvos antes da diplomacia; nascem no primeiro uso. */
+  traicoes?: Traicao[];
+  agenda?: Record<PlayerId, AgendaDiplomatica>;
 }
 
 export interface Ponto {
@@ -472,6 +495,10 @@ export function betray(w: WorldState, traidor: PlayerId, vitima: PlayerId): bool
   if (pactBetween(w, traidor, vitima)?.tipo !== "alianca") return false;
   const T = BALANCE.ia.traicao;
   setPact(w, traidor, vitima, "guerra");
+  w.traicoes = [
+    ...(w.traicoes ?? []).filter((t) => t.traidor !== traidor || t.vitima !== vitima),
+    { traidor, vitima, ateTurno: w.turno + BALANCE.ia.vingancaDura },
+  ];
   changeReputation(w, traidor, T.reputacao);
   for (const ia of w.ias) changeOpinion(w, ia.id, traidor, ia.id === vitima ? T.vitima : T.outros);
   const ferido = w.ias.find((ia) => ia.id === vitima);
@@ -482,6 +509,10 @@ export function betray(w: WorldState, traidor: PlayerId, vitima: PlayerId): bool
   addNews(w, "traicao", `${maiuscula(playerName(w, traidor))} traiu ${playerName(w, vitima)}! Até as galinhas ficaram de bico aberto.`, traidor, vitima);
   return true;
 }
+
+/** `traidor` traiu `vitima` há pouco tempo? */
+export const isBetrayed = (w: WorldState, vitima: PlayerId, traidor: PlayerId): boolean =>
+  (w.traicoes ?? []).some((t) => t.vitima === vitima && t.traidor === traidor && t.ateTurno > w.turno);
 
 export function addNews(
   w: WorldState, tipo: TipoNoticia, texto: string, quem: PlayerId, alvo: PlayerId | null = null, territorio: string | null = null,

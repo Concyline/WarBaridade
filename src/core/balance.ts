@@ -1,6 +1,6 @@
 /**
- * BALANCE: todas as constantes PROVISÓRIAS de tropa, batalha, mapa e players de IA.
- * Áureo valida os números; nenhuma regra em battle.ts, world.ts ou ai.ts tem número escondido.
+ * BALANCE: todas as constantes PROVISÓRIAS de tropa, batalha, mapa, diplomacia e players de IA.
+ * Áureo valida os números; nenhuma regra em battle.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
  *
  * Unidades:
  * - tempo de batalha em milissegundos (sufixo `Ms`);
@@ -182,6 +182,52 @@ export const BALANCE = {
     noticiasGuardadas: 30,
   },
 
+  /** Ações do jogador e regras de acordo (diplomacy.ts). Durações em turnos de mundo. */
+  diplomacia: {
+    /** Reputação que se ganha cumprindo acordos. */
+    reputacao: { alianca: 3, paz: 3, troca: 1 },
+    presente: {
+      pontosPor100: 8, maximo: 20,
+      /** Cada presente recente multiplica o próximo por `enjoo`; um deles é esquecido a cada `enjooPassa`. */
+      enjoo: 0.6, enjooPassa: 6, reclamaCom: 2,
+      emGuerra: 0.5, famaRuim: 0.5,
+      gosto: {
+        amistoso: { patacas: 1.1, madeira: 1.1, comida: 1.4 },
+        oportunista: { patacas: 1.2, madeira: 0.9, comida: 0.8 },
+        agressivo: { patacas: 0.6, madeira: 0.4, comida: 1.2 },
+        comerciante: { patacas: 1.2, madeira: 1, comida: 0.8 },
+      },
+    },
+    troca: {
+      /** Quanto cada chefe pede por 1. Cada ponto de opinião desconta `desconto`; nunca abaixo de 1. */
+      preco: { amistoso: 1.1, oportunista: 1.4, agressivo: 1.6, comerciante: 1.15 },
+      desconto: 0.005, famaRuim: 0.01, reputacaoMinima: 15, fracaoDoCofre: 0.5,
+      agradaCada: 6, minimoQueAgrada: 50,
+    },
+    esperaDepoisDoNao: 3,
+    romper: { opiniao: -15, reputacao: -5 },
+    guerra: { reputacaoAvisou: -2, reputacaoSurpresa: -8, reputacaoAmigo: -6, aliadoDoAlvo: -10, inimigoDoAlvo: 6 },
+    paz: {
+      patacas: 200, razaoMin: 0.5, razaoMax: 2,
+      fator: { amistoso: 0.5, oportunista: 1, agressivo: 1.4, comerciante: 1.1 },
+    },
+    traicao: { rouboFracao: 0.3, rouboMaximo: 300 },
+    reforco: {
+      /** Chance de vir = lealdade + opinião x `opiniaoAjuda`. */
+      lealdade: {
+        amistoso: { ataque: 0.45, defesa: 0.8 },
+        oportunista: { ataque: 0.45, defesa: 0.3 },
+        agressivo: { ataque: 0.85, defesa: 0.5 },
+        comerciante: { ataque: 0.35, defesa: 0.55 },
+      },
+      opiniaoAjuda: 0.003,
+      /** Teto do reforço: parte da tropa enviada (ou da marcha inimiga) e parte da tropa pronta do aliado. */
+      fracaoDaBatalha: 0.5, fracaoDaTropa: 0.4, vagas: 10, descanso: 6,
+    },
+    /** IA com IA: trocam sobras e ficam mais amigas. */
+    convivio: { opiniao: 20, fracao: 0.15, maximo: 100 },
+  },
+
   /** Players de IA (ai.ts). Durações em turnos de mundo. */
   ia: {
     camasBase: 24, camasPorCentro: 6, treinosPorTurno: 2,
@@ -205,21 +251,26 @@ export const BALANCE = {
     amizade: 30, hostil: -30,
     /** Opinião volta 1 ponto para o jeito natural da IA a cada tantos turnos. */
     opiniaoVoltaCada: 3,
-    maxAliancas: 2, reputacaoParaAlianca: 35, aliancaAcabaAbaixoDe: 0,
+    maxAliancas: 2, reputacaoParaAlianca: 35, forcaParaAlianca: 0.8, aliancaAcabaAbaixoDe: 0,
     guerraDura: 18, treguaDura: 18, vingancaDura: 24, vingancaRisco: 0.7,
+    /** Quem foi traído topa atacar até em desvantagem, e essa ideia passa na frente das outras. */
+    traidoRisco: 0.4, traidoVontade: 5,
+    /** Fração no trabalho enquanto dura a raiva: todo mundo larga a enxada e pega o elmo. */
+    traidoTrabalha: 0.2,
     opiniaoAtacado: -30, opiniaoAlianca: 10, opiniaoRecusa: -4, opiniaoTroca: 5, opiniaoPresente: 3,
     traicao: { reputacao: -40, vitima: -100, outros: -25 },
     propostaVale: 6, maxPropostas: 3,
     cobranca: { patacas: 120, opiniaoPaga: 8, opiniaoRecusa: -15 },
     troca: { minimo: 60, passo: 30, passos: 4 },
-    presente: { fracao: 0.2, maximo: 120 },
+    /** `aliado` = vontade extra de presentear quem é aliado, para qualquer personalidade. */
+    presente: { fracao: 0.2, maximo: 120, aliado: 0.8 },
     contraJogador: {
       /** Turnos entre o aviso e a chegada da marcha. */
       aviso: 3,
       /** Sossego no começo do jogo e entre um ataque e outro. */
       primeiroAtaque: 24, intervalo: 12,
       /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
-      forcaMinima: 120, forcaVinganca: 1,
+      forcaMinima: 120, forcaVinganca: 1, forcaTraido: 1.15,
     },
     /**
      * Pesos de cada decisão (maior = mais vontade). `risco` = quantas vezes mais forte que a defesa
@@ -230,29 +281,29 @@ export const BALANCE = {
         trabalha: 0.6, agir: [6, 11], opiniaoBase: 15,
         predios: { commandCenter: 1, farm: 1.5, sawmill: 1, mint: 1 },
         atacarLivre: 0.35, atacarDono: 0, emGuerra: 0.5, risco: 1.5, forcaJogador: 0.6,
-        alianca: 1, aliancaOpiniao: 10, exigeForca: false,
-        troca: 0.3, presente: 1.1, cobrar: 0, paz: 2, trair: 0, traiSeRazao: 0,
+        alianca: 1, aliancaOpiniao: 30, exigeForca: false,
+        convivio: 0.5, troca: 0.3, presente: 1.1, cobrar: 0, paz: 2, trair: 0, traiSeRazao: 0,
       },
       oportunista: {
         trabalha: 0.5, agir: [5, 10], opiniaoBase: 0,
         predios: { commandCenter: 1.2, farm: 1, sawmill: 1, mint: 1.2 },
         atacarLivre: 0.8, atacarDono: 0.7, emGuerra: 0.8, risco: 1.8, forcaJogador: 0.75,
-        alianca: 0.9, aliancaOpiniao: -5, exigeForca: true,
-        troca: 0.4, presente: 0, cobrar: 0, paz: 0.9, trair: 1.6, traiSeRazao: 0.7,
+        alianca: 0.9, aliancaOpiniao: 30, exigeForca: true,
+        convivio: 0.35, troca: 0.4, presente: 0, cobrar: 0, paz: 0.9, trair: 1.6, traiSeRazao: 0.7,
       },
       agressivo: {
         trabalha: 0.45, agir: [5, 10], opiniaoBase: -20,
         predios: { commandCenter: 1.5, farm: 1.3, sawmill: 0.8, mint: 1 },
         atacarLivre: 1, atacarDono: 1.3, emGuerra: 1.6, risco: 1.05, forcaJogador: 0.85,
-        alianca: 0.3, aliancaOpiniao: 25, exigeForca: true,
-        troca: 0, presente: 0, cobrar: 0.6, paz: 0.2, trair: 0.6, traiSeRazao: 0.5,
+        alianca: 0.3, aliancaOpiniao: 40, exigeForca: true,
+        convivio: 0.1, troca: 0, presente: 0, cobrar: 0.6, paz: 0.2, trair: 0.6, traiSeRazao: 0.5,
       },
       comerciante: {
         trabalha: 0.7, agir: [6, 11], opiniaoBase: 8,
         predios: { commandCenter: 1, farm: 1, sawmill: 1.2, mint: 1.8 },
         atacarLivre: 0.4, atacarDono: 0.12, emGuerra: 0.6, risco: 1.6, forcaJogador: 0.6,
-        alianca: 0.7, aliancaOpiniao: 5, exigeForca: false,
-        troca: 1.5, presente: 0.1, cobrar: 0, paz: 1.6, trair: 0.1, traiSeRazao: 0.4,
+        alianca: 0.7, aliancaOpiniao: 30, exigeForca: false,
+        convivio: 0.6, troca: 1.5, presente: 0.1, cobrar: 0, paz: 1.6, trair: 0.1, traiSeRazao: 0.4,
       },
     },
   },
