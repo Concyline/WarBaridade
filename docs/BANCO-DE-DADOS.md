@@ -19,7 +19,7 @@ Decidido em `databaseConfig()` (`api/db.ts:26`), nesta ordem:
 | Produção sem banco configurado | A API não sobe (exceto com `ALLOW_LOCAL_DB=1`) |
 | Qualquer outro caso | Arquivo local `data/warbaridade.db` |
 
-**Atenção:** ao subir, a API chama `initDb()` (`api/server.ts:44`), que cria as tabelas que faltam e tenta adicionar
+**Atenção:** ao subir, a API chama `initDb()` (`api/server.ts:47`), que cria as tabelas que faltam e tenta adicionar
 a coluna `version`. Ligar o servidor com o Turso ativo, portanto, já pode escrever no banco.
 
 ## Diagrama
@@ -132,24 +132,32 @@ Ela conta gravações. **Não** é a versão do formato do save.
 | `createSession` (137) | `sessions` | DELETE das vencidas, INSERT | `startSession` (cadastro e login) |
 | `findUserBySessionTokenHash` (156) | `sessions` + `users` | SELECT com JOIN | `sessionUser`, nas rotas com login |
 | `deleteSession` (174) | `sessions` | DELETE | Logout |
-| `readVersionedGameState` (183) | `game_states` | SELECT; **grava** se o save faltar ou for inválido | `mutateGame`, `tickedState` |
-| `getGameState` (207) | `game_states` | Usa a função acima | Cadastro (cria o save) e `tickedState` |
-| `saveGameStateVersioned` (212) | `game_states` | UPDATE com trava de versão | `mutateGame`, `tickedState` |
-| `saveGameState` (225) | `game_states` | INSERT ou UPDATE **sem** trava | Só `readVersionedGameState` |
+| `readRawGameState` (192) | `game_states` | SELECT, sem validar | `gameDeps.load` (jogo e aldeia) |
+| `readVersionedGameState` (209) | `game_states` | SELECT; cria a vila só se a linha não existe | `mutateGame`, `tickedState` |
+| `getGameState` (220) | `game_states` | Usa a função acima | Cadastro (cria o save) e `tickedState` |
+| `saveGameStateVersioned` (225) | `game_states` | UPDATE com trava de versão | `gameDeps.save`, `mutateGame`, `tickedState` |
+| `createGameState` (239) | `game_states` | INSERT; nunca grava por cima | Só `readVersionedGameState` |
 
-`mutateGame` (`api/server.ts:236`) atende nome da vila, tropas e evolução de prédio. `tickedState`
-(`api/server.ts:251`) atende as leituras e só grava a produção se passaram 5 minutos ou mais.
+- **Jogo novo:** `/api/jogo` e `/api/aldeia` chegam a `handleGameRequest` (`api/jogo.ts`) por `gameDeps`
+  (`api/server.ts:284`), que converte o id de texto para número.
+- **Rotas antigas:** `mutateGame` (`api/server.ts:239`) atende nome da vila, tropas e evolução de prédio.
+- **Leitura da sessão:** `tickedState` (`api/server.ts:254`) só grava a produção se passaram 5 minutos ou mais.
 
-## Problemas achados no código
+Toda alteração de um save que já existe passa pela trava de versão.
 
-1. **O jogo novo ainda não grava no banco.** `api/server.ts` não chama `handleGameRequest` (`api/jogo.ts:47`) nem
-   `handleVillageRequest` (`api/aldeia.ts:66`). As rotas `/api/jogo` e `/api/aldeia` respondem 404 para quem está logado.
-2. **Save ilegível é apagado.** Se `state_json` não passar em `parseGameState`, `readVersionedGameState`
-   (`api/db.ts:190-199`) grava uma vila nova por cima, sem cópia. As rotas novas prometem o contrário ("Nada foi
-   apagado"). Ao ligá-las, o `load` deve ler o JSON sem recriar a vila.
-3. **`initDb()` não corrige tabelas diferentes.** `CREATE TABLE IF NOT EXISTS` ignora uma tabela que já existe, mesmo com
+## Save ilegível
+
+Se `state_json` não puder ser lido, a API responde 500 com "Nada foi apagado", não mexe na linha e mantém a sessão.
+Vila nova só nasce quando a conta não tem linha em `game_states`. Exceção: se só o campo `world` estiver estragado, a
+vila abre e o jogo cria outro mapa.
+
+## Pontos de atenção
+
+1. **As rotas antigas ainda aceitam pedidos.** `PUT /api/game/troops` e `POST /api/game/buildings/:id/upgrade` não apagam
+   dados, mas pulam regras novas: a obra sai na hora, sem fila, e a tropa troca de função sem descanso. A tela já não
+   usa essas rotas.
+2. **`initDb()` não corrige tabelas diferentes.** `CREATE TABLE IF NOT EXISTS` ignora uma tabela que já existe, mesmo com
    outras colunas. Só `version` tem migração.
-4. **Tipo do id.** As rotas novas usam `playerId` como texto; `user_id` é INTEGER. A ligação precisa converter.
 
 ## Conferência com o Turso
 

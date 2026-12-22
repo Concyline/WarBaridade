@@ -21,12 +21,15 @@ import {
   findUserBySessionTokenHash,
   getGameState,
   initDb,
+  readRawGameState,
   readVersionedGameState,
+  SaveIlegivelError,
   saveGameStateVersioned,
   storageMode,
   type SessionUser,
   type UserRow,
 } from "./db.ts";
+import { handleGameRequest, type GameDeps } from "./jogo.ts";
 import {
   BUILDINGS,
   MAX_BUILDING_LEVEL,
@@ -277,11 +280,29 @@ async function sessionUser(request: Request): Promise<SessionUser | null> {
   return findUserBySessionTokenHash(await hashSessionToken(token));
 }
 
+/** Liga as rotas de jogo.ts e aldeia.ts à sessão e ao banco. Lá o id é texto; no banco, número. */
+const gameDeps: GameDeps = {
+  async playerId(request) {
+    const user = await sessionUser(request);
+    return user && String(user.id);
+  },
+  load: (playerId) => readRawGameState(Number(playerId)),
+  save: (playerId, state, expectedVersion) => saveGameStateVersioned(Number(playerId), state, expectedVersion),
+};
+
+/** Mesmos cabeçalhos de json(), para respostas montadas fora deste arquivo. */
+function withApiHeaders(request: Request, response: Response): Response {
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return withCors(request, response);
+}
+
 async function startSession(request: Request, user: UserRow): Promise<Response> {
+  // Lê a vila antes: se ela estiver ilegível, não sobra sessão sem cookie no banco.
+  const state = await tickedState(user.id);
   const token = createSessionToken();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString();
   await createSession(user.id, await hashSessionToken(token), expiresAt);
-  const state = await tickedState(user.id);
   return json(request, { user: publicUser(user), ...gamePayload(state) }, 200, {
     "Set-Cookie": sessionCookie(request, token),
   });
@@ -412,6 +433,9 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
     if (!user) return json(request, { user: null, error: "Não autenticado." }, 401);
     return json(request, { user: publicUser(user), ...gamePayload(await tickedState(user.id)) });
   }
+
+  const gameResponse = await handleGameRequest(request, gameDeps);
+  if (gameResponse) return withApiHeaders(request, gameResponse);
 
   const user = await sessionUser(request);
   if (!user) return errorResponse(request, 401, "Não autenticado.");
@@ -569,6 +593,7 @@ const server = Bun.serve({
       }
       return serveStatic(request, url.pathname);
     } catch (error) {
+      if (error instanceof SaveIlegivelError) return errorResponse(request, 500, error.message);
       console.error("Erro na API:", error);
       return json(request, { error: "Erro interno do servidor." }, 500);
     }
