@@ -10,17 +10,52 @@ import { attackStatus } from "../core/ai";
 import type { GameWithWorld } from "../core/diplomacy";
 import { SPECIES_IDS, type SpeciesId } from "../core/game";
 import {
-  dayOrNight, getTerritory, ILHA, JOGADOR, MAPA, mapCells, pactBetween, relation,
-  type Marcha, type PlayerId, type Territorio, type WorldState,
+  atePraia,
+  dayOrNight,
+  getTerritory,
+  JOGADOR,
+  mapaDe,
+  mapCells,
+  pactBetween,
+  relation,
+  type Marcha,
+  type PlayerId,
+  type Territorio,
+  type WorldState,
 } from "../core/world";
 import { acaso, bandeira, elipse, letreiro, plaquinha, poteDeMel } from "./desenho";
-import { carvalho, estradas, feno, florzinha, moitaRica, nuvemRica, pinceladas, pinheiro, rocha, sombra, sorteio, tintas, tufo } from "./pintura";
+import {
+  carvalho,
+  estradas,
+  feno,
+  florzinha,
+  moitaRica,
+  nuvemRica,
+  pinceladas,
+  pinheiro,
+  rocha,
+  sombra,
+  sorteio,
+  tintas,
+  tufo,
+} from "./pintura";
 import { criarPalco, type Tique } from "./palco";
 import { respirar, andar } from "./animacao";
 import { imagemDoPredio, PROPORCAO } from "./predios";
 import { carregarSprites, desenharBicho } from "./sprites";
 import { VISUAL } from "./visual";
-import { aplicarCamera, dentro, encaixar, paraMundo, paraTela, prenderCamera, zoomNoPonto, type Camera, type Ponto, type Vista } from "./vista";
+import {
+  aplicarCamera,
+  dentro,
+  encaixar,
+  paraMundo,
+  paraTela,
+  prenderCamera,
+  zoomNoPonto,
+  type Camera,
+  type Ponto,
+  type Vista,
+} from "./vista";
 
 export interface OpcoesCenaMapa {
   /** null = tocou no mar: feche a ficha. */
@@ -72,6 +107,8 @@ export function origemDaMarcha(w: WorldState, m: Marcha): Territorio {
 
 /** Pixels de pintura por unidade do mapa. O mapa é pintado uma vez, inteiro, e só escorrega quando a câmera anda. */
 const DETALHE = 2;
+/** No celular e no tablet a pintura é um pouco menor: o mapa ficou maior e a memória da tela é curta. */
+const DETALHE_NO_TOQUE = 1.6;
 /** Sobra de mar em volta, para a borda nunca aparecer. */
 const SOBRA = 420;
 
@@ -92,7 +129,16 @@ export function contorno(poli: readonly Ponto[]): Ponto[] {
 
 function morro(g: CanvasRenderingContext2D, x: number, y: number, s: number, c: ReturnType<typeof tintas>): void {
   sombra(g, x, y, 22 * s, 6 * s);
-  const topo: ReadonlyArray<readonly [number, number]> = [[-22, 1], [-13, -14], [-8, -17], [-1, -31], [5, -25], [9, -15], [15, -12], [22, 1]];
+  const topo: ReadonlyArray<readonly [number, number]> = [
+    [-22, 1],
+    [-13, -14],
+    [-8, -17],
+    [-1, -31],
+    [5, -25],
+    [9, -15],
+    [15, -12],
+    [22, 1],
+  ];
   const traco = () => {
     g.beginPath();
     for (const [dx, dy] of topo) g.lineTo(x + dx * s, y + dy * s);
@@ -106,11 +152,27 @@ function morro(g: CanvasRenderingContext2D, x: number, y: number, s: number, c: 
   g.clip();
   g.fillStyle = c.pedra[2];
   g.beginPath();
-  for (const [dx, dy] of [[-1, -31], [3, -18], [-1, -9], [5, 6], [24, 6], [24, -20]] as const) g.lineTo(x + dx * s, y + dy * s);
+  for (const [dx, dy] of [
+    [-1, -31],
+    [3, -18],
+    [-1, -9],
+    [5, 6],
+    [24, 6],
+    [24, -20],
+  ] as const)
+    g.lineTo(x + dx * s, y + dy * s);
   g.fill();
   g.fillStyle = "#f7fbff";
   g.beginPath();
-  for (const [dx, dy] of [[-1, -33], [-7, -19], [-3, -21], [0, -16], [3, -22], [8, -18]] as const) g.lineTo(x + dx * s, y + dy * s);
+  for (const [dx, dy] of [
+    [-1, -33],
+    [-7, -19],
+    [-3, -21],
+    [0, -16],
+    [3, -22],
+    [8, -18],
+  ] as const)
+    g.lineTo(x + dx * s, y + dy * s);
   g.fill();
   g.restore();
   traco();
@@ -143,7 +205,10 @@ function rosaDosVentos(g: CanvasRenderingContext2D, x: number, y: number, noite:
   g.translate(x, y);
   g.globalAlpha = 0.85;
   const claro = noite ? "#c9d4f2" : "#fff3d6";
-  for (const [r, l] of [[46, 2.5], [38, 1.2]] as const) {
+  for (const [r, l] of [
+    [46, 2.5],
+    [38, 1.2],
+  ] as const) {
     g.strokeStyle = claro;
     g.lineWidth = l;
     g.beginPath();
@@ -180,7 +245,10 @@ function monstrinho(g: CanvasRenderingContext2D, x: number, y: number, noite: bo
   g.strokeStyle = VISUAL.tinta;
   g.lineWidth = 2.4;
   g.lineJoin = "round";
-  for (const [dx, r] of [[74, 13], [42, 19]] as const) {
+  for (const [dx, r] of [
+    [74, 13],
+    [42, 19],
+  ] as const) {
     g.fillStyle = "#5a9a5e";
     g.beginPath();
     g.arc(dx, 0, r, Math.PI, 0);
@@ -219,26 +287,56 @@ function monstrinho(g: CanvasRenderingContext2D, x: number, y: number, noite: bo
   g.restore();
 }
 
+function base3d(g: CanvasRenderingContext2D, x: number, y: number, r: number, cor: string, s: number): void {
+  sombra(g, x + 3 * s, y + 7 * s, r * 1.25, r * 0.5, 0.45);
+  g.lineWidth = Math.max(1, 1.6 * s);
+  g.strokeStyle = VISUAL.tinta;
+  g.beginPath();
+  g.ellipse(x, y + 6 * s, r, r * 0.42, 0, 0, Math.PI);
+  g.lineTo(x - r, y);
+  g.ellipse(x, y, r, r * 0.42, 0, Math.PI, 0, true);
+  g.lineTo(x + r, y + 6 * s);
+  g.fillStyle = cor;
+  g.fill();
+  g.fillStyle = "#1b0d0466";
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.ellipse(x, y, r, r * 0.42, 0, 0, 7);
+  g.fillStyle = cor;
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.ellipse(x, y, r * 0.78, r * 0.3, 0, 0, 7);
+  g.strokeStyle = "#ffffff80";
+  g.lineWidth = Math.max(0.8, 1.2 * s);
+  g.stroke();
+}
+
 export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld, o: OpcoesCenaMapa = {}): CenaMapa {
   void carregarSprites();
   let terra: { chave: string; tela: HTMLCanvasElement } | null = null;
   let contornos: Record<string, Ponto[]> = {};
   let state = inicial;
   let celulas: Record<string, Ponto[]> = {};
-  let seedDasCelulas: number | null = null;
+  let mapa = mapaDe(inicial.world);
+  let desenhoAtual: string | null = null;
   let atacaveis = new Set<string>();
   let escolhido: string | null = null;
   let camera: Camera | null = null;
-  let base: Vista = encaixar(1, 1, { mundo: MAPA });
+  let base: Vista = encaixar(1, 1, { mundo: mapa });
   let vista = base;
   let tela = { w: 1, h: 1 };
 
   function atualizar(novo: GameWithWorld): void {
     state = novo;
-    if (seedDasCelulas !== novo.world.seed) {
-      celulas = mapCells(novo.world); // os contornos só dependem da seed
+    // O desenho só muda com o mapa. A costa entra na conta: a ilha antiga e o continente podem ter a mesma seed.
+    const desenho = `${novo.world.seed}|${novo.world.costa?.length ?? 0}`;
+    if (desenhoAtual !== desenho) {
+      mapa = mapaDe(novo.world);
+      celulas = mapCells(novo.world);
       contornos = Object.fromEntries(Object.entries(celulas).map(([id, c]) => [id, contorno(c)]));
-      seedDasCelulas = novo.world.seed;
+      desenhoAtual = desenho;
       escolhido = null;
       camera = null;
     }
@@ -261,124 +359,570 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     g.closePath();
   };
 
-  /** Relevo de cada terra. Fica em volta do centro, nunca embaixo do retrato e do nome. */
-  function enfeites(g: CanvasRenderingContext2D, t: Territorio, c: ReturnType<typeof tintas>): void {
-    const celula = celulas[t.id]!;
-    const r = sorteio(Math.round(t.x * 7 + t.y));
-    const itens: Array<{ y: number; pintar(): void }> = [];
-    const quantos = t.terreno === "floresta" ? 34 : t.capital ? 22 : 26;
-    for (let i = 0; i < quantos; i++) {
-      const p = { x: t.x + (r() - 0.5) * 230, y: t.y + (r() - 0.5) * 200 };
-      const [dx, dy] = [p.x - t.x, p.y - t.y];
-      const perto = t.capital ? Math.abs(dx) < 62 && dy > -66 && dy < 46 : Math.abs(dx) < 48 && dy > -46 && dy < 44;
-      // Com folga da divisa: árvore não pode parecer do vizinho.
-      const cabe = [[11, 0], [-11, 0], [0, 9], [0, -14]].every(([a, b]) => dentro({ x: p.x + a!, y: p.y + b! }, celula));
-      if (perto || !cabe || itens.some((o) => Math.hypot((o as { x?: number }).x! - p.x, o.y - p.y) < (t.terreno === "floresta" ? 11 : 17))) continue;
-      const n = Math.round(p.x * 3 + p.y);
-      const pintar = () => {
-        if (t.terreno === "floresta") (i % 4 ? pinheiro : carvalho)(g, p.x, p.y, 0.5 + r() * 0.14, c, n, 1.5);
-        else if (t.terreno === "forte") {
-          if (i % 3 === 0) morro(g, p.x, p.y, 0.8 + acaso(n) * 0.5, c);
-          else if (i % 3 === 1) rocha(g, p.x, p.y, 0.75, c, n);
-          else pinheiro(g, p.x, p.y, 0.42, c, n);
-        } else if (t.terreno === "mel") {
-          if (i % 5 === 0) poteDeMel(g, p.x, p.y, 7);
-          else if (i % 3 === 0) moitaRica(g, p.x, p.y, 0.5, c, 3);
-          else for (const d of [-6, 0, 6]) florzinha(g, p.x + d, p.y + (d ? 2 : 0), 1, c.flor[(n + (d ? 1 : 0)) % 4]!);
-        } else if (i % 4 === 0) lavoura(g, p.x, p.y);
-        else if (i % 4 === 1) feno(g, p.x, p.y, 0.45);
-        else if (i % 4 === 2) carvalho(g, p.x, p.y, 0.44, c, n);
-        else tufo(g, p.x, p.y, 0.8, c, n);
-      };
-      itens.push({ x: p.x, y: p.y, pintar } as { y: number; pintar(): void });
+  /** Rios correm pelas divisas, da serra até o mar. */
+  function rios(): Ponto[][] {
+    const pts = new Map<string, Ponto>(),
+      viz = new Map<string, Set<string>>();
+    const ch = (p: Ponto) => `${Math.round(p.x / 3)},${Math.round(p.y / 3)}`;
+    for (const c of Object.values(celulas))
+      c.forEach((p, i) => {
+        const q = c[(i + 1) % c.length]!,
+          a = ch(p),
+          b = ch(q);
+        if (a === b) return;
+        pts.set(a, p);
+        pts.set(b, q);
+        (viz.get(a) ?? viz.set(a, new Set()).get(a)!).add(b);
+        (viz.get(b) ?? viz.set(b, new Set()).get(b)!).add(a);
+      });
+    const longe = new Map([...pts].map(([k, p]) => [k, atePraia(p, mapa.costa)] as const)),
+      feitos: Ponto[][] = [],
+      usado = new Set<string>();
+    for (const alvo of [
+      [0.43, 0.46],
+      [0.69, 0.46],
+      [0.58, 0.62],
+      [0.25, 0.62],
+    ].map(([x, y]) => ({ x: mapa.largura * x!, y: mapa.altura * y! }))) {
+      const ini = [...pts]
+        .filter(([k]) => longe.get(k)! > 110 && !usado.has(k))
+        .sort((a, b) => Math.hypot(a[1].x - alvo.x, a[1].y - alvo.y) - Math.hypot(b[1].x - alvo.x, b[1].y - alvo.y))[0]?.[0];
+      if (!ini) continue;
+      const d = new Map([[ini, 0]]),
+        de = new Map<string, string>(),
+        ab = new Set([ini]);
+      let fim = "";
+      while (ab.size) {
+        const k = [...ab].sort((a, b) => d.get(a)! - d.get(b)!)[0]!;
+        ab.delete(k);
+        if (longe.get(k)! < 4) {
+          fim = k;
+          break;
+        }
+        for (const n of viz.get(k) ?? []) {
+          const p = pts.get(k)!,
+            q = pts.get(n)!,
+            v = d.get(k)! + Math.hypot(p.x - q.x, p.y - q.y) + (usado.has(n) ? 900 : 0);
+          if (v < (d.get(n) ?? 1e9)) {
+            d.set(n, v);
+            de.set(n, k);
+            ab.add(n);
+          }
+        }
+      }
+      if (!fim) continue;
+      const r: Ponto[] = [];
+      for (let k: string | undefined = fim; k; k = de.get(k)) {
+        r.push(pts.get(k)!);
+        usado.add(k);
+      }
+      r.reverse();
+      const a = r[r.length - 2]!,
+        b = r[r.length - 1]!,
+        l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      r.push({ x: b.x + ((b.x - a.x) / l) * 14, y: b.y + ((b.y - a.y) / l) * 14 });
+      feitos.push(r);
     }
-    itens.sort((a, b) => a.y - b.y);
-    for (const i of itens) i.pintar();
+    return feitos;
+  }
+
+  function serrinha(g: CanvasRenderingContext2D, x: number, y: number, s: number, c: ReturnType<typeof tintas>, n: number): void {
+    const a = (i: number) => acaso(n + i) - 0.5;
+    sombra(g, x + 6 * s, y, 34 * s, 9 * s, 0.4);
+    const topo = [
+      [-30, 2],
+      [-20, -13 + a(1) * 6],
+      [-13, -17 + a(2) * 6],
+      [-3, -40 + a(3) * 8],
+      [3, -36],
+      [10, -21 + a(4) * 6],
+      [17, -24 + a(5) * 6],
+      [30, 2],
+    ] as const;
+    const f = () => {
+      g.beginPath();
+      for (const [dx, dy] of topo) g.lineTo(x + dx * s, y + dy * s);
+      g.quadraticCurveTo(x, y + 9 * s, x - 30 * s, y + 2 * s);
+      g.closePath();
+    };
+    f();
+    const luz = g.createLinearGradient(x - 26 * s, y - 30 * s, x + 26 * s, y);
+    luz.addColorStop(0, "#d9cdb4");
+    luz.addColorStop(0.5, "#a3967f");
+    luz.addColorStop(1, "#6d6253");
+    g.fillStyle = luz;
+    g.fill();
+    g.save();
+    f();
+    g.clip();
+    g.fillStyle = "#4b4238a8";
+    g.beginPath();
+    for (const [dx, dy] of [
+      [-3, -42],
+      [1, -26],
+      [-3, -16],
+      [5, -7],
+      [1, 8],
+      [34, 8],
+      [34, -40],
+    ] as const)
+      g.lineTo(x + dx * s, y + dy * s);
+    g.fill();
+    g.fillStyle = "#fbfdff";
+    g.beginPath();
+    for (const [dx, dy] of [
+      [-3, -46],
+      [-12, -23],
+      [-7, -25],
+      [-4, -20],
+      [0, -26],
+      [4, -21],
+      [9, -26],
+    ] as const)
+      g.lineTo(x + dx * s, y + dy * s);
+    g.fill();
+    g.fillStyle = "#b9cbe2";
+    g.beginPath();
+    for (const [dx, dy] of [
+      [-3, -46],
+      [0, -26],
+      [4, -21],
+      [9, -26],
+    ] as const)
+      g.lineTo(x + dx * s, y + dy * s);
+    g.fill();
+    g.fillStyle = c.folha[1];
+    g.globalAlpha = 0.55;
+    g.beginPath();
+    g.ellipse(x - 12 * s, y + 3 * s, 22 * s, 6 * s, 0, 0, 7);
+    g.fill();
+    g.restore();
+    f();
+    g.strokeStyle = VISUAL.tinta;
+    g.lineWidth = 1.5;
+    g.lineJoin = "round";
+    g.stroke();
+  }
+
+  function casinha(g: CanvasRenderingContext2D, x: number, y: number, s: number, telha: string): void {
+    sombra(g, x + 3 * s, y, 11 * s, 4 * s, 0.4);
+    g.lineWidth = 1.2;
+    g.strokeStyle = VISUAL.tinta;
+    g.lineJoin = "round";
+    g.fillStyle = "#efe0bd";
+    g.beginPath();
+    g.rect(x - 7 * s, y - 9 * s, 14 * s, 9 * s);
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#6b4325";
+    g.fillRect(x - 2 * s, y - 6 * s, 4 * s, 6 * s);
+    g.fillStyle = telha;
+    g.beginPath();
+    g.moveTo(x - 10 * s, y - 8 * s);
+    g.lineTo(x, y - 18 * s);
+    g.lineTo(x + 10 * s, y - 8 * s);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#00000030";
+    g.beginPath();
+    g.moveTo(x, y - 18 * s);
+    g.lineTo(x + 10 * s, y - 8 * s);
+    g.lineTo(x + 2 * s, y - 8 * s);
+    g.closePath();
+    g.fill();
+  }
+
+  /** Relevo de cada terra. Fica em volta do centro, nunca embaixo do retrato e do nome. */
+  function enfeites(
+    t: Territorio,
+    c: ReturnType<typeof tintas>,
+    rio: readonly Ponto[],
+    lista: Array<{ y: number; pintar(g: CanvasRenderingContext2D): void }>,
+  ): void {
+    const celula = celulas[t.id]!,
+      r = sorteio(Math.round(t.x * 7 + t.y)),
+      postos: Array<{ x: number; y: number; r: number }> = [];
+    const cabe = (x: number, y: number, raio: number) => {
+      const [dx, dy] = [x - t.x, y - t.y];
+      if (t.capital ? Math.abs(dx) < 66 && dy > -78 && dy < 52 : (dx / 47) ** 2 + ((dy - 6) / 56) ** 2 < 1) return false;
+      if (
+        ![
+          [raio, 0],
+          [-raio, 0],
+          [0, raio * 0.6],
+          [0, -raio * 1.4],
+        ].every(([a, b]) => dentro({ x: x + a!, y: y + b! }, celula))
+      )
+        return false;
+      return (
+        !postos.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.35) < o.r + raio) &&
+        !rio.some((p) => Math.hypot(p.x - x, p.y - y) < raio + 9)
+      );
+    };
+    const semear = (
+      tentativas: number,
+      raio: number,
+      f: (g: CanvasRenderingContext2D, x: number, y: number, n: number) => void,
+    ) => {
+      for (let i = 0; i < tentativas; i++) {
+        const x = t.x + (r() - 0.5) * 240,
+          y = t.y + (r() - 0.5) * 210;
+        if (!cabe(x, y, raio)) continue;
+        postos.push({ x, y, r: raio });
+        const n = Math.round(x * 3 + y);
+        lista.push({ y, pintar: (g) => f(g, x, y, n) });
+      }
+    };
+    if (t.capital) {
+      const tel = corDoDono(state.world, t.dono);
+      semear(60, 11, (g, x, y) => casinha(g, x, y, 0.9, tel));
+      semear(20, 8, (g, x, y, n) => carvalho(g, x, y, 0.34, c, n, 1.4));
+    } else if (t.terreno === "floresta") {
+      semear(700, 5.6, (g, x, y, n) => (n % 5 ? pinheiro : carvalho)(g, x, y, (n % 5 ? 0.5 : 0.42) + acaso(n) * 0.12, c, n, 1.4));
+    } else if (t.terreno === "forte") {
+      semear(160, 18, (g, x, y, n) => serrinha(g, x, y, 0.78 + acaso(n) * 0.3, c, n));
+      semear(160, 9, (g, x, y, n) => serrinha(g, x, y, 0.42, c, n));
+      semear(60, 6, (g, x, y, n) => (n % 3 ? pinheiro : rocha)(g, x, y, 0.42, c, n, 1.4));
+    } else if (t.terreno === "mel") {
+      semear(8, 12, (g, x, y) => {
+        sombra(g, x, y + 5, 11, 4);
+        poteDeMel(g, x, y, 8.5);
+      });
+      semear(20, 11, (g, x, y, n) => moitaRica(g, x, y, 0.5, c, n, 1.4));
+      semear(120, 5, (g, x, y, n) => {
+        for (const d of [-5, 0, 5]) florzinha(g, x + d, y + (d ? 2 : 0), 1.05, c.flor[(n + (d ? 1 : 0)) % 4]!);
+      });
+    } else {
+      semear(90, 15, (g, x, y, n) => (n % 4 === 0 ? casinha(g, x, y, 0.85, "#b5532f") : lavoura(g, x, y)));
+      semear(24, 9, (g, x, y, n) => (n % 2 ? feno(g, x, y, 0.46) : carvalho(g, x, y, 0.4, c, n, 1.4)));
+      semear(40, 5, (g, x, y, n) => tufo(g, x, y, 0.8, c, n));
+    }
   }
 
   function pintarTerra(g: CanvasRenderingContext2D): void {
-    const mundo = state.world;
-    const noite = dayOrNight(mundo) === "noite";
-    const c = tintas(noite);
-    const [w, h] = [MAPA.largura, MAPA.altura];
-    const meio = { x: w / 2, y: h / 2 };
-    const mar = g.createRadialGradient(meio.x, meio.y, 200, meio.x, meio.y, w * 1.05);
-    mar.addColorStop(0, c.agua[1]);
-    mar.addColorStop(0.45, c.agua[0]);
-    mar.addColorStop(1, noite ? "#152750" : "#2f7ba6");
+    const mundo = state.world,
+      noite = dayOrNight(mundo) === "noite",
+      c = tintas(noite),
+      [w, h] = [mapa.largura, mapa.altura],
+      S = SOBRA;
+    const costa = contorno(mapa.costa),
+      r = sorteio(mundo.seed + 5);
+    // Mar: fundo escuro, raso turquesa perto da praia.
+    const mar = g.createRadialGradient(w / 2, h / 2, 260, w / 2, h / 2, w * 0.95);
+    for (const [k, cor] of noite
+      ? ([
+          [0, "#33608f"],
+          [0.5, "#1f3f70"],
+          [1, "#0f1f45"],
+        ] as const)
+      : ([
+          [0, "#48b3c4"],
+          [0.42, "#2b8fb4"],
+          [1, "#125480"],
+        ] as const))
+      mar.addColorStop(k, cor);
     g.fillStyle = mar;
-    g.fillRect(-SOBRA, -SOBRA, w + SOBRA * 2, h + SOBRA * 2);
-    // Ondinhas de mapa antigo.
-    g.lineCap = "round";
-    const r = sorteio(mundo.seed + 5);
-    for (let i = 0; i < 520; i++) {
-      const [x, y] = [-SOBRA + r() * (w + SOBRA * 2), -SOBRA + r() * (h + SOBRA * 2)];
-      g.strokeStyle = noite ? "#9fb8ff2b" : "#ffffff4d";
-      g.lineWidth = 2;
-      g.beginPath();
-      for (const d of [0, 11]) {
-        g.moveTo(x + d, y);
-        g.quadraticCurveTo(x + d + 5.5, y - 5.5, x + d + 11, y);
-      }
-      g.stroke();
-    }
+    g.fillRect(-S, -S, w + S * 2, h + S * 2);
+    pinceladas(g, -S, -S, w + S * 2, h + S * 2, 520, ["#ffffff", "#0c3f66", "#1c6f97"], 26, mundo.seed + 2, 0.1);
+    g.save();
     g.lineJoin = "round";
-    const costa = contorno(ILHA);
+    g.translate(0, 14);
     forma(g, costa);
-    for (const [praia, cor] of [[86, "#ffffff1c"], [62, "#ffffff2e"], [40, noite ? "#b9c8e85c" : "#ffffff8c"], [32, noite ? "#8d8468" : "#d9bd7c"], [24, noite ? "#a89c78" : "#f3dfa6"]] as const) {
+    for (const [l, cor] of [
+      [170, "#6fe0d61a"],
+      [130, "#7be6da26"],
+      [96, "#8ff0e038"],
+      [66, "#b4f7ea55"],
+    ] as const) {
       g.strokeStyle = cor;
-      g.lineWidth = praia;
+      g.lineWidth = l;
       g.stroke();
     }
-
-    for (const t of mundo.territorios) {
-      const borda = contornos[t.id]!;
-      const dono = corDoDono(mundo, t.dono);
-      forma(g, borda);
-      g.fillStyle = t.terreno === "forte" ? (noite ? "#5d6158" : "#b3b277") : t.terreno === "mel" ? (noite ? "#5f6a4a" : "#b9c254") : t.terreno === "floresta" ? c.grama[2] : c.grama[1];
-      g.fill();
+    g.restore();
+    g.lineCap = "round";
+    const fora = (x: number, y: number) => !dentro({ x, y }, costa) && !dentro({ x: x + 14, y: y - 30 }, costa);
+    for (let i = 0; i < 340; i++) {
+      const [x, y] = [-S + r() * (w + S * 2), -S + r() * (h + S * 2)];
+      if (!fora(x, y)) continue;
+      const k = 0.6 + r() * 0.9;
+      g.strokeStyle = noite ? "#a9c4ff2e" : "#ffffff52";
+      g.lineWidth = 1.8;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + 7 * k, y - 5 * k, x + 14 * k, y);
+      g.quadraticCurveTo(x + 21 * k, y - 5 * k, x + 28 * k, y);
+      g.stroke();
+    }
+    // Barranco: a ilha ganha altura.
+    const falesia = 24;
+    g.save();
+    g.translate(0, falesia + 3);
+    forma(g, costa);
+    g.strokeStyle = noite ? "#b9c8e855" : "#ffffffb0";
+    g.lineWidth = 17;
+    g.stroke();
+    g.strokeStyle = "#ffffff";
+    g.globalAlpha = 0.65;
+    g.lineWidth = 9;
+    g.setLineDash([26, 9, 8, 12]);
+    g.stroke();
+    g.restore();
+    for (let d = falesia; d > 0; d -= 1) {
       g.save();
+      g.translate(0, d);
+      forma(g, costa);
+      const u = d / falesia;
+      g.fillStyle = noite
+        ? u > 0.5
+          ? "#3f3a48"
+          : "#5a5360"
+        : u > 0.8
+          ? "#6b4526"
+          : u > 0.55
+            ? "#8f6138"
+            : u > 0.35
+              ? "#a87848"
+              : "#c39a63";
+      g.fill();
+      g.strokeStyle = g.fillStyle;
+      g.lineWidth = 14;
+      g.stroke();
+      g.restore();
+    }
+    for (const p of costa.filter((_, i) => i % 3 === 0)) {
+      if (!dentro({ x: p.x, y: p.y - 14 }, costa)) continue;
+      g.strokeStyle = "#3c220f66";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(p.x, p.y + 9);
+      g.lineTo(p.x + (acaso(p.x) - 0.5) * 5, p.y + 13 + acaso(p.y) * 14);
+      g.stroke();
+    }
+    forma(g, costa);
+    g.strokeStyle = noite ? "#a89c78" : "#f6e3ab";
+    g.lineWidth = 16;
+    g.stroke();
+    g.strokeStyle = noite ? "#8d8468" : "#dcc07e";
+    g.lineWidth = 7;
+    g.stroke();
+    // Chão: cada terreno se mistura com o vizinho, sem corte seco.
+    const K = 0.5,
+      chao = document.createElement("canvas");
+    chao.width = w * K;
+    chao.height = h * K;
+    const q = chao.getContext("2d")!;
+    q.scale(K, K);
+    q.filter = "blur(9px)";
+    const cor = {
+      floresta: noite ? "#24493c" : "#4f8a35",
+      campo: noite ? "#3d6e58" : "#9cc750",
+      mel: noite ? "#5f6a4a" : "#c9c552",
+      forte: noite ? "#5d6158" : "#b0a27c",
+    } as Record<string, string>;
+    for (const passada of [22, 0])
+      for (const t of mundo.territorios) {
+        forma(q, contornos[t.id]!);
+        q.fillStyle = q.strokeStyle = cor[t.terreno] ?? c.grama[1];
+        q.lineWidth = passada;
+        q.lineJoin = "round";
+        if (passada) q.stroke();
+        q.fill();
+      }
+    g.save();
+    forma(g, costa);
+    g.clip();
+    g.fillStyle = c.grama[1];
+    g.fillRect(0, 0, w, h);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(chao, 0, 0, w, h);
+    pinceladas(g, 0, 0, w, h, 5200, ["#ffffff", "#e9f2a0", "#2d5220", "#3f6b28", "#fff0b0"], 5.5, mundo.seed + 9, 0.13);
+    pinceladas(g, 0, 0, w, h, 90, ["#1d3a16", "#fff2b8"], 46, mundo.seed + 11, 0.1);
+    // Dono: tinta leve e faixa por dentro da divisa.
+    for (const t of mundo.territorios) {
+      if (t.dono === null) continue;
+      const d = corDoDono(mundo, t.dono);
+      g.save();
+      forma(g, contornos[t.id]!);
       g.clip();
-      pinceladas(g, t.x - 150, t.y - 140, 300, 280, 260, t.terreno === "forte" ? [c.grama[0], c.terra[0], c.terra[1], c.grama[3]] : c.grama, 6, Math.round(t.x), 0.32);
-      if (t.dono !== null) {
-        // O dono tinge a terra de leve e reforça a beirada, como aquarela.
-        g.fillStyle = `${dono}4d`;
-        forma(g, borda);
-        g.fill();
-        for (const [l, a] of [[44, "30"], [28, "48"], [14, "80"], [7, "ff"]] as const) {
-          g.strokeStyle = `${dono}${a}`;
-          g.lineWidth = l;
-          forma(g, borda);
-          g.stroke();
-        }
+      g.fillStyle = `${d}30`;
+      g.fillRect(t.x - 200, t.y - 200, 400, 400);
+      for (const [l, a] of [
+        [46, "1c"],
+        [34, "2c"],
+        [22, "50"],
+        [11, "b8"],
+      ] as const) {
+        g.strokeStyle = `${d}${a}`;
+        g.lineWidth = l;
+        forma(g, contornos[t.id]!);
+        g.stroke();
       }
       g.restore();
     }
+    // Grade de casas bem leve: a ilha também é um tabuleiro.
+    g.strokeStyle = noite ? "#c9d4f21a" : "#ffffff2b";
+    g.lineWidth = 1;
+    const R = 15;
+    for (let j = 0; j * R * 1.5 < h + R; j++)
+      for (let i = 0; i * R * 1.732 < w + R; i++) {
+        const x = i * R * 1.732 + (j % 2 ? R * 0.866 : 0),
+          y = j * R * 1.5;
+        g.beginPath();
+        for (let k = 0; k < 4; k++)
+          g.lineTo(x + Math.cos((Math.PI / 3) * k + Math.PI / 6) * R, y + Math.sin((Math.PI / 3) * k + Math.PI / 6) * R);
+        g.stroke();
+      }
     for (const t of mundo.territorios) {
       forma(g, contornos[t.id]!);
-      g.strokeStyle = noite ? "#141a30b0" : "#4a2c14c0";
-      g.lineWidth = 2.6;
-      g.setLineDash([9, 6]);
+      g.strokeStyle = noite ? "#0c1024a0" : "#3a230f8f";
+      g.lineWidth = 3.4;
+      g.stroke();
+      g.strokeStyle = noite ? "#c9d4f240" : "#fff6d280";
+      g.lineWidth = 1;
       g.stroke();
     }
-    g.setLineDash([]);
-    forma(g, costa);
-    g.strokeStyle = noite ? "#1a1e30" : "#5f3d1c";
-    g.lineWidth = 3;
-    g.stroke();
-
-    // Estradinhas da capital até as terras vizinhas dela.
-    const trilhas = mundo.territorios.filter((t) => t.capital).flatMap((cap) =>
-      mundo.territorios
-        .filter((t) => t !== cap && !t.capital)
-        .map((t) => ({ t, d: Math.hypot(t.x - cap.x, t.y - cap.y) }))
-        .sort((a, b) => a.d - b.d).slice(0, 2)
-        .map(({ t }) => ({
-          largura: 7,
-          pontos: [[cap.x, cap.y + 16], [(cap.x + t.x) / 2 + (t.y - cap.y) * 0.1, (cap.y + t.y) / 2 - (t.x - cap.x) * 0.1 + 10], [t.x, t.y + 8]] as const,
-        })));
+    g.restore();
+    // Rios e pontes.
+    const aguas = rios(),
+      pontos: Ponto[] = [],
+      curso = aguas.map((a) =>
+        contorno(a).slice(
+          0,
+          -Math.max(1, Math.round(Math.hypot(a[0]!.x - a[a.length - 1]!.x, a[0]!.y - a[a.length - 1]!.y) / 9)),
+        ),
+      );
+    curso.forEach((a) => pontos.push(...a));
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    for (const [mais, cr] of [
+      [7, "#4d6a2c88"],
+      [4, noite ? "#8d8468" : "#e6d093"],
+      [0, noite ? "#2b5a92" : "#3f9fc2"],
+      [-4, noite ? "#4a7ab5" : "#7fd3e2"],
+    ] as const)
+      for (const a of curso) {
+        g.strokeStyle = cr;
+        for (let i = 1; i < a.length; i++) {
+          const l = 4 + (i / a.length) * 7 + mais;
+          if (l <= 0) continue;
+          g.lineWidth = l;
+          g.beginPath();
+          g.moveTo(a[i - 1]!.x, a[i - 1]!.y);
+          g.lineTo(a[i]!.x, a[i]!.y);
+          g.stroke();
+        }
+      }
+    // Foz: cachoeira no barranco do sul, espuma no resto.
+    for (const a of curso) {
+      const p = a[a.length - 1]!;
+      if (p.y > h * 0.55) {
+        const f = g.createLinearGradient(0, p.y, 0, p.y + falesia + 8);
+        f.addColorStop(0, "#7fd3e2");
+        f.addColorStop(1, "#ffffff");
+        g.fillStyle = f;
+        g.beginPath();
+        g.moveTo(p.x - 7, p.y);
+        g.lineTo(p.x + 7, p.y);
+        g.lineTo(p.x + 9, p.y + falesia + 8);
+        g.lineTo(p.x - 9, p.y + falesia + 8);
+        g.closePath();
+        g.fill();
+        elipse(g, p.x, p.y + falesia + 9, 19, 6, "#ffffffc0");
+      } else elipse(g, p.x, p.y - 2, 13, 5, "#d8fbf6b0");
+    }
+    const trilhas = mundo.territorios
+      .filter((t) => t.capital)
+      .flatMap((cap) =>
+        mundo.territorios
+          .filter((t) => t !== cap && !t.capital)
+          .map((t) => ({ t, d: Math.hypot(t.x - cap.x, t.y - cap.y) }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, 3)
+          .map(({ t }) => ({
+            largura: 6,
+            pontos: [
+              [cap.x, cap.y + 16],
+              [(cap.x + t.x) / 2 + (t.y - cap.y) * 0.1, (cap.y + t.y) / 2 - (t.x - cap.x) * 0.1 + 10],
+              [t.x, t.y + 8],
+            ] as const,
+          })),
+      );
     estradas(g, trilhas, c);
-    for (const t of [...mundo.territorios].sort((a, b) => a.y - b.y)) enfeites(g, t, c);
+    const lista: Array<{ y: number; pintar(g: CanvasRenderingContext2D): void }> = [];
+    for (const t of mundo.territorios) enfeites(t, c, pontos, lista);
+    lista.sort((a, b) => a.y - b.y);
+    for (const i of lista) i.pintar(g);
+    // Ilhotas sem dono, só enfeite: quebram a borda do mar.
+    for (const [ix, iy, ir, n] of [
+      [700, 88, 26, 3],
+      [1_235, 300, 30, 5],
+      [585, 800, 32, 8],
+      [1_120, 822, 40, 12],
+      [112, 235, 28, 15],
+      [70, 720, 36, 21],
+      [1_045, 885, 18, 30],
+    ] as const) {
+      // Cada temporada mexe na praia: ilhota que encostaria no continente ou cairia fora do mapa não aparece.
+      if (dentro({ x: ix, y: iy }, mapa.costa) || atePraia({ x: ix, y: iy }, mapa.costa) < ir * 1.6 + 14 || ix > w || iy > h)
+        continue;
+      const beira = contorno(
+        Array.from({ length: 9 }, (_, k) => {
+          const a = (k / 9) * Math.PI * 2,
+            m = ir * (0.75 + acaso(n + k) * 0.5);
+          return { x: ix + Math.cos(a) * m * 1.25, y: iy + Math.sin(a) * m * 0.72 };
+        }),
+      );
+      g.lineJoin = "round";
+      for (const [l, cr] of [
+        [46, "#8ff0e02e"],
+        [26, "#b4f7ea66"],
+      ] as const) {
+        forma(g, beira);
+        g.strokeStyle = cr;
+        g.lineWidth = l;
+        g.stroke();
+      }
+      for (let d = 10; d >= 0; d -= 1) {
+        g.save();
+        g.translate(0, d);
+        forma(g, beira);
+        g.fillStyle = d > 6 ? "#8f6138" : d > 0 ? "#c39a63" : cor.campo!;
+        g.fill();
+        if (!d) {
+          g.strokeStyle = noite ? "#a89c78" : "#f6e3ab";
+          g.lineWidth = 6;
+          g.stroke();
+        }
+        g.restore();
+      }
+      for (let k = 0; k < 3; k++)
+        (k % 2 ? carvalho : pinheiro)(
+          g,
+          ix - ir * 0.6 + k * ir * 0.55,
+          iy + (k % 2) * 7 - 2,
+          0.42 + acaso(n * k) * 0.14,
+          c,
+          n + k,
+          1.4,
+        );
+      if (n % 5 === 0) rocha(g, ix + ir * 0.7, iy + 6, 0.5, c, n, 1.4);
+    }
+    // Pedras no raso, luz de fim de tarde e bordas escuras.
+    for (const p of costa.filter((_, i) => i % 23 === 7)) {
+      const x = p.x + (p.x - w / 2) * 0.12,
+        y = p.y + (p.y - h / 2) * 0.14 + 14;
+      elipse(g, x, y + 3, 16, 5, "#ffffff80");
+      rocha(g, x, y, 0.8 + acaso(p.x) * 0.5, c, Math.round(p.x), 1.4);
+    }
+    if (!noite) {
+      const l = g.createLinearGradient(0, 0, w, h);
+      l.addColorStop(0, "#fff3c02e");
+      l.addColorStop(0.55, "#fff3c000");
+      l.addColorStop(1, "#1a2a5a30");
+      g.fillStyle = l;
+      g.fillRect(-S, -S, w + 2 * S, h + 2 * S);
+    }
     rosaDosVentos(g, w + 40, h - 60, noite);
     monstrinho(g, -70, h * 0.86, noite);
   }
@@ -398,7 +942,8 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     return { ...o, esticaX: m.esticaX, esticaY: m.esticaY, curva: m.curva };
   };
 
-  function rotulo(ctx: CanvasRenderingContext2D, t: Territorio, densidade: number, tempo: number): void {
+  /** Castelo da capital, ou base, bandeira e bicho de uma terra comum. */
+  function figura(ctx: CanvasRenderingContext2D, t: Territorio, densidade: number, tempo: number): void {
     const mundo = state.world;
     const s = vista.escala;
     const p = paraTela(vista, t.x, t.y);
@@ -410,29 +955,56 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       const ia = mundo.ias.find((i) => i.id === t.dono);
       const larg = plaquinha(ctx, eu ? (state.villageName ?? "Sua vila") : (ia?.vila ?? t.nome), p.x, p.y + 16 * s, letra);
       if (ia) {
-        desenharBicho(ctx, ia.especieFavorita, "parado", p.x - larg / 2 - Math.max(12, 20 * s), p.y + 18 * s + letra, { altura: Math.max(26, 48 * s), densidade });
+        desenharBicho(ctx, ia.especieFavorita, "parado", p.x - larg / 2 - Math.max(12, 20 * s), p.y + 18 * s + letra, {
+          altura: Math.max(26, 48 * s),
+          densidade,
+        });
         const pacto = pactBetween(mundo, JOGADOR, ia.id);
         const estado = pacto?.tipo === "tregua" ? "trégua" : relation(mundo, ia.id);
         if (estado !== "neutro") {
-          const [texto, cor] = ({
-            guerra: ["EM GUERRA", "#ff8a78"], alianca: ["ALIADO", "#8ff0c8"], amizade: ["AMIGO", "#c9f0a0"],
-            hostil: ["DE CARA FEIA", "#ffc48a"], "trégua": ["TRÉGUA", "#ffffff"],
-          } as const)[estado];
+          const [texto, cor] = (
+            {
+              guerra: ["EM GUERRA", "#ff8a78"],
+              alianca: ["ALIADO", "#8ff0c8"],
+              amizade: ["AMIGO", "#c9f0a0"],
+              hostil: ["DE CARA FEIA", "#ffc48a"],
+              trégua: ["TRÉGUA", "#ffffff"],
+            } as const
+          )[estado];
           letreiro(ctx, texto, p.x, p.y + 16 * s + letra + 16, letra * 0.8, cor, false);
         }
       }
       return;
     }
+    const total = SPECIES_IDS.reduce((a, id) => a + (t.guarnicao[id] ?? 0), 0),
+      bicho =
+        [...SPECIES_IDS].reverse().find((id) => (t.guarnicao[id] ?? 0) > 0 && (t.guarnicao[id] ?? 0) >= total * 0.2) ?? null;
+    base3d(ctx, p.x, p.y + 1 * s, 25 * s, t.dono === null ? "#cdbb93" : corDoDono(mundo, t.dono), s);
+    if (t.dono !== null) bandeira(ctx, p.x + 21 * s, p.y - 1 * s, Math.max(0.45, s * 0.72), corDoDono(mundo, t.dono), tempo);
+    if (bicho)
+      desenharBicho(
+        ctx,
+        bicho,
+        "parado",
+        p.x - 2 * s,
+        p.y + 3 * s,
+        vivo(bicho, tempo, t.x, { altura: Math.max(26, 50 * s), densidade }),
+      );
+  }
+
+  /** Nome e dificuldade. Vai por cima de todas as figuras, para o bicho da terra da frente não tapar a letra. */
+  function rotulo(ctx: CanvasRenderingContext2D, t: Territorio): void {
+    if (t.capital) return; // a plaquinha já sai junto com o castelo
+    const s = vista.escala;
+    const p = paraTela(vista, t.x, t.y);
+    if (p.x < -120 || p.y < -120 || p.x > tela.w + 120 || p.y > tela.h + 120) return;
+    const letra = Math.min(16, Math.max(10.5, 15 * s));
     const linhas = duasLinhas(t.nome);
-    const bicho = retrato(t);
-    if (t.dono !== null) bandeira(ctx, p.x + 16 * s, p.y - 4 * s, Math.max(0.5, s * 0.8), corDoDono(mundo, t.dono), tempo);
-    if (bicho) sombra(ctx, p.x - 4 * s, p.y + 2 * s, 19 * s, 5 * s);
-    if (bicho) desenharBicho(ctx, bicho, "parado", p.x - 4 * s, p.y + 2 * s, vivo(bicho, tempo, t.x, { altura: Math.max(26, 52 * s), densidade }));
-    linhas.forEach((l, i) => letreiro(ctx, l, p.x, p.y + 4 * s + letra * (0.8 + i), letra, "#fff6d8", false));
+    linhas.forEach((l, i) => letreiro(ctx, l, p.x, p.y + 14 * s + letra * (0.8 + i), letra, "#fff6d8", false));
     if (t.nivel > 0 && t.dono !== JOGADOR) {
       // Dificuldade em elmos: 1 a 5.
       const lado = Math.max(4.2, 6.5 * s);
-      const y = p.y + 4 * s + letra * (linhas.length + 0.7) + lado;
+      const y = p.y + 14 * s + letra * (linhas.length + 0.7) + lado;
       for (let i = 0; i < t.nivel; i++) {
         const x = p.x + (i - (t.nivel - 1) / 2) * lado * 2.4;
         ctx.fillStyle = "#c3c8cf";
@@ -454,7 +1026,10 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     const alvo = getTerritory(state.world, m.alvo);
     const b = paraTela(vista, alvo.x, alvo.y);
     const cor = corDoDono(state.world, m.ia);
-    for (const [traco, largura] of [[VISUAL.tinta, 7], [cor, 4]] as const) {
+    for (const [traco, largura] of [
+      [VISUAL.tinta, 7],
+      [cor, 4],
+    ] as const) {
       ctx.strokeStyle = traco;
       ctx.lineWidth = largura;
       ctx.setLineDash([12, 8]);
@@ -474,21 +1049,35 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     fila.forEach((id, i) => {
       const m2 = andar(id, (q.calmo ? 0 : q.t / 620) + i * 0.3);
       desenharBicho(ctx, id, "correndo", x + (i - (fila.length - 1) / 2) * altura * 0.55, y + m2.dy * altura, {
-        altura, densidade: q.densidade, virado: b.x < a.x, esticaX: m2.esticaX, esticaY: m2.esticaY, curva: m2.curva, pernas: m2.pernas,
+        altura,
+        densidade: q.densidade,
+        virado: b.x < a.x,
+        esticaX: m2.esticaX,
+        esticaY: m2.esticaY,
+        curva: m2.curva,
+        pernas: m2.pernas,
       });
     });
-    letreiro(ctx, faltam === 0 ? "CHEGOU!" : `chega em ${faltam} ${faltam === 1 ? "turno" : "turnos"}`, x, y + 11, 12, "#ffd0c4", false);
+    letreiro(
+      ctx,
+      faltam === 0 ? "CHEGOU!" : `chega em ${faltam} ${faltam === 1 ? "turno" : "turnos"}`,
+      x,
+      y + 11,
+      12,
+      "#ffd0c4",
+      false,
+    );
   }
 
   function desenhar(q: Tique): void {
     const { ctx, largura, altura } = q;
     tela = { w: largura, h: altura };
-    base = encaixar(largura, altura, { mundo: MAPA, folga: { cima: 16, baixo: 16, lados: 16 } });
+    base = encaixar(largura, altura, { mundo: mapa, folga: { cima: 16, baixo: 16, lados: 16 } });
     if (!camera) {
       // Celular: abre perto da vila, com letra legível, em vez da ilha inteira miudinha.
       const vila = state.world.territorios.find((t) => t.capital && t.dono === JOGADOR);
       const zoom = Math.max(1, VISUAL.mapa.escalaLegivel / base.escala);
-      camera = zoom > 1.05 && vila ? { zoom, x: vila.x + 90, y: vila.y } : { zoom: 1, x: MAPA.largura / 2, y: MAPA.altura / 2 };
+      camera = zoom > 1.05 && vila ? { zoom, x: vila.x + 90, y: vila.y } : { zoom: 1, x: mapa.largura / 2, y: mapa.altura / 2 };
     }
     const zoomMax = Math.max(VISUAL.mapa.zoomMax, (VISUAL.mapa.escalaLegivel / base.escala) * 1.6);
     camera = prenderCamera(base, camera, largura, altura, zoomMax);
@@ -496,26 +1085,37 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
 
     const mundo = state.world;
     const donos = mundo.territorios.map((t) => t.dono ?? "-").join(",");
-    const chave = `${mundo.seed}|${donos}|${dayOrNight(mundo)}`;
+    const chave = `${desenhoAtual}|${donos}|${dayOrNight(mundo)}`;
     if (terra?.chave !== chave) {
       const tela = terra?.tela ?? document.createElement("canvas");
-      tela.width = Math.round((MAPA.largura + SOBRA * 2) * DETALHE);
-      tela.height = Math.round((MAPA.altura + SOBRA * 2) * DETALHE);
+      const detalhe = window.matchMedia?.("(pointer: coarse)").matches ? DETALHE_NO_TOQUE : DETALHE;
+      tela.width = Math.round((mapa.largura + SOBRA * 2) * detalhe);
+      tela.height = Math.round((mapa.altura + SOBRA * 2) * detalhe);
       const g = tela.getContext("2d")!;
-      g.setTransform(DETALHE, 0, 0, DETALHE, SOBRA * DETALHE, SOBRA * DETALHE);
+      g.setTransform(detalhe, 0, 0, detalhe, SOBRA * detalhe, SOBRA * detalhe);
       pintarTerra(g);
       terra = { chave, tela };
     }
     ctx.fillStyle = dayOrNight(mundo) === "noite" ? "#1b3161" : "#3685b0";
     ctx.fillRect(0, 0, largura, altura);
     const canto = paraTela(vista, -SOBRA, -SOBRA);
-    ctx.drawImage(terra.tela, canto.x, canto.y, (MAPA.largura + SOBRA * 2) * vista.escala, (MAPA.altura + SOBRA * 2) * vista.escala);
+    ctx.drawImage(
+      terra.tela,
+      canto.x,
+      canto.y,
+      (mapa.largura + SOBRA * 2) * vista.escala,
+      (mapa.altura + SOBRA * 2) * vista.escala,
+    );
 
     ctx.lineJoin = "round";
     for (const t of mundo.territorios) {
       if (!atacaveis.has(t.id)) continue;
       caminho(ctx, contornos[t.id]!);
-      for (const [cor, l] of [[VISUAL.tinta, 9], ["#ffe14d", 5]] as const) {
+      for (const [cor, l] of [
+        ["#ffe14d40", 16],
+        ["#3a2206", 6.5],
+        ["#ffe14d", 3.6],
+      ] as const) {
         ctx.strokeStyle = cor;
         ctx.lineWidth = Math.max(l * 0.6, l * vista.escala) + (q.calmo ? 0 : 0.8 + Math.sin(q.t / 380) * 0.8);
         ctx.stroke();
@@ -525,23 +1125,31 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       caminho(ctx, contornos[escolhido]!);
       ctx.fillStyle = "#ffffff30";
       ctx.fill();
-      for (const [cor, l] of [[VISUAL.tinta, 7], ["#ffffff", 4]] as const) {
+      for (const [cor, l] of [
+        [VISUAL.tinta, 7],
+        ["#ffffff", 4],
+      ] as const) {
         ctx.strokeStyle = cor;
         ctx.lineWidth = l;
         ctx.stroke();
       }
     }
     // Castelos primeiro: a bandeira de uma capital não pode cobrir o nome da terra de trás.
-    for (const t of [...mundo.territorios].sort((a, b) => Number(b.capital) - Number(a.capital) || a.y - b.y)) rotulo(ctx, t, q.densidade, q.calmo ? 0 : q.t);
+    for (const t of [...mundo.territorios].sort((a, b) => Number(b.capital) - Number(a.capital) || a.y - b.y))
+      figura(ctx, t, q.densidade, q.calmo ? 0 : q.t);
+    for (const t of mundo.territorios) rotulo(ctx, t);
     for (const m of mundo.marchas) desenharMarcha(q, m);
     if (!q.calmo) {
       for (let i = 0; i < 3; i++) {
-        const p = paraTela(vista, ((q.t / (90 + i * 30) + i * 430) % 1_300) - 150, 90 + i * 250);
+        const p = paraTela(vista, ((q.t / (90 + i * 30) + i * 430) % (mapa.largura + 300)) - 150, 90 + i * mapa.altura * 0.36);
         const c = tintas(dayOrNight(mundo) === "noite");
         elipse(ctx, p.x + 26 * vista.escala, p.y + 62 * vista.escala, 62 * vista.escala, 13 * vista.escala, "#1a24401c");
         // Em cima da ilha a nuvem quase some, para não tapar nome de terra.
         const m = paraMundo(vista, p.x, p.y);
-        const longe = Math.min(1, Math.max(0, Math.hypot((m.x - 500) / 560, (m.y - 350) / 420) - 0.85) * 4);
+        const longe = Math.min(
+          1,
+          Math.max(0, Math.hypot((m.x / mapa.largura - 0.5) / 0.56, (m.y / mapa.altura - 0.5) / 0.6) - 0.85) * 4,
+        );
         nuvemRica(ctx, p.x, p.y, vista.escala * 1.3, c, 0.12 + longe * 0.75);
       }
     }

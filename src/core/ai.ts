@@ -78,7 +78,7 @@ export function createWorld(seed: number, now: Date = new Date(), temporada = 1)
   const perto = calmos.slice(0, 2);
   const longe = shuffle(sorteio, [...calmos.slice(2), ...agressivos]);
   const ordem = [...perto, ...longe];
-  const territorios = generateMap(sorteio, ordem.map((p) => ({
+  const { costa, territorios } = generateMap(sorteio, ordem.map((p) => ({
     id: p.id, nomeDaVila: p.vila, especieFavorita: p.especieFavorita, terreno: p.terreno,
   })), Math.min(T.nivelAMaisMaximo, T.nivelAMais * (temporada - 1)));
 
@@ -97,7 +97,7 @@ export function createWorld(seed: number, now: Date = new Date(), temporada = 1)
 
   return {
     versao: 1, seed: s, rng: sorteio.rng, turno: 0, ultimoTurnoEm: now.toISOString(),
-    territorios, ias, pactos: [],
+    territorios, costa, ias, pactos: [],
     reputacao: Object.fromEntries(players.map((id) => [id, BALANCE.mundo.reputacaoInicial])),
     marchas: [], propostas: [], noticias: [], vergonhaAte: {},
     sossegoAteTurno: BALANCE.ia.contraJogador.primeiroAtaque, proximoId: 1,

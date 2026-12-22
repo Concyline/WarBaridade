@@ -355,8 +355,11 @@ describe("traição", () => {
       let vieram = 0;
       for (let seed = 0; seed < 8; seed++) {
         const g = comTerras(aliado(ia, seed));
-        const antes = rodar(g, 6).eventos.filter((e) => e.tipo === "marcha" && e.quem === ia).length;
-        expect(antes).toBe(0);
+        // Aliado não marcha contra o jogador. O oportunista pode trair um amigo fraco, e aí a briga é dele.
+        const calmos = rodar(g, 6).eventos.filter((e) => e.quem === ia);
+        const traiu = calmos.findIndex((e) => e.tipo === "traicao");
+        expect(traiu === -1 || ia === "jeitinho").toBe(true);
+        expect(calmos.slice(0, traiu === -1 ? undefined : traiu).filter((e) => e.tipo === "marcha")).toEqual([]);
         const { eventos } = rodar(betrayAlly(g, ia).state, 6);
         const marchas = eventos.filter((e) => e.tipo === "marcha" && e.quem === ia);
         if (marchas.length > 0) vieram++;

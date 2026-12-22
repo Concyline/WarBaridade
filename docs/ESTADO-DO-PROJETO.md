@@ -192,3 +192,15 @@
 - Valores provisórios: tudo em `BALANCE.tabuleiro`.
 - Medido (4 heróis sem treino, em casas sorteadas, todos em Avançar): 96% de vitória na fácil, 65% na média e 12% na difícil; gritando sempre que dá, 97%, 78% e 27%. Times com o lobo: 98%, 56% e 9% (antes 92%, 23% e 5%).
 - Pendente / próximo passo: passo 2, mapa irregular. A média ficou mais fácil que a meta de 42%; o ajuste fino vem no passo 3, com as terras geradas. Prêmios dos objetivos e duplas ficam para o passo 7.
+
+### PASSAGEM — Tabuleiro com heróis, passo 2: mapa irregular — 22/12/2026
+- Entregue: o mapa virou um continente com cabos, baías e terras de tamanhos diferentes, e muda a cada temporada (a costa se mexe e às vezes vira de ponta-cabeça). Continuam as 30 terras, os turnos, a temporada, as passagens e mais de um caminho até cada rival. Os nomes das terras ficam por cima dos bichos, e no celular a pintura do mapa gasta menos memória.
+- Arquivos: src/core/{world,world-save,balance,ai}.ts, src/canvas/mapa.ts e os testes src/core/{world,ai,diplomacy}.test.ts.
+- Contratos/tipos novos que outras threads devem usar:
+  - world.costa? (pontos da praia). Ausente = save de antes do continente, que fica com a ilha oval.
+  - mapaDe(world): { largura, altura, costa } no lugar de MAPA e ILHA, que saíram. O mapa novo tem 1300 por 910; o antigo, 1000 por 700.
+  - generateMap devolve { costa, territorios }. atePraia(ponto, costa) dá a distância até o mar.
+- Saves antigos: abrem com o mapa que têm, com as mesmas divisas, e recebem o continente na temporada seguinte.
+- Valores provisórios: em `BALANCE.mundo.mapa`: `costa` (mexe 12, torta 0,2, margem 24, longeDaPraia 34, miolo 380, terraMiuda 1,3, terraLarga 0,75), `vizinhasDaVila` 3, `passosAteRival` 3, `sorteiosPorPonto` 40, `tentativas` 600. Os cantos das capitais e o desenho dos cabos ficam em world.ts.
+- Medido (mapas sorteados, sem falha): os dois rivais mais próximos nascem a 3 passos da vila (antes 2,6 e 3,2 em média) e os outros dois a 6,5 e 7,2. Vila com 3 terras livres coladas (antes 4,6). Um mapa sai em cerca de 0,02 segundo.
+- Pendente / próximo passo: passo 3, tabuleiro próprio para cada terra, com dificuldade crescente medida por simulação.

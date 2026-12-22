@@ -131,8 +131,6 @@ describe("personalidades", () => {
   function medir(p: Personalidade) {
     const soma: Record<string, number> = { conquista: 0, ataqueFalhou: 0, marcha: 0, proposta: 0, presente: 0, alianca: 0 };
     const porTipo: Record<string, number> = { alianca: 0, paz: 0, troca: 0, cobranca: 0 };
-    let trabalhando = 0;
-    let bichos = 0;
     for (let seed = 0; seed < 8; seed++) {
       const inicio = comTerras(seed);
       for (const ia of inicio.world.ias) {
@@ -140,17 +138,13 @@ describe("personalidades", () => {
         for (const id of Object.keys(ia.opiniao)) ia.opiniao[id] = BALANCE.ia.personalidades[p].opiniaoBase;
       }
       const vistas = new Set<number>();
-      const { g, eventos } = rodar(inicio, 70, (atual) => {
+      const { eventos } = rodar(inicio, 70, (atual) => {
         for (const prop of atual.world.propostas) if (!vistas.has(prop.id)) { vistas.add(prop.id); porTipo[prop.tipo]!++; }
       });
       for (const e of eventos) if (e.tipo in soma) soma[e.tipo]!++;
-      for (const ia of g.world.ias) for (const id of SPECIES_IDS) {
-        trabalhando += ia.tropa[id].working;
-        bichos += ia.tropa[id].count;
-      }
     }
-    return { ...soma, ataques: soma.conquista! + soma.ataqueFalhou! + soma.marcha!, porTipo, trabalho: trabalhando / bichos } as
-      Record<string, number> & { ataques: number; trabalho: number; porTipo: Record<string, number> };
+    return { ...soma, ataques: soma.conquista! + soma.ataqueFalhou! + soma.marcha!, porTipo } as
+      Record<string, number> & { ataques: number; porTipo: Record<string, number> };
   }
   const m = {
     amistoso: medir("amistoso"), oportunista: medir("oportunista"), agressivo: medir("agressivo"), comerciante: medir("comerciante"),
@@ -167,8 +161,19 @@ describe("personalidades", () => {
   test("o comerciante é quem mais negocia e mais põe a tropa para trabalhar", () => {
     for (const outro of ["amistoso", "oportunista", "agressivo"] as const) {
       expect(m.comerciante.porTipo.troca!).toBeGreaterThan(m[outro].porTipo.troca!);
-      expect(m.comerciante.trabalho).toBeGreaterThan(m[outro].trabalho);
     }
+    // Quem trabalha mais se mede no jogo de verdade: um rival de cada jeito, na média de uma temporada.
+    const parte = Object.fromEntries(Object.keys(m).map((p) => [p, { roca: 0, total: 0 }]));
+    for (let seed = 0; seed < 8; seed++) {
+      rodar(novo(seed), 42, (g) => {
+        for (const ia of g.world.ias) for (const id of SPECIES_IDS) {
+          parte[ia.personalidade]!.roca += ia.tropa[id].working;
+          parte[ia.personalidade]!.total += ia.tropa[id].count;
+        }
+      });
+    }
+    const trabalho = (p: Personalidade) => parte[p]!.roca / parte[p]!.total;
+    for (const outro of ["amistoso", "oportunista", "agressivo"] as const) expect(trabalho("comerciante")).toBeGreaterThan(trabalho(outro));
   });
 
   test("o amistoso é quem mais dá presente; só o agressivo cobra pedágio", () => {

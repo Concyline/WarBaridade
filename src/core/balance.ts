@@ -280,7 +280,15 @@ export const BALANCE = {
     /** Um dia do mundo; a primeira metade é dia, a segunda é noite. */
     turnosPorDia: 6,
     mapa: {
-      territorios: 30, territoriosPorIa: 3, sorteiosPorPonto: 30, tentativas: 80, folgaDaCapital: 0.7,
+      territorios: 30, territoriosPorIa: 3, sorteiosPorPonto: 40, tentativas: 600, folgaDaCapital: 0.7,
+      /** Começo do jogador: terras livres coladas na vila e passos até a capital rival mais próxima, no mínimo. */
+      vizinhasDaVila: 3, passosAteRival: 3,
+      /**
+       * Continente: `mexe` = quanto cada cabo e baía anda de uma temporada para outra; `torta` = curva dos trechos de praia.
+       * A folga entre terras é multiplicada de `terraMiuda` (perto do miolo) a `terraLarga` (a partir da distância `miolo`):
+       * número maior atrai mais terras, então elas ficam menores.
+       */
+      costa: { mexe: 12, torta: 0.2, margem: 24, longeDaPraia: 34, miolo: 380, terraMiuda: 1.3, terraLarga: 0.75 },
       /** Terras de cada tipo espalhadas pelas livres; as que sobram viram campo. */
       terrenos: { floresta: 5, mel: 4, forte: 3 },
       /** Passagens: quantas, e quantos turnos antes o dono fica sabendo de uma marcha. */
