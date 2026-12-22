@@ -81,7 +81,7 @@ export function trainingRoom(state: GameState): TrainingRoom {
   };
 }
 
-function addResources(base: Resources, extra: Resources, sign: 1 | -1): Resources {
+export function addResources(base: Resources, extra: Resources, sign: 1 | -1): Resources {
   const add = (a: number, b: number) => Math.min(MAX_RESOURCE, Math.max(0, a + sign * b));
   return {
     patacas: add(base.patacas, extra.patacas),
@@ -90,7 +90,7 @@ function addResources(base: Resources, extra: Resources, sign: 1 | -1): Resource
   };
 }
 
-function missingText(resources: Resources, cost: Resources): string {
+export function missingText(resources: Resources, cost: Resources): string {
   const names = { patacas: "Patacas", madeira: "Madeira", comida: "Comida" } as const;
   const missing = (Object.keys(names) as Array<keyof Resources>)
     .filter((key) => resources[key] < cost[key])

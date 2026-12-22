@@ -74,6 +74,7 @@ export function proximaTemporada(state: GameWithWorld): GameWithWorld {
   const { mapaNovo, memoria } = BALANCE.temporada;
   const world = createWorld(mapaNovo ? hash(`${velho.seed}|temporada ${numero}`) : velho.seed, relogio(g), numero);
   const lembrar = (base: number, antes: number | undefined) => Math.round(base + ((antes ?? base) - base) * memoria);
+  if (velho.heroisDesde) world.heroisDesde = velho.heroisDesde;
   for (const ia of world.ias) {
     const antes = velho.ias.find((v) => v.id === ia.id);
     if (!antes) continue;

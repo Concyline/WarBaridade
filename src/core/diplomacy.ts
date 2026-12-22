@@ -22,7 +22,7 @@ import { BALANCE } from "./balance";
 import { prontosParaLutar } from "./descanso";
 import { readyTroops, troopStrength, type Lado, type RelatorioBatalha, type RelatorioLado, type Tropa } from "./battle";
 import { FALAS, type Momento } from "./diplomacy-text";
-import { canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
+import { ATRIBUTOS, canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
 import {
   addNews, alliesOf, betray, changeOpinion, changeReputation, dayOrNight, getAi, getTerritory, isAshamed, isBetrayed,
   JOGADOR, maiuscula, pactBetween, playerName, relation, setPact,
@@ -98,7 +98,14 @@ export function readyStrength(state: GameWithWorld, quem: PlayerId): number {
   return troopStrength(montarMarcha(prontos, Infinity), dayOrNight(w));
 }
 
-/** A mesma conta com todo mundo no elmo, até quem trabalha: o que o player conseguiria juntar. */
+/** Força que um chefe exigente enxerga antes de se aliar: a tropa pronta e, no caso do jogador, o treino dos heróis. */
+function forcaParaAlianca(state: GameWithWorld, quem: PlayerId): number {
+  const treinos = quem === JOGADOR && state.herois
+    ? SPECIES_IDS.reduce((soma, id) => soma + ATRIBUTOS.reduce((n, a) => n + state.herois![id][a], 0), 0) : 0;
+  return readyStrength(state, quem) + treinos * BALANCE.base.forcaPorTreino;
+}
+
+/** A conta de readyStrength com todo mundo no elmo, até quem trabalha: o que o player conseguiria juntar. */
 export function fullStrength(state: GameWithWorld, quem: PlayerId): number {
   const tropas = quem === JOGADOR ? state.troops : getAi(state.world, quem).tropa;
   const todos = Object.fromEntries(SPECIES_IDS.map((id) => [id, tropas[id].count])) as Tropa;
@@ -206,7 +213,8 @@ export function allianceObstacle(state: GameWithWorld, iaId: PlayerId, com: Play
   if ((w.reputacao[com] ?? 0) < I.reputacaoParaAlianca) return "naoFama";
   if ((ia.opiniao[com] ?? 0) < jeito.aliancaOpiniao) return "naoAmizade";
   if (alliesOf(w, iaId).length >= I.maxAliancas) return "naoLotado";
-  if (jeito.exigeForca && readyStrength(state, com) < readyStrength(state, iaId) * I.forcaParaAlianca) return "naoForca";
+  if (com === JOGADOR && alliesOf(w, com).length >= BALANCE.base.maxAliancas) return "naoLotado";
+  if (jeito.exigeForca && forcaParaAlianca(state, com) < readyStrength(state, iaId) * I.forcaParaAlianca) return "naoForca";
   return null;
 }
 
@@ -454,10 +462,14 @@ function dicaDeAlianca(g: GameWithWorld, ia: PlayerIA, obstaculo: Exclude<Obstac
       const falta = Math.ceil(I.personalidades[ia.personalidade].aliancaOpiniao - (ia.opiniao[JOGADOR] ?? 0));
       return `Faltam ${falta} de amizade. Presentes e trocas ajudam.`;
     }
-    case "naoLotado": return `${ia.vila} já tem ${I.maxAliancas} aliados.`;
+    case "naoLotado":
+      if (alliesOf(g.world, JOGADOR).length >= BALANCE.base.maxAliancas) {
+        return `Você já tem ${BALANCE.base.maxAliancas} aliados. Despeça-se de um antes.`;
+      }
+      return `${ia.vila} já tem ${I.maxAliancas} aliados.`;
     case "naoForca": {
       const precisa = Math.ceil(readyStrength(g, ia.id) * I.forcaParaAlianca);
-      return `Sua tropa pronta tem força ${Math.round(readyStrength(g, JOGADOR))}. Precisa de ${precisa}.`;
+      return `Você mostra força ${Math.round(forcaParaAlianca(g, JOGADOR))}, contando os heróis. Precisa de ${precisa}.`;
     }
   }
 }

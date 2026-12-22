@@ -172,6 +172,8 @@ export interface WorldState {
   uniao?: { membros: PlayerId[]; ateTurno: number };
   /** Ausente = primeira temporada, sem luta contada. Leia com temporadaDe (temporada.ts). */
   temporada?: Temporada;
+  /** Quando os heróis chegaram num save de antes deles: os rivais só treinam a partir daí. Ausente = desde o começo. */
+  heroisDesde?: { temporada: number; turno: number };
   /** Contorno do continente. Ausente = save de antes do mapa irregular, com a ilha oval. Leia com mapaDe. */
   costa?: Ponto[];
 }

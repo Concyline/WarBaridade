@@ -2,7 +2,7 @@
  * Jogadas: a porta única para mexer no save. O servidor (api/jogo.ts) e o modo local do navegador
  * chamam as mesmas duas funções:
  *
- *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo e cria o mundo
+ *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, cria os heróis e o mundo
  *   jogar(state, acao, agora)    // emDia + uma ação do jogador, validada do zero
  *
  * O jogo é por turnos: o tempo da ilha só anda na ação "passarTurno". `agora` é a hora de verdade, e só serve para
@@ -17,13 +17,14 @@
  *   3. "fecharBatalha" manda a lista completa. A luta é repetida aqui, com a mesma seed, e vale este resultado.
  *      Com `auto`, a tropa usa os poderes sozinha do ponto em que parou.
  *
- * Ordem de imports: game < balance < (battle, turno) < descanso < (village, world < diplomacy < ai) < jogada.
+ * Ordem de imports: game < balance < (battle, turno) < descanso < (village, world < diplomacy < (ai, base)) < jogada.
  */
 import {
   answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, callGuard, comGuarda, ensureWorld, prepareAttack,
   prepareDefense, runWorldTurn, type BatalhaPreparada,
 } from "./ai";
 import { BALANCE } from "./balance";
+import { comHerois, escolherClasse, treinarHeroi } from "./base";
 import {
   createBattle, drainEvents, forcaDoAbatimento, isOver, result, step, TICK_MS, triggerPower, troopSlots, troopStrength, vantagemDoFregues,
   type BattleState, type Lado, type RelatorioBatalha, type Tropa,
@@ -36,7 +37,7 @@ import {
 import {
   applyProduction, buildingCost, BUILDINGS, calculateRates, dueJobs, MAX_RESOURCE, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES, SPECIES_IDS,
   validateVillageName, villageNameError,
-  type GameState, type PassoTutorial, type Resources, type SpeciesId, type TroopMap,
+  type Atributo, type ClasseId, type GameState, type PassoTutorial, type Resources, type SpeciesId, type TroopMap,
 } from "./game";
 import { aTurnos, relogio, TURNO_MS } from "./turno";
 import { contarLutas, diaDaIlha, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
@@ -78,6 +79,8 @@ export type Acao =
   | { tipo: "construir"; predio: string }
   | { tipo: "treinar"; especie: SpeciesId; quantidade: number }
   | { tipo: "cancelar"; id: number }
+  | { tipo: "treinarHeroi"; heroi: SpeciesId; atributo: Atributo }
+  | { tipo: "escolherClasse"; heroi: SpeciesId; classe: ClasseId }
   | { tipo: "atacar"; territorio: string; tropa: Tropa }
   | { tipo: "defender"; marcha: number; tropa: Tropa }
   /** Marca o ponto da luta: a lista completa de poderes até `em`. */
@@ -121,7 +124,7 @@ export interface Resultado {
 
 /** Deixa o save pronto para jogar. O tempo da ilha não anda aqui. `mudou` = vale gravar. */
 export function emDia(state: GameState, agora: Date = new Date()): { state: GameState; mudou: boolean } {
-  const g = aTurnos(state, agora);
+  const g = comHerois(aTurnos(state, agora));
   // O mundo só nasce depois do nome.
   const pronto = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
   return { state: pronto, mudou: pronto !== state };
@@ -422,6 +425,8 @@ const NA_VILA = {
     return r.ok ? { ...r, state: passarDe(r.state, "treinar") } : r;
   },
   cancelar: (g: GameState, a: Pedido): Resultado => cancelJob(g, a.id),
+  treinarHeroi: (g: GameState, a: Pedido): Resultado => treinarHeroi(g, a.heroi, a.atributo),
+  escolherClasse: (g: GameState, a: Pedido): Resultado => escolherClasse(g, a.heroi, a.classe),
   tutorial(g: GameState, a: Pedido): Resultado {
     const ok = (state: GameState): Resultado => ({ state, ok: true, mensagem: "" });
     if (a.ir === "pular") return ok({ ...g, tutorial: { passo: "fim", revisao: true } });

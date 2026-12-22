@@ -253,6 +253,35 @@ export const BALANCE = {
     },
   },
 
+  /** A vila que cuida dos heróis (base.ts). O limite de cada treino é MAX_TREINO, em game.ts. */
+  base: {
+    treino: {
+      /** Quanto cada nível soma no herói. `guarda` é a parte do dano que ele deixa de levar. */
+      soma: { vida: 0.09, forca: 0.08, guarda: 0.05 },
+      recurso: { vida: "comida", forca: "patacas", guarda: "madeira" },
+      /** Preço do 1º ao 5º nível. */
+      custo: [120, 800, 2_400, 5_500, 10_000],
+      /** Quartel acima do nível 5 não libera mais treino: cada nível a mais dá este desconto. */
+      descontoDoQuartel: 0.06,
+    },
+    classe: { quartel: 2, treinos: 3, custo: { patacas: 900, madeira: 700, comida: 700 } satisfies Resources, troca: 0.5 },
+    /** Heróis por luta, conforme o nível do Alojamento. O último número vale daí em diante. */
+    vagas: [4, 4, 4, 5, 5, 5, 5, 6],
+    maxAliancas: 2,
+    /** Quem só se alia com gente forte conta os heróis também: força por treino. */
+    forcaPorTreino: 14,
+    /** Ajuda de cada aliado na luta, conforme o jeito do chefe. */
+    ajuda: { vida: 1.1, saque: 1.25, inimigoVida: 0.92, gritos: 1 },
+    /** Bando com fome, e bando com vergonha de quem traiu o adversário (vale também para o rival traidor). */
+    fomeForca: 0.85, vergonhaForca: 0.9,
+    /** Parte do saque da terra que o bando traz mesmo perdendo. */
+    consolo: 0.25,
+    /** Os inimigos também treinam: vida e força a mais por turno depois do sossego, e por temporada. */
+    rivaisTreinam: { sossego: 4, porTurno: 0.016, porTemporada: 0.4, maximo: 1.95 },
+    /** Save de antes dos heróis: tantas camas ocupadas por uma espécie viram um treino do herói dela, até o teto. */
+    veterano: { camasPorTreino: 4, maximo: 6 },
+  },
+
   /** Derrota cômica e leve (GDD §6.4). Dos que CAÍRAM na luta, quantos somem de vez. */
   resultado: {
     perdaVencedor: 0.35,

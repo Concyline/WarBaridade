@@ -3,15 +3,9 @@
  * Existe um só de cada espécie. Os números da luta ficam em BALANCE.tabuleiro; as regras, em tabuleiro.ts.
  */
 import { BALANCE } from "./balance";
-import { SPECIES_IDS, type SpeciesId } from "./game";
+import { SPECIES_IDS, type ClasseId, type SpeciesId } from "./game";
 
-export type ClasseId =
-  | "corneteira" | "espadachim" // galinha
-  | "muralha" | "tricoteira" // ovelha
-  | "olho" | "assombracao" // coruja
-  | "ariete" | "couracado" // javali
-  | "maestro" | "cacador" // lobo
-  | "glutao" | "lutador"; // urso
+export type { ClasseId };
 
 export interface Heroi {
   id: SpeciesId;

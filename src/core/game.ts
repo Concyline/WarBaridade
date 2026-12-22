@@ -99,11 +99,33 @@ export interface Folga {
   tropa: Partial<Record<SpeciesId, number>>;
 }
 
+/** O que Comida, Patacas e Madeira treinam em cada herói. Custos e limites em base.ts. */
+export const ATRIBUTOS = ["vida", "forca", "guarda"] as const;
+export type Atributo = (typeof ATRIBUTOS)[number];
+export const MAX_TREINO = 5;
+
+/** Duas classes por herói. Nome e efeito ficam em herois.ts. */
+export const CLASSES_DO_HEROI = {
+  galinha: ["corneteira", "espadachim"],
+  ovelha: ["muralha", "tricoteira"],
+  coruja: ["olho", "assombracao"],
+  javali: ["ariete", "couracado"],
+  lobo: ["maestro", "cacador"],
+  urso: ["glutao", "lutador"],
+} as const satisfies Record<SpeciesId, readonly [string, string]>;
+export type ClasseId = (typeof CLASSES_DO_HEROI)[SpeciesId][number];
+
+/** Treino de um herói: de 0 a MAX_TREINO em cada atributo. */
+export type TreinoDoHeroi = Record<Atributo, number> & { classe: ClasseId | null };
+export type Herois = Record<SpeciesId, TreinoDoHeroi>;
+
 export interface GameState {
   villageName: string | null;
   resources: Resources;
   troops: TroopMap;
   buildings: Buildings;
+  /** Os seis heróis do tabuleiro. Ausente = save de antes deles: comHerois (base.ts) cria a partir da tropa. */
+  herois?: Herois;
   /** Hora da ilha (ISO). Só anda quando o turno passa: leia com relogio, de turno.ts. */
   lastTickAt: string;
   /** Ausente = save de quando o tempo andava sozinho: aTurnos (turno.ts) converte. */
@@ -277,11 +299,16 @@ export function createInitialGameState(now: Date = new Date()): GameState {
       urso: { count: 0, working: 0, standbyMode: "ready" },
     },
     buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
+    herois: heroisNovos(),
     lastTickAt: now.toISOString(),
     ritmo: "turnos",
     queues: emptyQueues(),
     tutorial: { passo: "trabalhar", revisao: false },
   };
+}
+
+export function heroisNovos(): Herois {
+  return Object.fromEntries(SPECIES_IDS.map((id) => [id, { vida: 0, forca: 0, guarda: 0, classe: null }])) as unknown as Herois;
 }
 
 export function emptyQueues(): VillageQueues {
@@ -595,6 +622,24 @@ export function parseQueues(raw: unknown): VillageQueues {
   return { nextId: Math.max(saved, 1, ...[...build, ...train].map((job) => job.id + 1)), build, train };
 }
 
+/** null = ausente ou estragado: comHerois refaz a partir da tropa. */
+function parseHerois(raw: unknown): Herois | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const lidos = heroisNovos();
+  for (const id of SPECIES_IDS) {
+    const heroi = (raw as Record<string, unknown>)[id] as Partial<TreinoDoHeroi> | undefined;
+    if (!heroi || typeof heroi !== "object") return null;
+    for (const atributo of ATRIBUTOS) {
+      const nivel = heroi[atributo];
+      if (!Number.isInteger(nivel) || nivel! < 0 || nivel! > MAX_TREINO) return null;
+      lidos[id][atributo] = nivel!;
+    }
+    const classes: readonly unknown[] = CLASSES_DO_HEROI[id];
+    lidos[id].classe = classes.includes(heroi.classe) ? heroi.classe! : null;
+  }
+  return lidos;
+}
+
 function parseTutorial(raw: unknown): Tutorial | null {
   if (!raw || typeof raw !== "object") return null;
   const { passo, revisao } = raw as Partial<Tutorial>;
@@ -647,6 +692,7 @@ export function parseGameState(raw: unknown): GameState | null {
   const world = state.world === undefined ? null : parseWorld(state.world);
   const battle = world && state.battle ? parseBatalha(state.battle, world) : null;
   const tutorial = parseTutorial(state.tutorial);
+  const herois = parseHerois(state.herois);
   const folgas = parseFolgas(state.folgas);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
   const { ultimaJogada, presenteEm } = state;
@@ -659,6 +705,7 @@ export function parseGameState(raw: unknown): GameState | null {
     resources: { patacas, madeira, comida },
     troops,
     buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
+    ...(herois ? { herois } : {}),
     lastTickAt: state.lastTickAt,
     ...(state.ritmo === "turnos" ? { ritmo: "turnos" as const } : {}),
     ...(typeof presenteEm === "string" && Number.isFinite(Date.parse(presenteEm)) ? { presenteEm } : {}),

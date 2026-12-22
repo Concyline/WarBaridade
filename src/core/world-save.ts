@@ -258,6 +258,10 @@ function ler(w: Obj): WorldState {
       const t = obj(w.temporada);
       return { temporada: { numero: int(t.numero, 1), vitorias: int(t.vitorias), derrotas: int(t.derrotas) } };
     })()),
+    ...(w.heroisDesde === undefined ? {} : (() => {
+      const d = obj(w.heroisDesde);
+      return { heroisDesde: { temporada: int(d.temporada, 1), turno: int(d.turno) } };
+    })()),
     // Sem contorno: mundo de antes do continente, que fica com a ilha oval até a próxima temporada.
     ...(w.costa === undefined ? {} : (() => {
       const costa = lista(w.costa, (p) => ({ x: num(p.x, 0, 2_000), y: num(p.y, 0, 2_000) }));
