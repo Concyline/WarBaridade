@@ -11,6 +11,8 @@ import { dayOrNight, getAi, getTerritory, JOGADOR, pactBetween, relation, type M
 import { costSummary, duracao, listarTropa, RELACOES, TERRENOS } from "./textos";
 import { ajustarMarcha, marchaSugerida, maximoNaMarcha, VAGAS } from "./treino";
 import type { Jogo } from "./useJogo";
+import { Custo } from "./Icone";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./cenas.css";
 import "./jogo.css";
 
@@ -128,6 +130,8 @@ function Ficha({ mundo, territorio: t, destaque, ocupado, onPrepare, onGuarda, o
   const guarda = listarTropa(t.guarnicao);
   return (
     <article className="cena-ficha" aria-live="polite">
+      <Fileira tropa={t.guarnicao} />
+      <div>
       <h3>{t.nome}</h3>
       <p>
         {t.dono === JOGADOR ? "É seu" : daIa ? `Dono: ${daIa.vila} (${RELACOES[relation(mundo.world, daIa.id)]})` : "Terra sem dono"}
@@ -135,8 +139,8 @@ function Ficha({ mundo, territorio: t, destaque, ocupado, onPrepare, onGuarda, o
         {!t.capital && ` · Dificuldade ${t.nivel} de 5`}
       </p>
       {guarda && <p><strong>De guarda:</strong> {guarda}</p>}
-      {!t.capital && t.dono !== JOGADOR && <p><strong>Saque:</strong> {costSummary(t.saque)}</p>}
-      {!t.capital && <p><strong>Produz por minuto:</strong> {costSummary(t.bonus)}</p>}
+      {!t.capital && t.dono !== JOGADOR && <p><strong>Saque:</strong> <Custo custo={t.saque} /></p>}
+      {!t.capital && <p><strong>Produz por minuto:</strong> <Custo custo={t.bonus} /></p>}
       {motivo ? <p><strong>{motivo}</strong></p> : (
         <button type="button" id="preparar" className={`wb-btn forte${destaque ? " wb-alvo" : ""}`} onClick={onPrepare}>Preparar ataque</button>
       )}
@@ -147,7 +151,19 @@ function Ficha({ mundo, territorio: t, destaque, ocupado, onPrepare, onGuarda, o
         </>
       )}
       {daIa && <button type="button" className="wb-btn" onClick={onDiplomacia}>Conversar com {daIa.chefe}</button>}
+      </div>
     </article>
+  );
+}
+
+/** A tropa desenhada, com o número de cada um. O texto ao lado diz a mesma coisa. */
+function Fileira({ tropa, virado = false }: { tropa: Tropa; virado?: boolean }) {
+  const ids = SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0);
+  if (ids.length === 0) return null;
+  return (
+    <div className="cena-tropa" aria-hidden="true">
+      {ids.map((id) => <span key={id}><RetratoDoBicho id={id} altura={84} virado={virado} /><b>{tropa[id]}</b></span>)}
+    </div>
   );
 }
 
@@ -212,6 +228,7 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
             const mudar = (valor: number) => setEscolha({ ...marcha, [s.id]: valor });
             return (
               <div className="cena-escolha" key={s.id}>
+                <RetratoDoBicho id={s.id} altura={50} />
                 <span>{s.name} <small>{prontos[s.id]} {prontos[s.id] === 1 ? "pronto" : "prontos"}</small></span>
                 <button type="button" aria-label={`Menos ${s.name}`} disabled={n === 0} onClick={() => mudar(n - 1)}>−</button>
                 <strong>{n}</strong>
@@ -235,6 +252,7 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
 
         <section>
           <h3>Do outro lado</h3>
+          <Fileira tropa={contra ? contra.tropa : t.guarnicao} virado />
           <p>{listarTropa(contra ? contra.tropa : t.guarnicao)}</p>
           {previsao ? (
             <div className={`wb-risco ${previsao.risco}`} role="status">

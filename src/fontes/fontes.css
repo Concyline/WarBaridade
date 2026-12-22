@@ -1,0 +1,5 @@
+/* Lilita One (títulos) e Alegreya Sans (texto), licença OFL: podem ir junto com o jogo. */
+@font-face { font-family: "Lilita One"; font-weight: 400; font-display: swap; src: url("./lilita-one.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 400; font-display: swap; src: url("./alegreya-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 700; font-display: swap; src: url("./alegreya-sans-700.woff2") format("woff2"); }
+@font-face { font-family: "Alegreya Sans"; font-weight: 800; font-display: swap; src: url("./alegreya-sans-800.woff2") format("woff2"); }

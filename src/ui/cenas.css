@@ -1,6 +1,6 @@
 /* Só o que as cenas em Canvas precisam. Botões e seções usam as classes que o jogo já tem. */
-.cena { position: relative; overflow: hidden; border-radius: 16px; background: #2b3a2e; }
-.cena-aldeia { height: clamp(300px, 46vw, 480px); }
+.cena { position: relative; overflow: hidden; border: 6px solid #8a5a33; border-radius: 16px; background: #2b3a2e; box-shadow: 0 0 0 2px #2a180d, 0 10px 20px #0007; box-sizing: border-box; }
+.cena-aldeia { height: clamp(320px, 45vw, 600px); }
 .cena-mapa { height: clamp(340px, 60vw, 600px); }
 .cena-batalha { height: clamp(320px, 58vw, 560px); }
 
@@ -8,14 +8,23 @@
 .cena-poder { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; }
 
 .cena-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; font-weight: 700; }
-.cena-lista select { flex: 1 1 200px; min-height: 44px; font: inherit; }
+.cena-lista select { flex: 1 1 200px; min-height: 44px; padding: 0 12px; border: 2px solid var(--traco); border-radius: 10px; background: var(--papel); color: var(--tinta); font: inherit; }
 
-.cena-ficha { margin: 12px 0; padding: 16px; border-radius: 16px; background: #fff8e6; color: #3a2a1a; }
-.cena-ficha h3 { margin: 0 0 6px; }
-.cena-escolha { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
-.cena-escolha span { flex: 1; }
+.cena-ficha { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: flex-end; margin: 14px 0; padding: 16px; border: 6px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 0 0 2px #2a180d, inset 0 0 0 2px #2a180d, 0 10px 18px #0007; }
+.cena-ficha > div { flex: 1 1 260px; }
+.cena-ficha p { margin: 5px 0; }
+.cena-ficha h3 { margin: 0 0 6px; font-family: var(--titulo); font-weight: 400; font-size: 1.6rem; }
+.cena-tropa { display: flex; align-items: flex-end; flex: 0 1 auto !important; padding: 0 6px; }
+.cena-tropa > span { position: relative; }
+.cena-tropa b { position: absolute; right: 0; bottom: 0; padding: 0 7px; border: 2px solid var(--traco); border-radius: 8px; background: #ffe08a; font-family: var(--titulo); font-weight: 400; }
+.cena-escolha { display: flex; align-items: center; gap: 10px; margin: 6px 0; padding: 4px 8px; border: 2px solid #c79f5e; border-radius: 12px; background: #fffaf0; font-weight: 800; }
+.cena-escolha > span:not([aria-hidden]) { flex: 1; }
+.cena-escolha > [aria-hidden] { width: 58px; }
+.cena-escolha small { display: block; font-weight: 500; }
 .cena-escolha strong { min-width: 2ch; text-align: center; }
-.cena-escolha button { width: 44px; height: 44px; font-size: 20px; }
+.cena-escolha strong { font-family: var(--titulo); font-weight: 400; font-size: 1.4rem; }
+.cena-escolha button { width: 44px; height: 44px; border: 2px solid var(--traco); border-radius: 10px; background: linear-gradient(#ffe08a, #f2b63d); color: var(--tinta); font-size: 22px; font-weight: 800; box-shadow: 0 2px 0 var(--traco); }
+.cena-escolha button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 
 .cena-destaque { outline: 4px solid #f2b632; outline-offset: 3px; }
 
@@ -23,3 +32,4 @@
   .cena-aldeia { height: 62vh; }
   .cena-mapa, .cena-batalha { height: 68vh; }
 }
+.fundo-vivo.fundo-vivo { border: 0; border-radius: 0; box-shadow: none; }

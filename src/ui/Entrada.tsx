@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { villageNameError, type GameState } from "../core/game";
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
+import logo from "../../img/logo.webp";
+import { FundoVivo } from "./FundoVivo";
 import { api, ApiError, type GameResponse, type PublicUser } from "./servico";
 
 function nicknameClientError(value: string): string | null {
@@ -78,16 +79,11 @@ export function AuthScreen({
   }
 
   return (
-    <main className="auth-page" style={{ backgroundImage: `url(${keyArt})` }}>
+    <main className="auth-page">
+      <FundoVivo />
       <div className="auth-shade" />
       <section className="auth-hero">
-        <div className="brand-row">
-          <span className="logo-mark">W</span>
-          <div>
-            <strong>WarBaridade</strong>
-            <span>Em busca da batalha perfeita</span>
-          </div>
-        </div>
+        <img className="auth-logo" src={logo} alt="WarBaridade: em busca da batalha perfeita" width={957} height={372} />
         <h1>Estratégia, diplomacia e muita guerra — com bárbaros que são animais engraçados.</h1>
         <p>
           Galinha guerreira, ovelha escudeira, urso apaixonado por mel: cada espécie luta e
@@ -243,7 +239,8 @@ export function NameVillageScreen({ user, onName, onLogout }: {
   }
 
   return (
-    <main className="naming-page" style={{ backgroundImage: `url(${keyArt})` }}>
+    <main className="naming-page">
+      <FundoVivo />
       <div className="auth-shade" />
       <section className="naming-card">
         <p className="eyebrow">Passo 1 de 6 · Conta pronta, {user.nickname}</p>

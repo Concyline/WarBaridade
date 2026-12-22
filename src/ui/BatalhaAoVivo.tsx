@@ -7,6 +7,8 @@ import { SPECIES, type SpeciesId } from "../core/game";
 import type { ComandoDeBatalha } from "../core/jogada";
 import { nomeDaEspecie, TERRENOS } from "./textos";
 import "./cenas.css";
+import { COR_ESPECIE } from "../canvas/visual";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
 interface Props {
@@ -126,14 +128,17 @@ export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, jaUsados, 
               key={s.id}
               type="button"
               className={`wb-poder${poder.pronto ? " pronto" : ""}${licao === s.id ? " wb-alvo" : ""}`}
-              style={{ "--carga": `${Math.round(Math.min(1, carga) * 100)}%` } as React.CSSProperties}
+              style={{ "--carga": `${Math.round(Math.min(1, carga) * 100)}%`, "--especie": COR_ESPECIE[s.id] } as React.CSSProperties}
               disabled={!poder.pronto || pausada || (licao !== null && licao !== s.id)}
               onClick={() => usar(s.id)}
             >
+              <span className="wb-poder-cara"><span><RetratoDoBicho id={s.id} altura={78} /></span></span>
+              <span>
               <strong>{s.power}</strong>
               <small>
                 {!poder.disponivel ? "Fora da luta" : poder.pronto ? `${s.name}: pronto!` : `${s.name}: ${Math.ceil(poder.faltaMs / 1000)} s`}
               </small>
+              </span>
             </button>
           );
         })}

@@ -7,19 +7,16 @@ import { BALANCE } from "../core/balance";
 import { deFolga, prontosPara } from "../core/descanso";
 import type { Acao } from "../core/jogada";
 import { jobProgress, trainCost, trainStatus, villageOverview } from "../core/village";
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
 import { AldeiaViva } from "./AldeiaViva";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, duracao, nomeDaEspecie } from "./textos";
 import { LICOES, mostrar } from "./Tutorial";
 import type { Jogo } from "./useJogo";
+import { COR_ESPECIE } from "../canvas/visual";
+import { fonteDoPredio } from "../canvas/predios";
+import { Custo, Icone } from "./Icone";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
-
-const speciesImages = import.meta.glob("../../img/bicho-*-movimentos*.jpg", {
-  eager: true,
-  query: "?url",
-  import: "default",
-}) as Record<string, string>;
 
 const stars = (count: number) => "★".repeat(count) + "☆".repeat(5 - count);
 const irParaPredio = (id: BuildingId) => mostrar(`building-${id}`);
@@ -51,16 +48,14 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </p>
       )}
 
-      <Titulo nome={vivo.villageName ?? ""} ocupado={ocupado} jogada={jogada} />
-
-      <section className="section-block" aria-label="Sua vila ao vivo">
+      <section className="section-block vila-viva" aria-label="Sua vila ao vivo">
+        <Titulo nome={vivo.villageName ?? ""} ocupado={ocupado} jogada={jogada} />
         <AldeiaViva game={vivo} agora={jogo.agora} onBuilding={irParaPredio} onSpecies={irParaBicho} />
       </section>
 
       <section className="section-block" aria-labelledby="buildings-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Fantasia central</p>
             <h2 id="buildings-title">Construir e evoluir a vila</h2>
           </div>
           <p>Uma obra por vez, até {resumo.buildQueue.limit} na fila. O Centro do Chefe libera o próximo nível dos outros prédios.</p>
@@ -77,10 +72,12 @@ export function TelaAldeia({ jogo, jogada, passo }: {
             const item = resumo.buildings.find((b) => b.id === building.id)!;
             return (
               <article className={`building-card${aceso(`building-${building.id}`)}`} id={`building-${building.id}`} key={building.id}>
-                <div className="building-top">
-                  <h3>{building.name}</h3>
-                  <span className="level-badge">Nv. {item.level}</span>
+                <div className="predio-vitrine">
+                  <img src={fonteDoPredio(building.id, item.level)} alt="" />
+                  <span className="level-badge">Nível {item.level}</span>
                 </div>
+                <div className="predio-corpo">
+                <div className="building-top"><h3>{building.name}</h3></div>
                 <p>{building.description}</p>
                 <p className="effect">{building.effect}</p>
                 <button
@@ -89,9 +86,10 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                   disabled={item.blocked !== null || ocupado}
                   onClick={() => void jogada({ tipo: "construir", predio: building.id })}
                 >
-                  {item.cost ? `Evoluir · ${costSummary(item.cost)} · ${duracao(item.minutes! * 60_000)}` : "Nível máximo"}
+                  {item.cost ? <>Evoluir <Custo custo={item.cost} ms={item.minutes! * 60_000} tem={vivo.resources} /></> : "Nível máximo"}
                 </button>
                 {item.blocked && <p className="wb-motivo">{item.blocked}</p>}
+                </div>
               </article>
             );
           })}
@@ -101,7 +99,6 @@ export function TelaAldeia({ jogo, jogada, passo }: {
       <section className="section-block" aria-labelledby="troops-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Trabalhar × lutar</p>
             <h2 id="troops-title">Sua tropa é exército e força de trabalho</h2>
           </div>
           <p>
@@ -133,10 +130,12 @@ export function TelaAldeia({ jogo, jogada, passo }: {
               return f.ate === null || f.quantos === 0 ? []
                 : [`${f.quantos} ${motivo === "lutou" ? "descansando do último ataque" : "procurando o elmo"}: ${duracao(Date.parse(f.ate) - agora.getTime())}.`];
             });
-            const image = speciesImages[`../../img/${species.image}`];
             return (
               <article className="troop-card" id={`troop-${species.id}`} key={species.id}>
-                {image && <img className="troop-image" src={image} alt={`Arte de movimento: ${species.name}`} loading="lazy" />}
+                <div className="troop-vitrine" style={{ "--especie": COR_ESPECIE[species.id] } as React.CSSProperties}>
+                  <RetratoDoBicho id={species.id} altura={104 + species.stars * 5} />
+                  <span className="troop-conta">{group.count}<span className="wb-so-leitor"> na tropa</span></span>
+                </div>
                 <div className="troop-body">
                   <div className="troop-heading">
                     <h3>{species.name}</h3>
@@ -174,7 +173,8 @@ export function TelaAldeia({ jogo, jogada, passo }: {
 
                   <div className={`wb-treino${aceso(`treinar-${species.id}`)}`} id={`treinar-${species.id}`}>
                     <p>
-                      <strong>Treinar:</strong> {costSummary(item.cost)} · {duracao(item.minutes * 60_000)} · {item.slots === 1 ? "1 cama" : `${item.slots} camas`} cada
+                      <Custo custo={item.cost} ms={item.minutes * 60_000} tem={vivo.resources} />{" "}
+                      <span className="custo"><span><Icone nome="cama" />{item.slots}<span className="wb-so-leitor"> {item.slots === 1 ? "cama" : "camas"} cada</span></span></span>
                     </p>
                     <div className="wb-linha">
                       {LEVAS.map((n) => {
@@ -245,7 +245,6 @@ function Titulo({ nome, ocupado, jogada }: { nome: string; ocupado: boolean; jog
   }
 
   return (
-    <section className="village-hero" style={{ backgroundImage: `url(${keyArt})` }}>
       <div className="village-title">
         {rascunho !== null ? (
           <form className="rename-row" onSubmit={(event) => { event.preventDefault(); void salvar(); }}>
@@ -265,8 +264,6 @@ function Titulo({ nome, ocupado, jogada }: { nome: string; ocupado: boolean; jog
           </div>
         )}
         {erro && <p className="field-error light" role="alert">{erro}</p>}
-        <p>Começa fraquinha, chefe. A tropa trabalha até com a tela fechada, por até 8 h.</p>
       </div>
-    </section>
   );
 }

@@ -38,6 +38,8 @@ const TOQUE_CURTO_PX = 9;
 export function criarPalco(canvas: HTMLCanvasElement, o: OpcoesDoPalco): Palco {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Este navegador não tem Canvas 2D.");
+  // O canvas não baixa fonte sozinho: sem isto, os textos saem na letra padrão do aparelho.
+  if (document.fonts) for (const f of [`16px ${VISUAL.fonteTitulo}`, `800 16px ${VISUAL.fonte}`]) void document.fonts.load(f).catch(() => undefined);
   const pai = canvas.parentElement;
   if (pai && getComputedStyle(pai).position === "static") pai.style.position = "relative";
   Object.assign(canvas.style, {

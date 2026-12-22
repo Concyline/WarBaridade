@@ -3,12 +3,13 @@ import { audio } from "../audio/audio";
 import { calculateRates, type GameState } from "../core/game";
 import { ladoDoJogador, lutaEmAndamento, passoAtual, type Acao, type ComandoDeBatalha } from "../core/jogada";
 import { getTerritory, JOGADOR } from "../core/world";
-import patacaCoin from "../../img/pataca-icone.png";
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
+import logo from "../../img/logo.webp";
 import { BatalhaAoVivo } from "./BatalhaAoVivo";
 import { NameVillageScreen } from "./Entrada";
+import { Icone } from "./Icone";
 import { MapaDeGuerra } from "./MapaDeGuerra";
 import { MenuInicial } from "./MenuInicial";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import { Relatorio } from "./Relatorio";
 import type { PublicUser, RespostaDoJogo } from "./servico";
 import { TelaAldeia } from "./TelaAldeia";
@@ -69,9 +70,9 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   if (!jogo) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id={erro ? "coruja" : "galinha"} pose={erro ? "tonto" : "correndo"} altura={84} />
           <div>
             <p>{erro ?? "Abrindo os portões da vila…"}</p>
             {erro && <button type="button" className="wb-btn forte" onClick={() => window.location.reload()}>Tentar de novo</button>}
@@ -218,23 +219,19 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   const emLuta = Boolean(batalha && luta);
   return (
     <main className={`game-page wb-jogo${passo === "fim" || emLuta || desfecho ? "" : " com-guia"}`}>
+      <div className="wb-topo">
       <header className="topbar">
-        <div className="brand-row compact">
-          <span className="logo-mark">W</span>
-          <div>
-            <strong>{jogo.game.villageName}</strong>
-            <span>WarBaridade</span>
-          </div>
-        </div>
+        <img className="topo-logo" src={logo} alt="WarBaridade" width={957} height={372} />
 
         <div className="resource-bar" aria-label="Recursos da vila">
           <span className="resource-pill coin-pill">
-            <img src={patacaCoin} alt="" />
-            <span><strong>{formatNumber(vivo.resources.patacas)}</strong><small>Patacas · {formatRate(rates.patacas)}</small></span>
+            <Icone nome="patacas" />
+            <span><strong>{formatNumber(vivo.resources.patacas)}</strong><small><span className="recurso-nome">Patacas · </span>{formatRate(rates.patacas)}</small></span>
           </span>
-          <span className="resource-pill"><span><strong>{formatNumber(vivo.resources.madeira)}</strong><small>Madeira · {formatRate(rates.madeira)}</small></span></span>
+          <span className="resource-pill"><Icone nome="madeira" /><span><strong>{formatNumber(vivo.resources.madeira)}</strong><small><span className="recurso-nome">Madeira · </span>{formatRate(rates.madeira)}</small></span></span>
           <span className={`resource-pill ${rates.comida < 0 ? "danger" : ""}`}>
-            <span><strong>{formatNumber(vivo.resources.comida)}</strong><small>Comida · {formatRate(rates.comida)}</small></span>
+            <Icone nome="comida" />
+            <span><strong>{formatNumber(vivo.resources.comida)}</strong><small><span className="recurso-nome">Comida · </span>{formatRate(rates.comida)}</small></span>
           </span>
         </div>
 
@@ -244,13 +241,6 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         </div>
       </header>
 
-      {jogo.local && (
-        <p className="wb-faixa">
-          Modo local: o servidor ainda não tem as rotas do jogo, então o progresso fica só neste navegador.
-        </p>
-      )}
-      {erro && <p className="wb-faixa ruim" role="alert">{erro}</p>}
-
       {!emLuta && !desfecho && (
         <nav className="wb-abas" aria-label="Telas do jogo">
           <Botao aba="aldeia" atual={aba} onClick={irPara}>Aldeia</Botao>
@@ -258,6 +248,14 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
           <Botao aba="diplomacia" atual={aba} onClick={irPara} conta={propostas} dica="propostas">Diplomacia</Botao>
         </nav>
       )}
+      </div>
+
+      {jogo.local && (
+        <p className="wb-faixa">
+          Modo local: o servidor ainda não tem as rotas do jogo, então o progresso fica só neste navegador.
+        </p>
+      )}
+      {erro && <p className="wb-faixa ruim" role="alert">{erro}</p>}
 
       {tela}
 

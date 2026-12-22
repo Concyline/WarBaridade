@@ -3,9 +3,9 @@ import { audio } from "./audio/audio.ts";
 import { parseGameState, type GameState } from "./core/game.ts";
 import { AuthScreen } from "./ui/Entrada.tsx";
 import { Jogo } from "./ui/Jogo.tsx";
+import { RetratoDoBicho } from "./ui/RetratoDoBicho.tsx";
 import { MenuInicial } from "./ui/MenuInicial.tsx";
 import { api, ApiError, type GameResponse, type PublicUser } from "./ui/servico.ts";
-import keyArt from "../img/key-art-01-principal-menor.jpg";
 
 interface Sessao {
   user: PublicUser;
@@ -58,9 +58,9 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id="galinha" pose="correndo" altura={84} />
           <p>Acordando os bárbaros-animais…</p>
         </div>
       </div>
@@ -69,9 +69,9 @@ export default function App() {
 
   if (bootError && !sessao) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card boot-error">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id="coruja" pose="tonto" altura={96} />
           <div>
             <strong>A API não respondeu</strong>
             <p>{bootError}</p>

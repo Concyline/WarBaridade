@@ -4,6 +4,7 @@ import type { Desfecho } from "../core/jogada";
 import { JOGADOR } from "../core/world";
 import type { Aba } from "./Jogo";
 import { costSummary, listarTropa } from "./textos";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
 export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lugar: string; onClose(destino: Aba): void }) {
@@ -22,6 +23,9 @@ export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lu
 
   return (
     <article className={`wb-cartao wb-relatorio${venceu ? "" : " derrota"}`} aria-labelledby="relatorio-titulo">
+      <div className="wb-relatorio-festa" aria-hidden="true">
+        {SPECIES.filter((s) => minhas.enviados[s.id] > 0).map((s) => <RetratoDoBicho key={s.id} id={s.id} pose={venceu ? "festa" : "tonto"} altura={96} />)}
+      </div>
       <p className="wb-selo">{venceu ? "Vitória" : "Derrota"}</p>
       <h2 id="relatorio-titulo">{titulo}</h2>
       <p>{relatorio.resumo}</p>

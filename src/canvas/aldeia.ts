@@ -10,9 +10,14 @@ import { jobProgress } from "../core/village";
 import { dayOrNight } from "../core/world";
 import type { DiaOuNoite } from "../core/battle";
 import { audio } from "../audio/audio";
-import { acaso, arvore, barra, criarCache, elipse, estrela, letreiro, nuvem, pedra, plaquinha } from "./desenho";
+import { andar, balancar, festejar, respirar, trocar, type Movimento } from "./animacao";
+import { acaso, barra, criarCache, elipse, estrela, letreiro, plaquinha } from "./desenho";
 import { criarPalco, type Tique } from "./palco";
-import { imagemDoPredio, PROPORCAO } from "./predios";
+import {
+  barrilzinho, carvalho, cerca, clareira, estradas, feno, florzinha, mata, moitaRica, nuvemRica, pinceladas, pinheiro, poco, rocha, serra, sombra,
+  tintas, tufo, vinheta,
+} from "./pintura";
+import { imagemDoPredio, pecasDo, PROPORCAO } from "./predios";
 import { carregarSprites, desenharBicho, SPRITES, type QuadroId } from "./sprites";
 import { VISUAL } from "./visual";
 
@@ -21,6 +26,8 @@ export interface OpcoesCenaAldeia {
   aoTocarBicho?(id: SpeciesId): void;
   /** Sem isto, segue o mundo (dayOrNight) ou fica de dia. */
   diaOuNoite?: DiaOuNoite;
+  /** Sem o nome dos prédios: a vila vira paisagem, atrás do menu. */
+  semPlacas?: boolean;
   /** Relógio para as barras de obra. Use o do servidor se ele for diferente. */
   agora?(): Date;
 }
@@ -69,7 +76,7 @@ export function mudancas(antes: GameState, depois: GameState): Mudancas {
 }
 
 /** Um bicho andando. Posição de 0 a 1 na rua. */
-interface Passo { x: number; faixa: number; dir: 1 | -1; veloz: number; pausaMs: number; puloMs: number }
+interface Passo { x: number; faixa: number; dir: 1 | -1; veloz: number; pausaMs: number; puloMs: number; quadro: QuadroId; trocaMs: number }
 
 const nomeDo = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!.name;
 
@@ -82,6 +89,8 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   const passos = new Map<string, Passo>();
   let festas: Array<{ predio: BuildingId; t: number }> = [];
   let alvos: Array<{ x: number; y: number; w: number; h: number; tocar(): void }> = [];
+
+  const unidadeDe = (w: number, h: number, emPe: boolean) => (emPe ? Math.min(w / 2.7, h * 0.23) : Math.min(w / 4.7, h * 0.5));
 
   function atualizar(novo: GameState): void {
     const { prontos, chegou } = mudancas(state, novo);
@@ -96,43 +105,85 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   }
 
   function pintarFundo(g: CanvasRenderingContext2D, w: number, h: number, noite: boolean, emPe: boolean): void {
-    const horizonte = h * (emPe ? 0.3 : 0.42);
-    const ceu = g.createLinearGradient(0, 0, 0, horizonte * 1.2);
-    ceu.addColorStop(0, noite ? "#1d2750" : "#4fa9dc");
-    ceu.addColorStop(1, noite ? "#5a4a80" : "#fbe3a6");
+    const c = tintas(noite);
+    const lotes = emPe ? LOTES_EM_PE : LOTES_DEITADO;
+    const s = Math.max(0.7, Math.min(1.5, h / 440));
+    const horizonte = h * (emPe ? 0.27 : 0.36);
+    const ceu = g.createLinearGradient(0, 0, 0, horizonte * 1.1);
+    ceu.addColorStop(0, c.ceu[0]);
+    ceu.addColorStop(0.6, c.ceu[1]);
+    ceu.addColorStop(1, c.ceu[2]);
     g.fillStyle = ceu;
     g.fillRect(0, 0, w, h);
-    if (noite) {
-      for (let i = 0; i < 50; i++) elipse(g, acaso(i) * w, acaso(i + 90) * horizonte, 0.9, 0.9, "#fff6cf");
-    }
-    elipse(g, w * 0.86, h * 0.12, 21, 21, noite ? "#fff6cf" : "#fff3b8");
-    if (noite) elipse(g, w * 0.86 - 8, h * 0.12 - 4, 18, 18, "#2b3160");
-    const morro = (base: number, alto: number, f: number, fase: number, cor: string) => {
-      g.fillStyle = cor;
-      g.beginPath();
-      g.moveTo(0, h);
-      for (let x = 0; x <= w + 8; x += 8) g.lineTo(x, base + (Math.sin(x * f + fase) + Math.sin(x * f * 2.3 + fase) * 0.4) * alto);
-      g.lineTo(w, h);
-      g.fill();
-    };
-    morro(horizonte - 4, 16, 0.009, 1, noite ? "#3a4270" : "#9ec3a0");
-    morro(horizonte + 18, 10, 0.013, 3, noite ? "#2f4a4a" : "#7fae5c");
-    const mata = horizonte + h * 0.06;
-    for (let i = 0; i < w / 24; i++) arvore(g, i * 24 + acaso(i) * 14, mata + acaso(i + 40) * 12, 0.75 + acaso(i + 70) * 0.35, noite, i);
-    g.fillStyle = noite ? "#3a5a3a" : "#8cbf55";
-    g.fillRect(0, mata + 10, w, h);
-    const rua = noite ? "#6b5a4a" : "#d9b777";
-    const meio = h * (emPe ? 0.66 : 0.8);
-    elipse(g, w / 2, meio, w * 0.47, h * (emPe ? 0.16 : 0.12), rua);
-    g.fillStyle = rua;
-    g.fillRect(w * 0.46, meio, w * 0.08, h);
-    for (let i = 0; i < 26; i++) {
+    const [sx, sy] = [w * 0.86, h * 0.13];
+    if (noite) for (let i = 0; i < 90; i++) elipse(g, acaso(i) * w, acaso(i + 90) * horizonte, 0.5 + acaso(i + 7), 0.5 + acaso(i + 7), "#fff6cf");
+    const brilho = g.createRadialGradient(sx, sy, 10, sx, sy, 260 * s);
+    brilho.addColorStop(0, noite ? "#cfd8ff66" : "#fff6c8dd");
+    brilho.addColorStop(0.3, noite ? "#cfd8ff2e" : "#fff6c866");
+    brilho.addColorStop(0.65, noite ? "#cfd8ff0f" : "#fff6c81f");
+    brilho.addColorStop(1, "#fff6c800");
+    g.fillStyle = brilho;
+    g.fillRect(0, 0, w, horizonte * 1.3);
+    elipse(g, sx, sy, 20 * s, 20 * s, c.sol);
+    if (noite) for (const [dx, dy, r] of [[-6, -4, 4], [5, 3, 5], [3, -8, 2.5]] as const) elipse(g, sx + dx * s, sy + dy * s, r * s, r * s, "#dcd3ac");
+
+    serra(g, w, horizonte + 14 * s, h * 0.2, c, 4);
+    mata(g, w, horizonte + 14 * s, 22 * s, c, 2, s * 0.62);
+    const campo = horizonte + 30 * s;
+    const grama = g.createLinearGradient(0, campo - 12, 0, h);
+    grama.addColorStop(0, c.grama[1]);
+    grama.addColorStop(0.5, c.grama[0]);
+    grama.addColorStop(1, c.grama[2]);
+    g.fillStyle = grama;
+    g.beginPath();
+    g.moveTo(0, h);
+    for (let x = 0; x <= w + 8; x += 8) g.lineTo(x, campo + Math.sin(x * 0.008 + 1) * 5 * s);
+    g.lineTo(w, h);
+    g.fill();
+    pinceladas(g, 0, campo + 6, w, h - campo, Math.round((w * h) / 620), c.grama, 9 * s, 11, 0.32);
+
+    // A praça fica no meio e cada prédio tem o seu caminho até ela.
+    const praca: readonly [number, number] = [w * 0.5, h * (emPe ? 0.67 : 0.81)];
+    const trilhas = BUILDING_IDS.map((id) => {
+      const [lx, ly] = lotes[id];
+      const de: readonly [number, number] = [lx * w - (id === "commandCenter" || id === "mint" ? 0 : unidadeDe(w, h, emPe) * 0.12), ly * h - 2];
+      return { largura: 20 * s, pontos: [de, [de[0] * 0.75 + praca[0] * 0.25, de[1] + 14 * s], [de[0] * 0.35 + praca[0] * 0.65, praca[1] + (de[1] > praca[1] ? 6 : -4) * s], praca] as const };
+    });
+    estradas(g, [
+      ...trilhas,
+      { largura: 34 * s, pontos: [[-20, h * (emPe ? 0.7 : 0.86)], [w * 0.22, h * (emPe ? 0.68 : 0.83)], praca, [w * 0.78, h * (emPe ? 0.68 : 0.83)], [w + 20, h * (emPe ? 0.7 : 0.87)]] },
+      { largura: 32 * s, pontos: [praca, [w * (emPe ? 0.62 : 0.56), h * 0.92], [w * (emPe ? 0.75 : 0.6), h + 20]] },
+    ], c);
+    clareira(g, praca[0], praca[1], w * (emPe ? 0.3 : 0.17), h * (emPe ? 0.055 : 0.085), c, 3);
+
+    for (let i = 0; i < 70; i++) {
       const x = acaso(i + 200) * w;
-      const y = mata + 26 + acaso(i + 300) * (h - mata - 30);
-      if (i % 6 === 0) pedra(g, x, y, 0.8);
-      else for (const d of [-3, 0, 3]) elipse(g, x + d, y - Math.abs(d) * 0.4, 1.3, 1.3, i % 2 ? "#fff3cd" : noite ? "#8f7fb0" : "#f2a0a0");
+      const y = campo + 22 * s + acaso(i + 300) * (h - campo - 26 * s);
+      if (Math.abs(y - praca[1]) < h * 0.06) continue; // a rua fica limpa
+      if (i % 11 === 0) rocha(g, x, y, s * 0.55, c, i);
+      else if (i % 3 === 0) for (const d of [-5, 0, 5]) florzinha(g, x + d * s, y - Math.abs(d) * 0.5, s * 0.8, c.flor[i % c.flor.length]!);
+      else tufo(g, x, y, s * (0.7 + acaso(i) * 0.4), c, i);
     }
+    // Enfeites da aldeia, do fundo para a frente.
+    const un = unidadeDe(w, h, emPe) / 200;
+    const objetos: Array<readonly [number, () => void]> = emPe ? [
+      [0.4, () => pinheiro(g, w * 0.04, h * 0.4, s * 1.2, c, 1)], [0.41, () => carvalho(g, w * 0.95, h * 0.41, s * 1.1, c, 2)],
+      [0.62, () => barrilzinho(g, w * 0.94, h * 0.62, s)], [0.95, () => moitaRica(g, w * 0.06, h * 0.96, s * 1.2, c, 3)],
+      [0.96, () => poco(g, w * 0.88, h * 0.93, s, c)], [0.94, () => feno(g, w * 0.12, h * 0.86, s)],
+    ] : [
+      [0.5, () => pinheiro(g, w * 0.012, h * 0.53, s * 1.25, c, 1)], [0.49, () => carvalho(g, w * 0.2, h * 0.5, s * 1.05, c, 2)],
+      [0.49, () => pinheiro(g, w * 0.385, h * 0.5, s * 1.1, c, 3)], [0.49, () => carvalho(g, w * 0.615, h * 0.5, s * 1.05, c, 5)],
+      [0.5, () => pinheiro(g, w * 0.8, h * 0.52, s * 1.2, c, 6)], [0.53, () => pinheiro(g, w * 0.985, h * 0.55, s * 1.35, c, 8)],
+      [0.6, () => cerca(g, w * 0.172, h * 0.585, w * 0.215, h * 0.57, s * 0.9)], [0.6, () => cerca(g, w * 0.785, h * 0.575, w * 0.825, h * 0.59, s * 0.9)],
+      [0.74, () => feno(g, w * 0.025, h * 0.78, s * un * 1.3)], [0.72, () => poco(g, w * 0.625, h * 0.735, s * 1.05, c)],
+      [0.7, () => { barrilzinho(g, w * 0.395, h * 0.71, s); barrilzinho(g, w * 0.41, h * 0.725, s * 0.9); }],
+      [0.95, () => cerca(g, w * 0.03, h * 0.965, w * 0.17, h * 0.985, s * 1.1)], [0.95, () => cerca(g, w * 0.72, h * 0.985, w * 0.95, h * 0.965, s * 1.1)],
+      [0.97, () => moitaRica(g, w * 0.02, h * 0.99, s * 1.4, c, 3)], [0.97, () => moitaRica(g, w * 0.98, h * 0.995, s * 1.5, c, 4)],
+    ];
+    for (const [, pintar] of [...objetos].sort((a, b) => a[0] - b[0])) pintar();
+    vinheta(g, w, h, noite);
   }
+
 
   function desenharObra(q: Tique, x: number, y: number, larg: number, alt: number, parte: number, espera: boolean): void {
     const { ctx } = q;
@@ -160,6 +211,75 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     barra(ctx, x, y - alt - 8, larg * 0.8, parte, "#f2b632", 7);
   }
 
+  /** Pás do moinho, serra girando, fumaça e janela acesa: o que faz a vila parecer viva. */
+  function pecasMoveis(q: Tique, id: BuildingId, nivel: number, x: number, y: number, larg: number, alt: number): void {
+    const { ctx } = q;
+    const t = q.calmo ? 0 : q.t;
+    const { fumaca, moinho, serra: disco } = pecasDo(id, nivel);
+    const u = larg / 120;
+    const trabalhando = !fome;
+    if (moinho) {
+      ctx.save();
+      ctx.translate(x + moinho[0] * larg, y + moinho[1] * alt);
+      ctx.rotate(trabalhando ? t / 1_900 : 0.4);
+      ctx.strokeStyle = VISUAL.tinta;
+      ctx.lineJoin = "round";
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.lineWidth = 1.4 * u;
+        ctx.fillStyle = i % 2 ? "#fff3d6" : "#e8573f";
+        ctx.beginPath();
+        ctx.moveTo(0, -5 * u);
+        ctx.lineTo(8 * u, -7 * u);
+        ctx.lineTo(9 * u, -30 * u);
+        ctx.lineTo(0, -31 * u);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 2.6 * u;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -32 * u);
+        ctx.stroke();
+      }
+      elipse(ctx, 0, 0, 3.6 * u, 3.6 * u, VISUAL.tinta);
+      elipse(ctx, 0, 0, 2.2 * u, 2.2 * u, "#f2c14e");
+      ctx.restore();
+    }
+    if (disco) {
+      const [dx, dy] = [x + disco[0] * larg, y + disco[1] * alt];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(dx - 20 * u, dy - 24 * u, 40 * u, 24 * u); // metade fica dentro da bancada
+      ctx.clip();
+      ctx.translate(dx, dy);
+      ctx.rotate(trabalhando ? t / 160 : 0);
+      ctx.beginPath();
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * Math.PI * 2;
+        const r = (i % 2 ? 11.2 : 13.6) * u;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#dfe5ea";
+      ctx.strokeStyle = VISUAL.tinta;
+      ctx.lineWidth = 1.4 * u;
+      ctx.fill();
+      ctx.stroke();
+      elipse(ctx, 0, 0, 8 * u, 8 * u, "#b8c0c9");
+      for (let i = 0; i < 3; i++) elipse(ctx, Math.cos(i * 2.1) * 5 * u, Math.sin(i * 2.1) * 5 * u, 1.3 * u, 1.3 * u, "#7d8792");
+      ctx.restore();
+    }
+    if (fumaca) {
+      for (let i = 0; i < 4; i++) {
+        const k = q.calmo ? 0.2 + i * 0.2 : (t / 3_600 + i / 4) % 1;
+        ctx.globalAlpha = 0.6 * (1 - k) * Math.min(1, k * 6);
+        elipse(ctx, x + fumaca[0] * larg + (Math.sin(k * 5 + i) * 4 + k * 16) * u, y + fumaca[1] * alt - k * 36 * u, (3 + k * 8) * u, (2.6 + k * 7) * u, "#f4efe6");
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function desenhar(q: Tique): void {
     const { ctx, largura: w, altura: h } = q;
     const emPe = h > w * 1.05;
@@ -167,13 +287,13 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     const agora = o.agora?.() ?? new Date();
     fundo(ctx, `${noite}|${emPe}`, w, h, q.densidade, (g) => pintarFundo(g, w, h, noite, emPe));
     const t = q.calmo ? 0 : q.t / 1_000;
-    const corNuvem = noite ? "#6f6a9c99" : "#ffffffcc";
-    nuvem(ctx, ((t * 6) % (w + 160)) - 80, h * 0.1, 1, corNuvem);
-    nuvem(ctx, ((t * 4 + w * 0.6) % (w + 160)) - 80, h * 0.2, 0.7, corNuvem);
+    const c = tintas(noite);
+    nuvemRica(ctx, ((t * 6 + w * 0.12) % (w + 200)) - 100, h * 0.12, h / 420, c, noite ? 0.6 : 0.95);
+    nuvemRica(ctx, ((t * 4 + w * 0.6) % (w + 200)) - 100, h * 0.2, h / 640, c, noite ? 0.5 : 0.85);
 
     alvos = [];
     const lotes = emPe ? LOTES_EM_PE : LOTES_DEITADO;
-    const unidade = emPe ? Math.min(w / 3, h * 0.2) : Math.min(w / 5.2, h * 0.46);
+    const unidade = unidadeDe(w, h, emPe);
     const obras = getQueues(state).build;
     const itens: Array<{ y: number; pintar(): void }> = [];
 
@@ -189,9 +309,12 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       itens.push({
         y,
         pintar: () => {
-          elipse(ctx, x + larg * 0.05, y, larg * 0.52, larg * 0.1, "#0003");
+          sombra(ctx, x, y - larg * 0.03, larg * 0.6, larg * 0.13, 0.42);
           const im = imagemDoPredio(id, nivel);
-          if (im) ctx.drawImage(im, x - larg / 2, y - alt * 0.95, larg, alt);
+          if (im) {
+            ctx.drawImage(im, x - larg / 2, y - alt * 0.95, larg, alt);
+            pecasMoveis(q, id, nivel, x - larg / 2, y - alt * 0.95, larg, alt);
+          }
           if (noite) {
             const luz = ctx.createRadialGradient(x, y - alt * 0.2, 0, x, y - alt * 0.2, larg * 0.4);
             luz.addColorStop(0, "#ffdf7e80");
@@ -219,7 +342,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       let p = passos.get(chave);
       if (!p) {
         const r = acaso(passos.size * 13 + n * 7 + m.especie.length);
-        p = { x: 0.08 + r * 0.84, faixa: acaso(passos.size * 31 + n + 9), dir: r < 0.5 ? -1 : 1, veloz: 0.02 + acaso(n + m.especie.length * 5) * 0.022, pausaMs: r * 2_000, puloMs: 0 };
+        p = { x: 0.08 + r * 0.84, faixa: acaso(passos.size * 31 + n + 9), dir: r < 0.5 ? -1 : 1, veloz: 0.02 + acaso(n + m.especie.length * 5) * 0.022, pausaMs: r * 2_000, puloMs: 0, quadro: "parado", trocaMs: 0 };
         passos.set(chave, p);
       }
       p.puloMs = Math.max(0, p.puloMs - q.dt);
@@ -251,11 +374,25 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       }
       if (p.puloMs > 0) quadro = "festa";
       const passo = p;
+      if (passo.quadro !== quadro) {
+        passo.quadro = quadro;
+        passo.trocaMs = VISUAL.batalha.trocaMs;
+      }
+      passo.trocaMs = Math.max(0, passo.trocaMs - q.dt);
+      const semente = Math.round(passo.faixa * 97);
+      let mov: Movimento;
+      if (quadro === "festa") mov = festejar(m.especie, q.t, semente);
+      else if (quadro === "correndo") mov = andar(m.especie, (passo.x * w) / (altura * VISUAL.corpo[m.especie].passada) / 1.4 * passo.dir);
+      else if (quadro === "tonto") mov = balancar(q.calmo ? 0 : q.t, semente);
+      else mov = respirar(m.especie, q.calmo ? 0 : q.t, semente);
+      mov = trocar(mov, passo.trocaMs / VISUAL.batalha.trocaMs);
       itens.push({
         y,
         pintar: () => {
-          const pulo = passo.puloMs > 0 ? Math.abs(Math.sin(passo.puloMs / 130)) * 16 : quadro === "correndo" ? Math.abs(Math.sin(q.t / 150 + passo.faixa * 9)) * 3 : 0;
-          desenharBicho(ctx, m.especie, quadro, x, y - pulo, { altura, densidade: q.densidade, virado });
+          sombra(ctx, x, y, altura * 0.36, altura * 0.09, 0.3 + mov.dy);
+          desenharBicho(ctx, m.especie, quadro, x, y + mov.dy * altura, {
+            altura, densidade: q.densidade, virado, angulo: mov.angulo * (virado ? -1 : 1), esticaX: mov.esticaX, esticaY: mov.esticaY, curva: mov.curva, pernas: mov.pernas,
+          });
         },
       });
       alvos.push({
@@ -277,7 +414,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       ctx.fillRect(0, 0, w, h);
     }
     const letra = w < 520 ? 11 : 13;
-    for (const id of BUILDING_IDS) {
+    for (const id of o.semPlacas ? [] : BUILDING_IDS) {
       const [lx, ly] = lotes[id];
       plaquinha(ctx, `${nomeDo(id)} · ${state.buildings[id]}`, lx * w, ly * h + 2, letra);
     }

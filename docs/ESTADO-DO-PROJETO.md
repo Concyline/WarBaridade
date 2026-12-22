@@ -118,3 +118,10 @@
   - Ordem de imports: game < balance < battle < descanso < (village, world < diplomacy < ai) < jogada.
 - Valores provisórios: BALANCE.descanso (30 min, 5 min, fome 0,8); BALANCE.relogioDaLuta (2x, folga de 3 s); emboscadaEmMs 9000; cercoDano 1,3; vida do Lobo 660; Coruja lentidaoDia 1,3 e danoNoite 1,15; pesoDeQuemTrabalha 0,5; 180 pedidos por minuto; guarda da terra não come da vila; defender não cansa.
 - Pendente / próximo passo: Áureo validar os números; Javali ainda forte demais na marcha de 40 vagas e Coruja ainda forte à noite; galinha é a melhor trabalhadora; peso por recurso na troca; esconder seed, rng e cofre das IAs antes do PvP; modo local só em desenvolvimento; apagar o game.ts antigo da raiz; receber api/server.ts, package.json e CSS global; testar em celular real e ouvir os sons.
+
+### PASSAGEM — Thread 8, Visual — 22/12/2026
+- Entregue: aldeia, batalha, mapa, menu e telas repintados; animação dos bichos; tema único; fontes e ícones.
+- Arquivos: entregas/thread-8-visual.zip (43 arquivos de src/, img/ e tools/). src/core e api sem mudança.
+- Contratos/tipos novos que outras threads devem usar: src/canvas/pintura.ts (cenário), src/canvas/animacao.ts (Movimento), src/ui/Icone.tsx (Icone, Custo), RetratoDoBicho.tsx, FundoVivo.tsx; cores e fontes nas variáveis de src/styles.css.
+- Valores provisórios: tempos de VISUAL.batalha e tabela VISUAL.corpo em src/canvas/visual.ts.
+- Pendente / próximo passo: revisar no celular de verdade; criar desenhos novos de andar e atacar.

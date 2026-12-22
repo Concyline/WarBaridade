@@ -2,6 +2,7 @@ import { BALANCE } from "../core/balance";
 import { getQueues, SPECIES_IDS, type GameState, type PassoTutorial } from "../core/game";
 import { passoAtual } from "../core/jogada";
 import type { Aba } from "./Jogo";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
 interface Licao {
@@ -65,7 +66,7 @@ export function GuiaDoTutorial({ game, aba, ocupado, onAba, onTutorial }: {
 
   return (
     <aside className="wb-guia" aria-label="Tutorial" aria-live="polite">
-      <span className="wb-guia-cara" aria-hidden="true">🐔</span>
+      <span className="wb-guia-cara" aria-hidden="true"><RetratoDoBicho id="galinha" altura={92} /></span>
       <div>
         <p className="wb-guia-passo">Passo {n} de {PASSOS.length + 1} · Cocó, a conselheira</p>
         <strong>{licao.titulo}</strong>

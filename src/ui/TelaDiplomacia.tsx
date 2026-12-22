@@ -11,6 +11,7 @@ import { getAi, JOGADOR, playerName } from "../core/world";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, formatNumber, PERSONALIDADES, RELACOES } from "./textos";
 import type { Jogo } from "./useJogo";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
 type Jogada = (acao: Acao) => Promise<RespostaDoJogo | null>;
@@ -112,8 +113,9 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
   const nomes = (ids: string[]) => ids.map((id) => playerName(w, id)).join(", ");
 
   return (
-    <article className="wb-cartao wb-contato" style={{ borderTopColor: ia.cor }}>
-      <header>
+    <article className="wb-cartao wb-contato" style={{ "--dono": ia.cor } as React.CSSProperties}>
+      <header className="wb-chefe">
+        <RetratoDoBicho id={ia.especieFavorita} altura={92} pose={emGuerra ? "golpe2" : aliado ? "festa" : "parado"} />
         <div>
           <h3>{ia.vila}</h3>
           <p>{ia.chefe} · {PERSONALIDADES[ia.personalidade]}</p>
