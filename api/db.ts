@@ -180,28 +180,41 @@ export interface VersionedGameState {
   version: number;
 }
 
-export async function readVersionedGameState(userId: number): Promise<VersionedGameState> {
+/** A linha existe, mas o JSON não vira GameState. Nada é gravado por cima. */
+export class SaveIlegivelError extends Error {
+  constructor() {
+    super("Não consegui ler a sua vila. Nada foi apagado. Tente de novo daqui a pouco.");
+    this.name = "SaveIlegivelError";
+  }
+}
+
+/** O save como está no banco, sem validar nem gravar. null = a conta não tem linha; state null = JSON quebrado. */
+export async function readRawGameState(userId: number): Promise<{ state: unknown; version: number } | null> {
   const result = await db.execute({
     sql: "SELECT state_json, version FROM game_states WHERE user_id = ?",
     args: [userId],
   });
   const row = result.rows[0];
-  const raw = row?.state_json;
-  if (typeof raw === "string") {
-    try {
-      const parsed = parseGameState(JSON.parse(raw));
-      if (parsed) return { state: parsed, version: Number(row?.version ?? 1) || 1 };
-    } catch {
-      // Estado corrompido: recria o estado inicial do starter.
-    }
+  if (!row) return null;
+  let state: unknown = null;
+  try {
+    state = JSON.parse(String(row.state_json));
+  } catch {
+    // Fica null: quem chamou avisa a pessoa, e a linha continua como está.
   }
-  const initial = createInitialGameState();
-  await saveGameState(userId, initial);
-  const created = await db.execute({
-    sql: "SELECT version FROM game_states WHERE user_id = ?",
-    args: [userId],
-  });
-  return { state: initial, version: Number(created.rows[0]?.version ?? 1) || 1 };
+  return { state, version: Number(row.version) };
+}
+
+/** Lê a vila; conta sem linha ganha uma nova. Lança SaveIlegivelError se a linha existe e não dá para ler. */
+export async function readVersionedGameState(userId: number): Promise<VersionedGameState> {
+  let saved = await readRawGameState(userId);
+  if (!saved) {
+    await createGameState(userId, createInitialGameState());
+    saved = await readRawGameState(userId);
+  }
+  const state = saved && parseGameState(saved.state);
+  if (!state) throw new SaveIlegivelError();
+  return { state, version: saved!.version };
 }
 
 export async function getGameState(userId: number): Promise<GameState> {
@@ -222,13 +235,11 @@ export async function saveGameStateVersioned(
   return result.rowsAffected > 0;
 }
 
-export async function saveGameState(userId: number, state: GameState): Promise<void> {
+/** Só cria. Se outra aba criou a vila antes, vale a dela: nunca grava por cima. */
+async function createGameState(userId: number, state: GameState): Promise<void> {
   await db.execute({
     sql: `INSERT INTO game_states (user_id, state_json, updated_at, version) VALUES (?, ?, ?, 1)
-          ON CONFLICT(user_id) DO UPDATE SET
-            state_json = excluded.state_json,
-            updated_at = excluded.updated_at,
-            version = game_states.version + 1`,
+          ON CONFLICT(user_id) DO NOTHING`,
     args: [userId, JSON.stringify(state), new Date().toISOString()],
   });
 }
