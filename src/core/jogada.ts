@@ -9,26 +9,29 @@
  *
  * Batalha em duas etapas, para a luta ser ao vivo na tela e o resultado ser do servidor:
  *   1. "atacar" ou "defender" guarda em state.battle quem foi e contra quem. O mundo para e espera.
- *   2. a tela luta com lutaPendente(state) e anota cada poder usado (ComandoDeBatalha);
- *   3. "fecharBatalha" manda só esses comandos. A luta é repetida aqui, com a mesma seed, e vale este resultado.
+ *   2. a tela luta com lutaEmAndamento(state) e manda "luta" a cada poder e a cada poucos segundos. O save guarda os
+ *      poderes e até onde a pessoa já viu: recarregar a página continua dali, não dá para ensaiar;
+ *   3. "fecharBatalha" manda a lista completa. A luta é repetida aqui, com a mesma seed, e vale este resultado.
+ *      Com `auto`, ou se a pessoa sumiu, a tropa usa os poderes sozinha do ponto em que parou.
  *
- * Ordem de imports: game < balance < battle < (village, world < diplomacy < ai) < jogada.
+ * Ordem de imports: game < balance < battle < descanso < (village, world < diplomacy < ai) < jogada.
  */
 import {
-  advanceWorld, answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, ensureWorld, prepareAttack,
+  advanceWorld, answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, callGuard, comGuarda, ensureWorld, prepareAttack,
   prepareDefense, type BatalhaPreparada,
 } from "./ai";
 import { BALANCE } from "./balance";
 import {
-  createBattle, isOver, readyTroops, result, step, TICK_MS, triggerPower, troopSlots, troopStrength,
+  createBattle, drainEvents, forcaDoAbatimento, isOver, result, step, TICK_MS, triggerPower, troopSlots, troopStrength,
   type BattleState, type Lado, type RelatorioBatalha, type Tropa,
 } from "./battle";
+import { cansar, prontosPara, realocar } from "./descanso";
 import {
   askAllies, betrayAlly, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
   RECURSOS, splitReport, type GameWithWorld, type OfertaDeTroca, type Recurso, type Reforco,
 } from "./diplomacy";
 import {
-  applyProduction, buildingCost, dueJobs, getQueues, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES_IDS,
+  applyProduction, buildingCost, calculateRates, dueJobs, getQueues, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES_IDS,
   validateVillageName, villageNameError,
   type BuildJob, type GameState, type PassoTutorial, type Resources, type SpeciesId, type TrainJob, type TroopMap,
 } from "./game";
@@ -46,6 +49,12 @@ export interface BatalhaPendente {
   reforcos: Reforco[];
   /** Quando começou (ISO). */
   desde: string;
+  /** Poderes que o jogador já usou. */
+  comandos?: ComandoDeBatalha[];
+  /** Até onde a pessoa já viu a luta (BattleState.tempoMs). */
+  visto?: number;
+  /** A tropa entrou na luta com a comida zerada. */
+  fome?: boolean;
 }
 
 export interface ComandoDeBatalha {
@@ -62,7 +71,12 @@ export type Acao =
   | { tipo: "cancelar"; id: number }
   | { tipo: "atacar"; territorio: string; tropa: Tropa }
   | { tipo: "defender"; marcha: number; tropa: Tropa }
-  | { tipo: "fecharBatalha"; comandos: ComandoDeBatalha[] }
+  /** Marca o ponto da luta: a lista completa de poderes até `em`. */
+  | { tipo: "luta"; desde: string; comandos: ComandoDeBatalha[]; em: number }
+  /** `auto` = a tropa termina sozinha, usando os poderes, a partir de `em`. */
+  | { tipo: "fecharBatalha"; comandos: ComandoDeBatalha[]; em?: number; auto?: boolean }
+  | { tipo: "lerRelatorio" }
+  | { tipo: "chamarGuarda"; territorio: string }
   | { tipo: "responder"; proposta: number; aceita: boolean }
   | { tipo: "presentear"; ia: PlayerId; recursos: Resources }
   | { tipo: "trocar"; ia: PlayerId; oferta: OfertaDeTroca }
@@ -76,7 +90,12 @@ export interface Desfecho {
   relatorio: RelatorioBatalha;
   /** Só a parte do jogador nas baixas. */
   meu: RelatorioBatalha;
+  /** Aliados na luta. Com ia = "jogador", é a guarda que mora na terra defendida. */
   aliados: Array<Reforco & { perdas: Tropa }>;
+  /** Capturados que ficaram de guarda na terra tomada, por falta de cama. */
+  guarda?: Tropa;
+  /** Quando terminou (ISO). */
+  quando: string;
 }
 
 export interface Resultado {
@@ -103,7 +122,7 @@ export function emDia(state: GameState, agora: Date = new Date()): { state: Game
   if (g.battle) {
     const limite = Date.parse(g.battle.desde) + BALANCE.batalhaEsperaMin * 60_000;
     if (agora.getTime() < limite) return { state: g, mudou };
-    g = fecharBatalha(g as GameWithWorld, []).state;
+    g = fecharBatalha(g as GameWithWorld, { auto: true }, agora).state;
     mudou = true;
   }
   const mundo = advanceWorld(g, agora);
@@ -115,25 +134,49 @@ export function emDia(state: GameState, agora: Date = new Date()): { state: Game
 export const ladoDoJogador = (b: BatalhaPendente): Lado => (b.marcha === null ? "ataque" : "defesa");
 
 function prepararPendente(g: GameWithWorld, b: BatalhaPendente): BatalhaPreparada {
-  return b.marcha === null
+  const p = b.marcha === null
     ? prepareAttack(g, b.territorio, b.enviados, b.reforcos)
     : prepareDefense(g, b.marcha, b.enviados, b.reforcos);
+  // Vale a fome de quando a luta começou: o cofre continua andando enquanto a pessoa luta.
+  return { ...p, opcoes: { ...p.opcoes, famintos: b.fome ? [ladoDoJogador(b)] : [] } };
 }
 
-/** A luta que está esperando, do começo. A tela e o servidor criam exatamente a mesma. */
+/** A luta que está esperando, do começo. A tela usa lutaEmAndamento. */
 export function lutaPendente(state: GameState): BattleState | null {
   if (!state.battle || !hasWorld(state)) return null;
   const p = prepararPendente(state, state.battle);
   return createBattle(p.ataque, p.defesa, p.opcoes);
 }
 
-/** Repete a luta com os poderes que o jogador usou e vai até o fim. Altera a luta recebida. */
-export function repetirLuta(luta: BattleState, lado: Lado, comandos: readonly ComandoDeBatalha[]): RelatorioBatalha {
+/** A luta no ponto em que a pessoa parou, com os poderes que ela já usou. */
+export function lutaEmAndamento(state: GameState): BattleState | null {
+  const luta = lutaPendente(state);
+  if (!luta) return null;
+  const b = state.battle!;
+  avancar(luta, ladoDoJogador(b), b.comandos ?? [], b.visto ?? 0);
+  drainEvents(luta); // o que já passou não estoura de novo na tela
+  return luta;
+}
+
+/** Repete os poderes e leva a luta até `ate`. */
+function avancar(luta: BattleState, lado: Lado, comandos: readonly ComandoDeBatalha[], ate: number): void {
   for (const c of comandos) {
     if (c.em > luta.tempoMs) step(luta, c.em - luta.tempoMs);
-    if (isOver(luta)) break;
+    if (isOver(luta)) return;
     triggerPower(luta, lado, c.especie);
   }
+  if (ate > luta.tempoMs) step(luta, ate - luta.tempoMs);
+}
+
+/**
+ * Repete a luta com os poderes que o jogador usou e vai até o fim. Altera a luta recebida.
+ * Com `autoEm`, a tropa usa os poderes sozinha a partir desse ponto.
+ */
+export function repetirLuta(
+  luta: BattleState, lado: Lado, comandos: readonly ComandoDeBatalha[], autoEm: number | null = null,
+): RelatorioBatalha {
+  avancar(luta, lado, comandos, autoEm ?? 0);
+  if (autoEm !== null && !luta.ia.includes(lado)) luta.ia.push(lado);
   step(luta, BALANCE.batalha.limiteMs + TICK_MS);
   return result(luta)!;
 }
@@ -152,9 +195,45 @@ function lerComandos(raw: unknown): ComandoDeBatalha[] | null {
   return lidos;
 }
 
-function fecharBatalha(g: GameWithWorld, comandos: readonly ComandoDeBatalha[]): Resultado {
+const lerInstante = (raw: unknown): number | null =>
+  Number.isInteger(raw) && (raw as number) >= 0 && (raw as number) <= BALANCE.batalha.limiteMs + TICK_MS && (raw as number) % TICK_MS === 0
+    ? (raw as number) : null;
+
+/**
+ * A lista da tela continua a que está guardada? Precisa repetir os poderes já gravados, não pode mexer no que a
+ * pessoa já viu e não pode estar adiantada em relação ao relógio.
+ */
+function continua(b: BatalhaPendente, comandos: readonly ComandoDeBatalha[], em: number, agora: Date): boolean {
+  const antes = b.comandos ?? [];
+  const { velocidadeMaxima, folgaMs } = BALANCE.relogioDaLuta;
+  const novos = comandos.slice(antes.length);
+  return comandos.length >= antes.length
+    && antes.every((c, i) => c.em === comandos[i]!.em && c.especie === comandos[i]!.especie)
+    && (novos.length === 0 || novos[0]!.em >= (b.visto ?? 0))
+    && Math.max(em, novos[novos.length - 1]?.em ?? 0) <= (agora.getTime() - Date.parse(b.desde)) * velocidadeMaxima + folgaMs;
+}
+
+/** Guarda o ponto da luta. Pedido velho ou fora de ordem não muda nada. */
+function marcarLuta(g: GameWithWorld, a: Pedido, agora: Date): Resultado {
+  const b = g.battle;
+  const comandos = lerComandos(a.comandos);
+  const em = lerInstante(a.em);
+  if (!b || b.desde !== a.desde) return nao(g, "Essa batalha já acabou.");
+  if (!comandos || em === null) return nao(g, "O juiz não entendeu essa batalha.");
+  if (!continua(b, comandos, em, agora)) return nao(g, "A luta já passou desse ponto.");
+  const visto = Math.max(b.visto ?? 0, em, comandos[comandos.length - 1]?.em ?? 0);
+  return { state: { ...g, battle: { ...b, comandos, visto } }, ok: true, mensagem: "" };
+}
+
+interface Fecho {
+  comandos?: readonly ComandoDeBatalha[];
+  em?: number;
+  auto?: boolean;
+}
+
+function fecharBatalha(g: GameWithWorld, pedido: Fecho, agora: Date): Resultado {
   const { battle: b, ...resto } = g;
-  if (!b) return { state: g, ok: false, mensagem: "Essa batalha já acabou. A tropa se virou sozinha." };
+  if (!b) return nao(g, "Essa batalha já acabou. A tropa se virou sozinha.");
   let luta: BattleState;
   try {
     luta = lutaPendente(g)!;
@@ -164,16 +243,31 @@ function fecharBatalha(g: GameWithWorld, comandos: readonly ComandoDeBatalha[]):
     return { state: resto, ok: false, mensagem: "O campo de batalha sumiu do mapa. Todo mundo voltou para casa." };
   }
   const lado = ladoDoJogador(b);
-  const relatorio = repetirLuta(luta, lado, comandos);
-  const { meu, aliados } = splitReport(relatorio, lado, b.reforcos);
-  let state = b.marcha === null
+  // Lista que não bate com a guardada: vale a guardada, e a tropa termina sozinha dali.
+  const vale = pedido.comandos !== undefined && continua(b, pedido.comandos, pedido.em ?? 0, agora);
+  const comandos = vale ? pedido.comandos! : (b.comandos ?? []);
+  const autoEm = !vale || pedido.auto ? Math.max(b.visto ?? 0, vale ? (pedido.em ?? 0) : 0) : null;
+  const relatorio = repetirLuta(luta, lado, comandos, autoEm);
+  const reforcos = b.marcha === null ? b.reforcos : comGuarda(g, b.marcha, b.reforcos);
+  const { meu, aliados } = splitReport(relatorio, lado, reforcos);
+  let state: GameWithWorld = b.marcha === null
     ? applyPlayerAttack(resto, b.territorio, relatorio, b.reforcos)
     : applyPlayerDefense(resto, b.marcha, relatorio, b.reforcos);
+  let guarda: Tropa | undefined;
+  if (lado === "ataque") {
+    const lutaram: Tropa = { ...meu.ataque.sobreviventes };
+    if (relatorio.conquista) {
+      guarda = { ...getTerritory(state.world, b.territorio).guarnicao };
+      for (const id of SPECIES_IDS) lutaram[id] = (lutaram[id] ?? 0) + relatorio.capturados[id] - (guarda[id] ?? 0);
+    }
+    state = cansar(state, lutaram, agora);
+  }
   if (relatorio.vencedor === lado) state = passarDe(state, "batalhar");
-  return {
-    state, ok: true, mensagem: relatorio.resumo,
-    desfecho: { lado, territorio: b.territorio, relatorio, meu, aliados },
+  const desfecho: Desfecho = {
+    lado, territorio: b.territorio, relatorio, meu, aliados, quando: agora.toISOString(),
+    ...(guarda && troopSlots(guarda) > 0 ? { guarda } : {}),
   };
+  return { state: { ...state, ultimoDesfecho: desfecho }, ok: true, mensagem: relatorio.resumo, desfecho };
 }
 
 export type Risco = "facil" | "equilibrado" | "perigoso";
@@ -184,12 +278,12 @@ export interface Previsao {
   forcaDeles: number;
 }
 
-/** Previsão para a tela de preparação. Conta vergonha, paliçada, hora do dia e reforço dos aliados. */
+/** Previsão para a tela de preparação. Conta vergonha, fome, paliçada, hora do dia e reforço dos aliados. */
 export function preverRisco(p: BatalhaPreparada, lado: Lado): Previsao {
-  const { diaOuNoite, terreno, envergonhados = [] } = p.opcoes;
+  const { diaOuNoite, terreno } = p.opcoes;
   const forca = (l: Lado) => Math.round(
     troopStrength(p[l], diaOuNoite) *
-    (envergonhados.includes(l) ? BALANCE.resultado.vergonhaForca : 1) *
+    forcaDoAbatimento(p.opcoes, l) *
     (l === "defesa" && terreno === "forte" ? BALANCE.mundo.forteVale : 1),
   );
   const minhaForca = forca(lado);
@@ -253,14 +347,14 @@ type NoMapa = (g: GameWithWorld, a: Pedido, agora: Date) => Resultado;
 
 const nao = (state: GameState, mensagem: string): Resultado => ({ state, ok: false, mensagem });
 
-function lerMarcha(g: GameState, raw: unknown): Tropa | string {
+function lerMarcha(g: GameState, raw: unknown, luta: Lado): Tropa | string {
   const pedido = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<SpeciesId, unknown>>;
-  const prontos = readyTroops(g.troops);
+  const prontos = prontosPara(g, luta);
   const marcha: Tropa = {};
   for (const id of SPECIES_IDS) {
     const n = pedido[id] ?? 0;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return "Não entendi quem vai para a luta.";
-    if (n > prontos[id]) return "Tem bicho nessa marcha que não está pronto. Confira a tropa.";
+    if (n > prontos[id]) return "Tem bicho nessa marcha que está trabalhando, descansando ou procurando o elmo. Confira a tropa.";
     if (n > 0) marcha[id] = n;
   }
   const vagas = troopSlots(marcha);
@@ -280,10 +374,14 @@ function lerOferta(raw: unknown): OfertaDeTroca {
 }
 
 const NA_VILA = {
-  alocar(g: GameState, a: Pedido): Resultado {
+  alocar(g: GameState, a: Pedido, agora: Date): Resultado {
     const troops = parseTroopAllocation(a.tropa, g.troops);
     if (!troops) return nao(g, "A tropa mudou. Confira quem trabalha e tente de novo.");
-    const novo = { ...g, troops };
+    const naLuta = g.battle?.enviados ?? {};
+    if (SPECIES_IDS.some((id) => troops[id].working > g.troops[id].working && troops[id].working > troops[id].count - (naLuta[id] ?? 0))) {
+      return nao(g, "Quem está na batalha não segura enxada. Espere a luta acabar.");
+    }
+    const novo = realocar(g, troops, agora);
     const aprendeu = trabalhando(troops) >= Math.min(BALANCE.tutorial.trabalhando, total(troops));
     return { state: aprendeu ? passarDe(novo, "trabalhar") : novo, ok: true, mensagem: "" };
   },
@@ -303,7 +401,14 @@ const NA_VILA = {
     if (a.ir === "proximo") return ok(passarDe(g, passoAtual(g)));
     return nao(g, "Não entendi o pedido.");
   },
+  lerRelatorio,
 };
+
+/** Só apaga o que já foi lido. */
+function lerRelatorio(g: GameState): Resultado {
+  const { ultimoDesfecho: _, ...state } = g;
+  return { state, ok: true, mensagem: "" };
+}
 
 const total = (tropas: TroopMap) => SPECIES_IDS.reduce((soma, id) => soma + tropas[id].count, 0);
 
@@ -316,7 +421,7 @@ const NO_MAPA: Record<string, NoMapa> = {
     const territorio = String(a.territorio);
     const motivo = attackStatus(g, territorio);
     if (motivo) return nao(g, motivo);
-    const enviados = lerMarcha(g, a.tropa);
+    const enviados = lerMarcha(g, a.tropa, "ataque");
     if (typeof enviados === "string") return nao(g, enviados);
     const reforcos = askAllies(g, { tipo: "ataque", territorioId: territorio, enviados }).flatMap((r) => r.reforco ?? []);
     return comecar(g, { territorio, marcha: null, enviados, reforcos, desde: agora.toISOString() });
@@ -324,10 +429,16 @@ const NO_MAPA: Record<string, NoMapa> = {
   defender(g, a, agora) {
     const m = g.world.marchas.find((item) => item.id === a.marcha);
     if (!m) return nao(g, "Essa marcha já foi embora.");
-    const enviados = lerMarcha(g, a.tropa);
+    const enviados = lerMarcha(g, a.tropa, "defesa");
     if (typeof enviados === "string") return nao(g, enviados);
     const reforcos = askAllies(g, { tipo: "defesa", marchaId: m.id }).flatMap((r) => r.reforco ?? []);
     return comecar(g, { territorio: m.alvo, marcha: m.id, enviados, reforcos, desde: agora.toISOString() });
+  },
+  chamarGuarda(g, a) {
+    const { state, vieram } = callGuard(g, String(a.territorio));
+    return troopSlots(vieram) > 0
+      ? { state, ok: true, mensagem: "A guarda chegou na vila e já escolheu a cama de cima." }
+      : nao(g, "Ninguém pôde vir: falta guarda nessa terra ou cama livre no Alojamento.");
   },
   responder: (g, a) => conversou(answerProposal(g, Number(a.proposta), a.aceita === true)),
   presentear: comChefe((g, ia, a) => conversou(giveGift(g, ia, lerRecursos(a.recursos)))),
@@ -340,7 +451,9 @@ const NO_MAPA: Record<string, NoMapa> = {
 };
 
 const comecar = (g: GameWithWorld, battle: BatalhaPendente): Resultado =>
-  ({ state: { ...g, battle }, ok: true, mensagem: `${getTerritory(g.world, battle.territorio).nome}: às armas!` });
+  ({
+    state: { ...g, battle: { ...battle, ...(calculateRates(g).hunger ? { fome: true } : {}) } }, ok: true, mensagem: `${getTerritory(g.world, battle.territorio).nome}: às armas!`,
+  });
 
 /** Qualquer conversa com um chefe, até levar um não, completa o último passo do tutorial. */
 const conversou = ({ state, ok, mensagem, dica }: Resultado): Resultado =>
@@ -364,8 +477,10 @@ export function jogar(state: GameState, acao: unknown, agora: Date = new Date())
 
   if (tipo === "fecharBatalha") {
     const comandos = lerComandos(a.comandos);
-    return comandos ? fecharBatalha(g, comandos) : nao(g, "O juiz não entendeu essa batalha.");
+    if (!comandos) return nao(g, "O juiz não entendeu essa batalha.");
+    return fecharBatalha(g, { comandos, em: lerInstante(a.em) ?? 0, auto: a.auto === true }, agora);
   }
+  if (tipo === "luta") return marcarLuta(g, a, agora);
   if (!tem(NO_MAPA, tipo)) return nao(g, "Não entendi o pedido.");
   if (g.battle) return nao(g, "Tem uma batalha acontecendo! Termine a luta primeiro.");
   try {

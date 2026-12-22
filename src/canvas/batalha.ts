@@ -132,7 +132,7 @@ export function criarCenaBatalha(canvas: HTMLCanvasElement, luta: BattleState, o
   const fundo = criarCache();
   const corpos = luta.unidades.map((u): Corpo => ({
     x: u.x, y: u.y, virado: u.lado === "defesa", andouMs: 0, golpeMs: 0, golpes: u.id, golpeAntes: u.golpeMs,
-    poderMs: 0, quedaMs: 0, doeuMs: 0, vidaAntes: u.vida, fraqueza: null,
+    poderMs: 0, quedaMs: u.caiu ? V.quedaMs : 0, doeuMs: 0, vidaAntes: u.vida, fraqueza: null,
   }));
   let particulas: Particula[] = [];
   let falas: Fala[] = [];
@@ -394,7 +394,7 @@ export function criarCenaBatalha(canvas: HTMLCanvasElement, luta: BattleState, o
     if (pose === "atordoado" || pose === "tonto") {
       for (let i = 0; i < 3; i++) {
         const a = (q.calmo ? 0 : q.t / 170) + i * 2.1;
-        estrela(ctx, x + Math.cos(a) * raio, cabeca + Math.sin(a) * 5 * e, Math.max(4, 7 * e), "#ffd84d");
+        estrela(ctx, x + Math.cos(a) * raio, cabeca + Math.sin(a) * 5 * e, Math.max(4, 7 * e), pose === "tonto" ? "#ffd84d" : "#8fd0ff");
       }
     }
     if (pose === "cochilo") {
@@ -507,7 +507,8 @@ export function criarCenaBatalha(canvas: HTMLCanvasElement, luta: BattleState, o
   }
 
   const usarPoder = (especie: SpeciesId): boolean => {
-    if (pausada || !triggerPower(luta, meu, especie)) return false;
+    // Na lição do tutorial a luta para esperando justamente o toque no bicho destacado.
+    if ((pausada && especie !== destaque) || !triggerPower(luta, meu, especie)) return false;
     o.aoMandarPoder?.(especie, luta.tempoMs);
     return true;
   };

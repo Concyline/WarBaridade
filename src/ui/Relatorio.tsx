@@ -1,15 +1,21 @@
 import { BALANCE } from "../core/balance";
 import { SPECIES } from "../core/game";
 import type { Desfecho } from "../core/jogada";
+import { JOGADOR } from "../core/world";
 import type { Aba } from "./Jogo";
 import { costSummary, listarTropa } from "./textos";
 import "./jogo.css";
 
 export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lugar: string; onClose(destino: Aba): void }) {
-  const { lado, relatorio, meu, aliados } = desfecho;
+  const { lado, relatorio, meu, guarda = {} } = desfecho;
+  const aliados = desfecho.aliados.filter((a) => a.ia !== JOGADOR);
+  const daTerra = desfecho.aliados.find((a) => a.ia === JOGADOR);
   const venceu = relatorio.vencedor === lado;
   const minhas = meu[lado];
-  const capturados = lado === "ataque" ? listarTropa(relatorio.capturados) : "";
+  const ficaram = listarTropa(guarda);
+  const capturados = lado !== "ataque" ? "" : listarTropa(
+    Object.fromEntries(SPECIES.map((s) => [s.id, relatorio.capturados[s.id] - (guarda[s.id] ?? 0)])),
+  );
   const titulo = venceu
     ? lado === "ataque" ? `${lugar} é seu!` : `${lugar} continua seu!`
     : lado === "ataque" ? "Vexame com estilo" : `${lugar} foi embora`;
@@ -28,6 +34,7 @@ export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lu
               <li><strong>Saque:</strong> {costSummary(relatorio.saque)}</li>
               {relatorio.conquista && <li><strong>Território:</strong> {lugar} agora produz para você.</li>}
               {capturados && <li><strong>Entraram para a sua tropa:</strong> {capturados}</li>}
+              {ficaram && <li><strong>Sem cama livre, ficaram de guarda em {lugar}:</strong> {ficaram}</li>}
             </ul>
           ) : (
             <ul>
@@ -54,9 +61,11 @@ export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lu
             </tbody>
           </table>
           <small>Quem só levou tombo volta andando. Quem fugiu, fugiu: de cada 10 tombos, uns {Math.round((venceu ? BALANCE.resultado.perdaVencedor : BALANCE.resultado.perdaPerdedor) * 10)} não voltam.</small>
+          {lado === "ataque" && <p className="wb-nota">Quem lutou descansa {BALANCE.descanso.depoisDoAtaqueMin} min antes do próximo ataque. Até lá, pode trabalhar e defender.</p>}
         </section>
       </div>
 
+      {daTerra && <p><strong>Guarda da terra na luta:</strong> {listarTropa(daTerra.tropa)}.</p>}
       {aliados.length > 0 && <p><strong>Aliados na luta:</strong> {aliados.map((a) => listarTropa(a.tropa)).join("; ")}.</p>}
 
       {relatorio.eventosComicos.length > 0 && (

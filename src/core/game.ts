@@ -1,6 +1,6 @@
-import type { BatalhaPendente } from "./jogada";
+import type { BatalhaPendente, Desfecho } from "./jogada";
 import type { WorldState } from "./world";
-import { parseBatalha, parseWorld } from "./world-save";
+import { parseBatalha, parseDesfecho, parseFolgas, parseWorld } from "./world-save";
 
 export const SPECIES_IDS = [
   "galinha",
@@ -88,6 +88,17 @@ export interface Tutorial {
   revisao: boolean;
 }
 
+/** Bichos que ainda não podem lutar. Regras em descanso.ts. */
+export interface Folga {
+  /** Quando ficam livres (ISO). */
+  ate: string;
+  /**
+   * "lutou" = descansa de um ataque; "lutouNaRoca" = descansa, mas foi trabalhar; "trocou" = acabou de largar o trabalho.
+   */
+  motivo: "lutou" | "lutouNaRoca" | "trocou";
+  tropa: Partial<Record<SpeciesId, number>>;
+}
+
 export interface GameState {
   villageName: string | null;
   resources: Resources;
@@ -102,6 +113,12 @@ export interface GameState {
   battle?: BatalhaPendente;
   /** Ausente (save antigo) = tutorial já feito. */
   tutorial?: Tutorial;
+  /** Quem descansa ou está trocando de função. Ausente (save antigo) = ninguém. */
+  folgas?: Folga[];
+  /** Relatório da última batalha, até a pessoa fechar. */
+  ultimoDesfecho?: Desfecho;
+  /** Id do último pedido que valeu: o mesmo pedido reenviado não vale duas vezes (api/jogo.ts). */
+  ultimaJogada?: string;
 }
 
 export interface Rates extends Resources {
@@ -378,7 +395,8 @@ export function applyProduction(state: GameState, now: Date = new Date()): GameS
     next = finishJob(next, job);
   }
   produceUntil(now.getTime());
-  return { ...next, lastTickAt: now.toISOString() };
+  const folgas = next.folgas?.filter((f) => Date.parse(f.ate) > now.getTime());
+  return { ...next, ...(folgas ? { folgas } : {}), lastTickAt: now.toISOString() };
 }
 
 /** Recursos depois de `minutes` com a mesma tropa e os mesmos prédios. */
@@ -433,22 +451,20 @@ export function canAfford(resources: Resources, cost: Resources): boolean {
   );
 }
 
-const BLOCKED_TERMS = new Set([
-  "admin",
-  "moderador",
-  "oficial",
-  "suporte",
-  "porra",
-  "merda",
-  "bosta",
-  "caralho",
-  "puta",
-  "buceta",
-  "fdp",
-  "foda",
-  "sexo",
-  "cuzao",
-]);
+/** Palavra inteira. Plural entra sozinho, letra repetida e número no lugar de letra também. */
+const BLOCKED_TERMS = [
+  "admin", "administrador", "moderador", "oficial", "suporte",
+  "porra", "porrinha", "merda", "merdinha", "bosta", "bostinha", "cu", "cuzao", "cuzinho", "cuzoes",
+  "puta", "putinha", "putao", "putaria", "puto", "puteiro", "foda", "fodao", "foder", "fodido", "fodida",
+  "fdp", "pqp", "vsf", "vtnc", "tnc", "sexo", "sexy", "porno", "penis", "vagina", "tesao", "xoxota", "xereca",
+  "boquete", "siririca", "arrombado", "arrombada", "viado", "viadinho", "bicha", "bichona", "traveco", "sapatao",
+  "vadia", "vagabunda", "piranhuda", "corno", "nazi", "nazismo", "racista", "racismo", "pedofilo", "pedofilia",
+  "suicidio", "cocaina", "maconha", "fuck", "fucker", "fucking", "shit", "bitch", "nigger", "nigga", "porn",
+];
+/** Pedaço proibido até no meio de outra palavra: nenhum nome inocente contém isto. */
+const BLOCKED_PARTS = [
+  "caralh", "buceta", "boceta", "piroca", "punhet", "estupr", "hitler", "nazist", "fodase", "filhodaputa", "arromb",
+];
 
 const LEET_DIGITS: Record<string, string> = {
   "0": "o",
@@ -459,6 +475,11 @@ const LEET_DIGITS: Record<string, string> = {
   "7": "t",
 };
 
+/** "porraa" e "porra" viram a mesma coisa. */
+const semRepetir = (value: string) => value.replace(/(.)\1+/g, "$1");
+const TERMS = new Set(BLOCKED_TERMS.flatMap((term) => [semRepetir(term), semRepetir(`${term}s`)]));
+const PARTS = BLOCKED_PARTS.map(semRepetir);
+
 export function containsBlockedTerm(value: string): boolean {
   const tokens = value
     .normalize("NFD")
@@ -466,17 +487,17 @@ export function containsBlockedTerm(value: string): boolean {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
+  // "p o r r a": letras soltas seguidas formam uma palavra só.
+  const soltas = tokens.map((token) => (token.length === 1 ? token : " ")).join("").split(" ").filter((t) => t.length > 1);
+  const trocar = (token: string) => token.replace(/[0-9]/g, (digit) => LEET_DIGITS[digit] ?? "");
 
-  // Token inteiro, com variantes anti-dígito-colado/leetspeak:
-  // "Computador"/"Disputa" passam; "PORRA123", "Merda2" e "P0rra" não.
-  return tokens.some((token) => {
-    const candidates = new Set<string>();
-    for (const part of token.match(/[a-z]+/g) ?? []) candidates.add(part);
-    candidates.add(token.replace(/[0-9]/g, ""));
-    candidates.add(token.replace(/[0-9]/g, (digit) => LEET_DIGITS[digit] ?? ""));
-    candidates.add(token.split(/[0-9]/)[0] ?? "");
-    return [...candidates].some((candidate) => BLOCKED_TERMS.has(candidate));
-  });
+  // Palavra inteira, com variantes de número colado ou no lugar de letra:
+  // "Computador" e "Disputa" passam; "PORRA123", "Merda2" e "P0rra" não.
+  const palavra = [...tokens, ...soltas].some((token) =>
+    [...(token.match(/[a-z]+/g) ?? []), token.replace(/[0-9]/g, ""), trocar(token)]
+      .some((candidate) => TERMS.has(semRepetir(candidate))));
+  const colado = semRepetir(trocar(tokens.join("")));
+  return palavra || PARTS.some((part) => colado.includes(part));
 }
 
 export function validateVillageName(raw: unknown): string | null {
@@ -619,6 +640,9 @@ export function parseGameState(raw: unknown): GameState | null {
   const world = state.world === undefined ? null : parseWorld(state.world);
   const battle = world && state.battle ? parseBatalha(state.battle, world) : null;
   const tutorial = parseTutorial(state.tutorial);
+  const folgas = parseFolgas(state.folgas);
+  const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
+  const { ultimaJogada } = state;
 
   return {
     villageName:
@@ -633,5 +657,8 @@ export function parseGameState(raw: unknown): GameState | null {
     ...(world ? { world } : {}),
     ...(battle ? { battle } : {}),
     ...(tutorial ? { tutorial } : {}),
+    ...(folgas ? { folgas } : {}),
+    ...(ultimoDesfecho ? { ultimoDesfecho } : {}),
+    ...(typeof ultimaJogada === "string" && ultimaJogada.length <= 64 ? { ultimaJogada } : {}),
   };
 }

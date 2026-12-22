@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { criarCenaBatalha, type CenaBatalha } from "../canvas";
-import { armyHealth, isGoodMoment, isOver, powerStatus, type BattleState, type Lado } from "../core/battle";
+import { BALANCE } from "../core/balance";
+import { armyHealth, isGoodMoment, isOver, powerStatus, type Abatimento, type BattleState, type Lado } from "../core/battle";
 import { somarReforcos, type Reforco } from "../core/diplomacy";
 import { SPECIES, type SpeciesId } from "../core/game";
 import type { ComandoDeBatalha } from "../core/jogada";
@@ -15,18 +16,26 @@ interface Props {
   lugar: string;
   /** Primeira batalha: a luta para na hora boa e mostra qual poder usar. */
   ensinar: boolean;
-  /** A luta acabou. Vão os poderes usados; quem dá o resultado oficial é o servidor. */
-  onEnd(comandos: ComandoDeBatalha[]): void;
+  /** Poderes usados antes de recarregar a página: `luta` já chega com eles. */
+  jaUsados: readonly ComandoDeBatalha[];
+  /** Conta ao servidor até onde a luta já foi, para recarregar a página não recomeçar tudo. */
+  onMarcar(comandos: ComandoDeBatalha[], em: number): void;
+  /** A luta acabou, ou a pessoa pulou (`auto`). Quem dá o resultado oficial é o servidor. */
+  onEnd(comandos: ComandoDeBatalha[], em: number, auto: boolean): void;
 }
 
 /** No tutorial, depois deste tempo de luta qualquer poder pronto serve de lição. */
 const LICAO_SEM_ESPERA_MS = 14_000;
 
+/** De quanto em quanto tempo (real) a luta conta onde está. Todo poder também conta na hora. */
+const MARCAR_A_CADA_MS = 4_000;
+
 /** A cena é quem faz a luta andar: não chame step nem drainEvents por fora. */
-export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, onEnd }: Props) {
+export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, jaUsados, onMarcar, onEnd }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cena = useRef<CenaBatalha | null>(null);
   const fim = useRef(onEnd);
+  const recado = useRef(onMarcar);
   const comandos = useRef<ComandoDeBatalha[]>([]);
   const aprendeu = useRef(!ensinar);
   const [pausada, setPausada] = useState(false);
@@ -36,18 +45,28 @@ export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, onEnd }: P
 
   useEffect(() => {
     fim.current = onEnd;
-  }, [onEnd]);
+    recado.current = onMarcar;
+  }, [onEnd, onMarcar]);
 
   useEffect(() => {
-    comandos.current = [];
+    comandos.current = [...jaUsados];
+    let marcado = luta.tempoMs;
+    const marcar = () => {
+      if (luta.tempoMs === marcado) return; // pausada: nada novo para contar
+      marcado = luta.tempoMs;
+      recado.current([...comandos.current], luta.tempoMs);
+    };
     const nova = criarCenaBatalha(canvas.current!, luta, {
       lado,
       aliados: somarReforcos({}, reforcos),
       aoMandarPoder: (especie, em) => {
         comandos.current.push({ em, especie });
         aprendeu.current = true;
+        setLicao(null);
+        marcado = em;
+        recado.current([...comandos.current], em);
       },
-      aoTerminar: () => fim.current(comandos.current),
+      aoTerminar: () => fim.current(comandos.current, luta.tempoMs, false),
     });
     cena.current = nova;
     // As recargas mudam dentro da luta, fora do React: os botões releem 5 vezes por segundo.
@@ -58,7 +77,11 @@ export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, onEnd }: P
         powerStatus(luta, lado, s.id).pronto && (luta.tempoMs > LICAO_SEM_ESPERA_MS || isGoodMoment(luta, lado, s.id)));
       if (boa) setLicao((antes) => antes ?? boa.id);
     }, 200);
+    const diario = window.setInterval(marcar, MARCAR_A_CADA_MS);
+    document.addEventListener("visibilitychange", marcar);
     return () => {
+      window.clearInterval(diario);
+      document.removeEventListener("visibilitychange", marcar);
       window.clearInterval(relogio);
       nova.destruir();
       cena.current = null;
@@ -82,9 +105,9 @@ export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, onEnd }: P
   return (
     <section className="wb-luta" aria-label={`Batalha: ${lugar}`}>
       <div className="wb-placar">
-        <Vida nome={luta.nomes[lado]} valor={armyHealth(luta, lado)} />
+        <Vida nome={luta.nomes[lado]} valor={armyHealth(luta, lado)} abatimento={luta.abatimento[lado]} />
         <p>{lugar}<small>{TERRENOS[luta.terreno].nome} · {luta.diaOuNoite === "dia" ? "de dia" : "de noite"}</small></p>
-        <Vida nome={luta.nomes[outro]} valor={armyHealth(luta, outro)} rival />
+        <Vida nome={luta.nomes[outro]} valor={armyHealth(luta, outro)} abatimento={luta.abatimento[outro]} rival />
       </div>
       <div className="cena cena-batalha">
         <canvas ref={canvas} role="img" aria-label={`${luta.nomes.ataque} contra ${luta.nomes.defesa}`} />
@@ -118,7 +141,7 @@ export function BatalhaAoVivo({ luta, lado, reforcos, lugar, ensinar, onEnd }: P
       <div className="wb-linha centro">
         <button type="button" className="wb-btn" aria-pressed={pausada} onClick={() => setPausada((v) => !v)}>{pausada ? "Continuar" : "Pausar"}</button>
         <button type="button" className="wb-btn" aria-pressed={rapida} onClick={() => setRapida((v) => !v)}>{rapida ? "Velocidade normal" : "Acelerar 2x"}</button>
-        <button type="button" className="wb-btn" onClick={() => onEnd(comandos.current)}>Pular para o resultado</button>
+        <button type="button" className="wb-btn" onClick={() => onEnd(comandos.current, luta.tempoMs, !isOver(luta))}>Pular para o resultado</button>
       </div>
       {reforcos.length > 0 && (
         <p className="wb-nota">
@@ -138,7 +161,17 @@ const LICAO: Record<SpeciesId, string> = {
   urso: "Tem alguém ao alcance de um abraço bem apertado.",
 };
 
-function Vida({ nome, valor, rival = false }: { nome: string; valor: number; rival?: boolean }) {
+const ABATIMENTO: Record<Abatimento, string> = {
+  vergonha: `Com vergonha: ${Math.round((1 - BALANCE.resultado.vergonhaForca) * 100)}% mais fraca`,
+  fome: `Com fome: ${Math.round((1 - BALANCE.descanso.fomeForca) * 100)}% mais fraca`,
+};
+
+function Vida({ nome, valor, abatimento, rival = false }: {
+  nome: string;
+  valor: number;
+  abatimento: readonly Abatimento[];
+  rival?: boolean;
+}) {
   const n = Math.round(valor * 100);
   return (
     <div className={`wb-vida${rival ? " rival" : ""}`}>
@@ -146,6 +179,7 @@ function Vida({ nome, valor, rival = false }: { nome: string; valor: number; riv
       <div role="meter" aria-label={`Fôlego de ${nome}`} aria-valuenow={n} aria-valuemin={0} aria-valuemax={100}>
         <i style={{ width: `${n}%` }} />
       </div>
+      {abatimento.map((a) => <small key={a}>{ABATIMENTO[a]}</small>)}
     </div>
   );
 }

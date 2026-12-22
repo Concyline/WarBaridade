@@ -19,6 +19,7 @@
  * para as IAs seguirem as mesmas regras entre elas.
  */
 import { BALANCE } from "./balance";
+import { prontosPara } from "./descanso";
 import { readyTroops, troopStrength, type Lado, type RelatorioBatalha, type RelatorioLado, type Tropa } from "./battle";
 import { FALAS, type Momento } from "./diplomacy-text";
 import { canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
@@ -93,8 +94,15 @@ export function montarMarcha(prontos: Tropa, forca: number): Tropa {
 /** Força que o player consegue pôr em campo agora. */
 export function readyStrength(state: GameWithWorld, quem: PlayerId): number {
   const w = state.world;
-  const tropas = quem === JOGADOR ? state.troops : getAi(w, quem).tropa;
-  return troopStrength(montarMarcha(readyTroops(tropas), Infinity), dayOrNight(w));
+  const prontos = quem === JOGADOR ? prontosPara(state, "defesa") : readyTroops(getAi(w, quem).tropa);
+  return troopStrength(montarMarcha(prontos, Infinity), dayOrNight(w));
+}
+
+/** A mesma conta com todo mundo no elmo, até quem trabalha: o que o player conseguiria juntar. */
+export function fullStrength(state: GameWithWorld, quem: PlayerId): number {
+  const tropas = quem === JOGADOR ? state.troops : getAi(state.world, quem).tropa;
+  const todos = Object.fromEntries(SPECIES_IDS.map((id) => [id, tropas[id].count])) as Tropa;
+  return troopStrength(montarMarcha(todos, Infinity), dayOrNight(state.world));
 }
 
 export const falar = (ia: PlayerIA, momento: Momento): string => (ia.fala = FALAS[ia.personalidade][momento]);
@@ -463,10 +471,10 @@ export function declareWar(state: GameWithWorld, iaId: PlayerId): RespostaDiplom
   });
 }
 
-/** Patacas que o chefe pede para parar a guerra. Quem está mais forte paga menos. */
+/** Patacas que o chefe pede para parar a guerra. Quem está mais forte paga menos. Conta a tropa toda, até no trabalho. */
 export function peacePrice(state: GameWithWorld, iaId: PlayerId): number {
   const P = BALANCE.diplomacia.paz;
-  const razao = readyStrength(state, iaId) / Math.max(1, readyStrength(state, JOGADOR));
+  const razao = fullStrength(state, iaId) / Math.max(1, fullStrength(state, JOGADOR));
   const aperto = Math.min(P.razaoMax, Math.max(P.razaoMin, razao));
   return Math.round((P.patacas * P.fator[getAi(state.world, iaId).personalidade] * aperto) / 10) * 10;
 }

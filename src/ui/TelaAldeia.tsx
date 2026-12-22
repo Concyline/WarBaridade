@@ -3,6 +3,8 @@ import {
   BUILDINGS, calculateRates, SPECIES, SPECIES_IDS, villageNameError,
   type BuildingId, type BuildJob, type PassoTutorial, type SpeciesId, type TrainJob,
 } from "../core/game";
+import { BALANCE } from "../core/balance";
+import { deFolga, prontosPara } from "../core/descanso";
 import type { Acao } from "../core/jogada";
 import { jobProgress, trainCost, trainStatus, villageOverview } from "../core/village";
 import keyArt from "../../img/key-art-01-principal-menor.jpg";
@@ -45,7 +47,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
     <>
       {rates.hunger && (
         <p className="hunger-alert" role="alert">
-          A tropa está faminta: enquanto a comida estiver zerada, a produção da tropa cai pela metade. Ponha galinhas para trabalhar ou evolua a Fazenda.
+          A tropa está faminta: enquanto a comida estiver zerada, a produção da tropa cai pela metade e ela luta {Math.round((1 - BALANCE.descanso.fomeForca) * 100)}% mais fraca. Ponha galinhas para trabalhar ou evolua a Fazenda.
         </p>
       )}
 
@@ -111,6 +113,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
           <button type="button" className="wb-btn" onClick={() => mudarTodos((count) => ({ working: count }))}>Todo mundo trabalhando</button>
           <button type="button" className="wb-btn" onClick={() => mudarTodos(() => ({ working: 0, standbyMode: "ready" }))}>Todo mundo pronto para lutar</button>
         </div>
+        <p className="wb-nota">Quem larga o trabalho demora {BALANCE.descanso.largarTrabalhoMin} min para achar o elmo. Voltar ao trabalho é na hora.</p>
         <Fila
           itens={resumo.trainQueue.jobs}
           nome={(job) => nomeDaEspecie(job.species)}
@@ -124,6 +127,12 @@ export function TelaAldeia({ jogo, jogada, passo }: {
             const group = vivo.troops[species.id];
             const item = resumo.species.find((s) => s.id === species.id)!;
             const readyCount = group.count - group.working;
+            const paraAtacar = prontosPara(vivo, "ataque")[species.id];
+            const folgas = (["trocou", "lutou"] as const).flatMap((motivo) => {
+              const f = deFolga(vivo, species.id, motivo);
+              return f.ate === null || f.quantos === 0 ? []
+                : [`${f.quantos} ${motivo === "lutou" ? "descansando do último ataque" : "procurando o elmo"}: ${duracao(Date.parse(f.ate) - agora.getTime())}.`];
+            });
             const image = speciesImages[`../../img/${species.image}`];
             return (
               <article className="troop-card" id={`troop-${species.id}`} key={species.id}>
@@ -158,8 +167,9 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                     {readyCount === 0
                       ? "Ninguém de prontidão: todo mundo trabalhando."
                       : group.standbyMode === "ready"
-                        ? `${readyCount} prontos para a próxima batalha.`
+                        ? `${paraAtacar} de ${readyCount} prontos para atacar.`
                         : `${readyCount} de reserva, descansando e comendo metade.`}
+                    {folgas.length > 0 && ` ${folgas.join(" ")}`}
                   </p>
 
                   <div className={`wb-treino${aceso(`treinar-${species.id}`)}`} id={`treinar-${species.id}`}>

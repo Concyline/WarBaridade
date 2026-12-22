@@ -66,7 +66,7 @@ const especies: Record<SpeciesId, EspecieBalance> = {
     comidaPorMin: comida("javali"), vagas: 2,
   },
   lobo: {
-    vida: 600, dano: 38, intervaloAtaqueMs: 2_000, alcance: 0, velocidade: 92, raio: 24, forca: 62,
+    vida: 660, dano: 38, intervaloAtaqueMs: 2_000, alcance: 0, velocidade: 92, raio: 24, forca: 62,
     recargaPoderMs: 16_000, custo: { patacas: 370, madeira: 60, comida: 160 }, treinoMin: 11,
     comidaPorMin: comida("lobo"), vagas: 2,
   },
@@ -123,9 +123,9 @@ export const BALANCE = {
     },
     coruja: {
       vooMs: 5_000, danoVoo: 1.9, velocidadeVoo: 3.2, alcanceVoo: 70, reveladoAtordoaMs: 2_500,
-      danoNoite: 1.25,
+      danoNoite: 1.15,
       // fraqueza: sono de dia
-      lentidaoDia: 1.5, recargaDia: 1.2, cochiloChancePorSegundo: 0.12, cochiloMs: 1_300,
+      lentidaoDia: 1.3, recargaDia: 1.2, cochiloChancePorSegundo: 0.12, cochiloMs: 1_300,
     },
     javali: {
       velocidade: 430, faixa: 44, dano: 95, atordoaMs: 1_500, desvia: 34,
@@ -155,9 +155,9 @@ export const BALANCE = {
     /** Depois deste tempo todo golpe dói cada vez mais, para a luta não emperrar. */
     furiaEmMs: 55_000, furiaDobraEmMs: 15_000, limiteMs: 100_000,
     /** Vários fracos em volta de um forte: ele fica confuso e apanha mais (GDD §3.1). */
-    cercoMinimo: 4, cercoLentidao: 1.35, cercoDano: 1.15,
+    cercoMinimo: 4, cercoLentidao: 1.35, cercoDano: 1.3,
     /** Terrenos especiais. */
-    palicadaVida: 700, palicadaReduz: 0.35, emboscadaFracao: 0.25, emboscadaEmMs: 6_000, emboscadaDano: 3,
+    palicadaVida: 700, palicadaReduz: 0.35, emboscadaFracao: 0.25, emboscadaEmMs: 9_000, emboscadaDano: 3,
     /** Limite sugerido de vagas por marcha (a tela de preparação aplica). */
     vagasDaMarcha: 40,
     /** Trava técnica de bichos por lado na simulação. */
@@ -176,6 +176,19 @@ export const BALANCE = {
     saqueDefesa: 0.5,
     eventosNoRelatorio: 12,
   },
+
+  /** Trabalhar ou lutar é uma escolha (descanso.ts). */
+  descanso: {
+    /** Quem atacou só ataca de novo depois disto. Enquanto isso, pode trabalhar e defender. */
+    depoisDoAtaqueMin: 30,
+    /** Tempo entre largar o trabalho e estar pronto para a luta. */
+    largarTrabalhoMin: 5,
+    /** Força (vida e dano) da tropa que luta com a comida zerada. */
+    fomeForca: 0.8,
+  },
+
+  /** Limites dos poderes que chegam da tela: a luta anda no máximo a 2x, e a rede tem folga. */
+  relogioDaLuta: { velocidadeMaxima: 2, folgaMs: 3_000 },
 
   /** Tela de preparação: nossa força dividida pela deles. Abaixo de `apertado` é perigoso; de `facil` em diante, fácil. */
   previsao: { apertado: 0.9, facil: 1.2 },
@@ -310,7 +323,10 @@ export const BALANCE = {
       /** Sossego no começo do jogo e entre um ataque e outro. */
       primeiroAtaque: 24, intervalo: 12,
       /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
-      forcaMinima: 120, forcaVinganca: 1, forcaTraido: 1.15,
+      forcaMinima: 120,
+      /** Quem está trabalhando também conta, por esta fração: esconder a tropa na roça não encolhe a marcha. */
+      pesoDeQuemTrabalha: 0.5,
+      forcaVinganca: 1, forcaTraido: 1.15,
     },
     /**
      * Pesos de cada decisão (maior = mais vontade). `risco` = quantas vezes mais forte que a defesa

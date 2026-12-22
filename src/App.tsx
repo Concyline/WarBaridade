@@ -23,7 +23,11 @@ export default function App() {
   useEffect(() => audio.ligarNoPrimeiroToque(), []);
 
   // Save antigo chega sem Quartel, Alojamento e filas: parseGameState completa.
-  const entrar = (user: PublicUser, game: GameState) => setSessao({ user, game: parseGameState(game) ?? game });
+  const entrar = (user: PublicUser, game: GameState) => {
+    const lido = parseGameState(game);
+    if (lido) setSessao({ user, game: lido });
+    else setBootError("Não consegui ler a sua vila. Nada foi apagado. Tente de novo daqui a pouco.");
+  };
 
   useEffect(() => {
     let cancelled = false;

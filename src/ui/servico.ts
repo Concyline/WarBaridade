@@ -73,7 +73,8 @@ export interface Motor {
   /** true = o save está só neste aparelho. */
   local: boolean;
   ler(): Promise<EstadoDoJogo>;
-  agir(acao: Acao, version: number): Promise<RespostaDoJogo>;
+  /** `id` igual ao de um pedido que já valeu não vale de novo. */
+  agir(acao: Acao, version: number, id?: string): Promise<RespostaDoJogo>;
 }
 
 const temVersao = (r: unknown): r is EstadoDoJogo => typeof (r as Partial<EstadoDoJogo> | null)?.version === "number";
@@ -81,7 +82,7 @@ const temVersao = (r: unknown): r is EstadoDoJogo => typeof (r as Partial<Estado
 const servidor: Motor = {
   local: false,
   ler: () => api<EstadoDoJogo>("/api/jogo"),
-  agir: (acao, version) => api<RespostaDoJogo>("/api/jogo/acoes", { method: "POST", body: JSON.stringify({ version, acao }) }),
+  agir: (acao, version, id) => api<RespostaDoJogo>("/api/jogo/acoes", { method: "POST", body: JSON.stringify({ version, acao, id }) }),
 };
 
 /** O save do aparelho, usado só enquanto o servidor não tem as rotas do jogo. */

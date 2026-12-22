@@ -22,14 +22,16 @@ import {
 import {
   aliar, askAllies, conviver, copiar, declararGuerra, falar, fazerPaz, fightsAshamed, hash, hasWorld, juntar,
   mandarParaCasa, montarMarcha, nada, NOME_RECURSO, readyStrength, RECURSOS, socorroEntreIas, somar, somarReforcos,
-  splitReport, temBicho, vencerTraicoes, voltarReforcos, wouldAlly,
+  fullStrength, splitReport, temBicho, vencerTraicoes, voltarReforcos, wouldAlly,
   type GameWithWorld, type Reforco,
 } from "./diplomacy";
+import { prontosPara } from "./descanso";
 import { FALAS } from "./diplomacy-text";
 import {
   applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL,
   SPECIES_IDS, type GameState, type SpeciesId, type TroopMap,
 } from "./game";
+import { housing } from "./village";
 import {
   addNews, alliesOf, betray, canReach, changeOpinion, changeReputation, dayOrNight, garrisonStrength, generateMap,
   getAi, getTerritory, isBetrayed, JOGADOR, pactBetween, playerName, relation, roll, rollInt,
@@ -339,7 +341,7 @@ function agir(g: GameWithWorld, ia: PlayerIA, presente: boolean): void {
     const vinganca = t.dono !== null && ia.vinganca?.contra === t.dono;
     if (contraJogador && (!presente || w.marchas.length > 0 || (!vinganca && w.turno < w.sossegoAteTurno))) continue;
     const defesa = contraJogador
-      ? Math.max(I.contraJogador.forcaMinima, readyStrength(g, JOGADOR))
+      ? Math.max(I.contraJogador.forcaMinima, readyStrength(g, JOGADOR) + garrisonStrength(w, t))
       : garrisonStrength(w, t) * (t.terreno === "forte" ? BALANCE.mundo.forteVale : 1);
     const traido = t.dono !== null && isBetrayed(w, ia.id, t.dono);
     const precisa = (jeito.risco + (contraJogador ? 0 : cautela)) * (traido ? I.traidoRisco : vinganca ? I.vingancaRisco : 1);
@@ -486,7 +488,9 @@ function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, mot
   // Última trava da capital segura: mesmo que uma decisão nova erre o alvo, a marcha não sai.
   if (t.capital || t.dono !== JOGADOR) return;
   const fator = isBetrayed(w, ia.id, JOGADOR) ? C.forcaTraido : motivo === "vinganca" ? C.forcaVinganca : BALANCE.ia.personalidades[ia.personalidade].forcaJogador;
-  const forca = Math.max(C.forcaMinima, readyStrength(g, JOGADOR) * fator);
+  const pronta = readyStrength(g, JOGADOR);
+  const naRoca = Math.max(0, fullStrength(g, JOGADOR) - pronta);
+  const forca = Math.max(C.forcaMinima, (pronta + naRoca * C.pesoDeQuemTrabalha) * fator);
   const tropa = montarMarcha(readyTroops(ia.tropa), forca);
   if (!temBicho(tropa)) return;
   juntar(ia.tropa, tropa, -1);
@@ -514,7 +518,13 @@ function chegarMarcha(g: GameWithWorld, m: Marcha): void {
   }
   const luta = createBattle(ataque, defesa, { ...opcoes, ia: ["ataque", "defesa"] });
   step(luta, BALANCE.batalha.limiteMs + TICK_MS);
-  aplicarDefesa(g, m, result(luta)!, reforcos);
+  const relatorio = result(luta)!;
+  const todos = comGuarda(g, m.id, reforcos);
+  // A pessoa não viu esta luta: o relatório fica guardado para ela ler quando voltar.
+  g.ultimoDesfecho = {
+    lado: "defesa", territorio: t.id, quando: w.ultimoTurnoEm, relatorio, ...splitReport(relatorio, "defesa", todos),
+  };
+  aplicarDefesa(g, m, relatorio, reforcos);
 }
 
 function tomarDoJogador(w: WorldState, m: Marcha, sobreviventes: Tropa): void {
@@ -578,6 +588,7 @@ export function prepareAttack(
         ...(fightsAshamed(w, JOGADOR, t.dono) ? ["ataque" as const] : []),
         ...(t.dono !== null && fightsAshamed(w, t.dono, JOGADOR) ? ["defesa" as const] : []),
       ],
+      famintos: calculateRates(state).hunger ? ["ataque"] : [],
     },
   };
 }
@@ -601,7 +612,8 @@ export function applyPlayerAttack(
   voltarReforcos(w, aliados, dono);
   if (relatorio.conquista) {
     t.dono = JOGADOR;
-    t.guarnicao = {};
+    t.guarnicao = semCama(g, relatorio.capturados);
+    juntar(g.troops, t.guarnicao, -1);
     g.resources = somar(g.resources, relatorio.saque);
     impressionar(w, dono);
     addNews(w, "conquista", `${t.nome} agora é seu!`, JOGADOR, dono, t.id);
@@ -616,6 +628,48 @@ export function applyPlayerAttack(
   }
   envergonhar(w, relatorio.conquista ? dono : JOGADOR, relatorio.vergonha.duracaoMin);
   return g;
+}
+
+/**
+ * Todos os vencidos passam para o jogador (GDD §6.3). Os mais fortes ficam com as camas livres; os outros
+ * viram a guarda da terra tomada. Recebe a vila já com os capturados e devolve quem sobrou sem cama.
+ */
+function semCama(g: GameState, capturados: Tropa): Tropa {
+  const camas = housing(g);
+  let faltam = camas.used + camas.reserved - camas.total;
+  const guarda: Tropa = {};
+  for (const id of SPECIES_IDS) {
+    const vagas = BALANCE.especies[id].vagas;
+    const n = Math.min(capturados[id] ?? 0, Math.max(0, Math.ceil(faltam / vagas)));
+    if (n > 0) guarda[id] = n;
+    faltam -= n * vagas;
+  }
+  return guarda;
+}
+
+/** Traz para a vila quem está de guarda numa terra do jogador, até onde houver cama. */
+export function callGuard(state: GameWithWorld, territorioId: string): { state: GameWithWorld; vieram: Tropa } {
+  const g = copiar(state);
+  const t = getTerritory(g.world, territorioId);
+  const vieram: Tropa = {};
+  if (t.dono !== JOGADOR) return { state, vieram };
+  let livres = housing(g).free;
+  for (const id of [...SPECIES_IDS].reverse()) {
+    const n = Math.min(t.guarnicao[id] ?? 0, Math.floor(livres / BALANCE.especies[id].vagas), 999 - g.troops[id].count);
+    if (n <= 0) continue;
+    vieram[id] = n;
+    livres -= n * BALANCE.especies[id].vagas;
+    t.guarnicao[id]! -= n;
+    if (t.guarnicao[id] === 0) delete t.guarnicao[id];
+  }
+  juntar(g.troops, vieram);
+  return { state: g, vieram };
+}
+
+/** Reforços da defesa, mais a guarda que já mora na terra (com ia = JOGADOR). Use no splitReport. */
+export function comGuarda(state: GameWithWorld, marchaId: number, reforcos: readonly Reforco[]): Reforco[] {
+  const { guarnicao } = getTerritory(state.world, acharMarcha(state.world, marchaId).alvo);
+  return temBicho(guarnicao) ? [...reforcos, { ia: JOGADOR, tropa: { ...guarnicao } }] : [...reforcos];
 }
 
 /** Vencer muda o que os outros pensam: valentão respeita, amigo da paz fica triste. */
@@ -635,7 +689,7 @@ function montarDefesa(g: GameWithWorld, m: Marcha, enviados?: Tropa, reforcos: r
   const t = getTerritory(w, m.alvo);
   return {
     ataque: { ...m.tropa },
-    defesa: somarReforcos(enviados ?? montarMarcha(readyTroops(g.troops), Infinity), reforcos),
+    defesa: somarReforcos(enviados ?? montarMarcha(prontosPara(g, "defesa"), Infinity), comGuarda(g, m.id, reforcos)),
     opcoes: {
       diaOuNoite: dayOrNight(w), terreno: t.terreno, saque: { ...t.saque }, ia: ["ataque"],
       captura: false, // derrota leve: o jogador perde a terra, não a tropa
@@ -645,6 +699,7 @@ function montarDefesa(g: GameWithWorld, m: Marcha, enviados?: Tropa, reforcos: r
         ...(fightsAshamed(w, m.ia, JOGADOR) ? ["ataque" as const] : []),
         ...(fightsAshamed(w, JOGADOR, m.ia) ? ["defesa" as const] : []),
       ],
+      famintos: calculateRates(g).hunger ? ["defesa"] : [],
     },
   };
 }
@@ -667,16 +722,24 @@ export function applyPlayerDefense(
 function aplicarDefesa(g: GameWithWorld, m: Marcha, relatorio: RelatorioBatalha, reforcos: readonly Reforco[]): void {
   const w = g.world;
   const t = getTerritory(w, m.alvo);
-  const { meu, aliados } = splitReport(relatorio, "defesa", reforcos);
+  const { meu, aliados } = splitReport(relatorio, "defesa", comGuarda(g, m.id, reforcos));
+  const guarda = { ...aliados.find((a) => a.ia === JOGADOR)?.tropa };
+  for (const id of SPECIES_IDS) {
+    if (!guarda[id]) continue;
+    guarda[id]! -= aliados.find((a) => a.ia === JOGADOR)!.perdas[id] ?? 0;
+    if (guarda[id] === 0) delete guarda[id];
+  }
   g.troops = applyResult(g.troops, meu, "defesa");
-  voltarReforcos(w, aliados, m.ia);
+  voltarReforcos(w, aliados.filter((a) => a.ia !== JOGADOR), m.ia);
   const sobreviventes = temBicho(relatorio.ataque.sobreviventes) ? relatorio.ataque.sobreviventes : { galinha: 1 };
   if (relatorio.conquista) {
     const ia = getAi(w, m.ia);
     ia.recursos = somar(ia.recursos, relatorio.saque);
-    tomarDoJogador(w, m, sobreviventes);
+    // A guarda mora na terra e muda de dono com ela. A tropa que foi da vila volta para casa.
+    tomarDoJogador(w, m, somarReforcos(sobreviventes, [{ ia: JOGADOR, tropa: guarda }]));
     envergonhar(w, JOGADOR, relatorio.vergonha.duracaoMin);
   } else {
+    t.guarnicao = guarda;
     g.resources = somar(g.resources, relatorio.saque);
     mandarParaCasa(w, m.id, relatorio.ataque.sobreviventes);
     impressionar(w, m.ia);

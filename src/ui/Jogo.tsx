@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/audio";
 import { calculateRates, type GameState } from "../core/game";
-import { ladoDoJogador, lutaPendente, passoAtual, type Acao, type ComandoDeBatalha, type Desfecho } from "../core/jogada";
+import { ladoDoJogador, lutaEmAndamento, passoAtual, type Acao, type ComandoDeBatalha } from "../core/jogada";
 import { getTerritory, JOGADOR } from "../core/world";
 import patacaCoin from "../../img/pataca-icone.png";
 import keyArt from "../../img/key-art-01-principal-menor.jpg";
@@ -26,6 +26,8 @@ export interface Aviso {
   ruim?: boolean;
 }
 
+type Fecho = { comandos: ComandoDeBatalha[]; em: number; auto: boolean };
+
 interface Props {
   user: PublicUser;
   doLogin: GameState;
@@ -39,11 +41,12 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   const { jogo, erro } = useJogo(user, doLogin, onSessionExpired);
   const [aba, setAba] = useState<Aba>("aldeia");
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const [desfecho, setDesfecho] = useState<Desfecho | null>(null);
+  /** `quando` do relatório que a pessoa já fechou, enquanto o servidor não apaga. */
+  const [lido, setLido] = useState<string | null>(null);
   /** `desde` da batalha que está na tela. Outra batalha pendente (página recarregada) pede um toque antes. */
   const [lutando, setLutando] = useState<string | null>(null);
   /** Poderes da luta que acabou, guardados até o servidor confirmar o resultado. */
-  const [comandos, setComandos] = useState<ComandoDeBatalha[] | null>(null);
+  const [fecho, setFecho] = useState<Fecho | null>(null);
 
   useEffect(() => {
     if (!aviso) return;
@@ -59,7 +62,10 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     window.scrollTo({ top: 0 });
   }, []);
 
-  const luta = useMemo(() => (game?.battle ? lutaPendente(game) : null), [game]);
+  // Uma luta por batalha: os recados dela mudam o save, mas não podem recomeçar a cena.
+  const desde = game?.battle?.desde;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const luta = useMemo(() => (game?.battle ? lutaEmAndamento(game) : null), [desde]);
 
   if (!jogo) {
     return (
@@ -89,13 +95,12 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     return r;
   }
 
-  async function fechar(usados: ComandoDeBatalha[]) {
-    setComandos(usados);
-    const r = await jogada({ tipo: "fecharBatalha", comandos: usados });
+  async function fechar(como: Fecho) {
+    setFecho(como);
+    const r = await jogada({ tipo: "fecharBatalha", ...como });
     if (!r) return; // sem rede: a tela oferece mandar de novo
-    setComandos(null);
+    setFecho(null);
     setLutando(null);
-    if (r.desfecho) setDesfecho(r.desfecho);
   }
 
   if (noMenu) {
@@ -129,6 +134,9 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   const passo = passoAtual(jogo.game);
   const batalha = jogo.game.battle;
+  // O relatório mora no save: aparece mesmo se a luta terminou sozinha ou se a resposta se perdeu.
+  const guardado = jogo.game.ultimoDesfecho;
+  const desfecho = !batalha && guardado && guardado.quando !== lido ? guardado : null;
   const rates = calculateRates(vivo);
   const marchas = jogo.game.world?.marchas.length ?? 0;
   const propostas = jogo.game.world?.propostas.length ?? 0;
@@ -136,14 +144,14 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   let tela;
   if (batalha && luta) {
     const lugar = getTerritory(jogo.game.world!, batalha.territorio).nome;
-    if (comandos) {
+    if (fecho) {
       tela = (
         <section className="wb-cartao wb-espera" role="status">
           <h2>O juiz está contando os tombos…</h2>
           {erro && (
             <>
               <p>A luta acabou, mas o resultado ainda não chegou ao servidor.</p>
-              <button type="button" className="wb-btn forte" disabled={jogo.ocupado} onClick={() => void fechar(comandos)}>Mandar de novo</button>
+              <button type="button" className="wb-btn forte" disabled={jogo.ocupado} onClick={() => void fechar(fecho)}>Mandar de novo</button>
             </>
           )}
         </section>
@@ -156,17 +164,19 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
           reforcos={batalha.reforcos}
           lugar={lugar}
           ensinar={passo === "batalhar"}
-          onEnd={(usados) => void fechar(usados)}
+          jaUsados={batalha.comandos ?? []}
+          onMarcar={(comandos, em) => jogo.marcar({ tipo: "luta", desde: batalha.desde, comandos, em })}
+          onEnd={(comandos, em, auto) => void fechar({ comandos, em, auto })}
         />
       );
     } else {
       tela = (
         <section className="wb-cartao wb-espera">
           <h2>Tem uma batalha esperando você em {lugar}!</h2>
-          <p>A tropa parou no meio do grito. Você pode comandar os superpoderes ou deixar que ela se vire.</p>
+          <p>{batalha.visto ? "A luta continua de onde você parou." : "A tropa parou no meio do grito."} Comande os superpoderes ou deixe que ela se vire: sozinha, ela usa os poderes, mas nem sempre na melhor hora.</p>
           <div className="wb-linha centro">
             <button type="button" className="wb-btn forte" onClick={() => setLutando(batalha.desde)}>Comandar a luta</button>
-            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar([])}>A tropa se vira</button>
+            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar({ comandos: batalha.comandos ?? [], em: batalha.visto ?? 0, auto: true })}>A tropa se vira</button>
           </div>
         </section>
       );
@@ -177,7 +187,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         desfecho={desfecho}
         lugar={getTerritory(jogo.game.world!, desfecho.territorio).nome}
         onClose={(destino) => {
-          setDesfecho(null);
+          setLido(desfecho.quando);
+          void agir({ tipo: "lerRelatorio" });
           irPara(destino);
         }}
       />
@@ -187,6 +198,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       <MapaDeGuerra
         jogo={jogo}
         tutorial={passo === "batalhar"}
+        jogada={jogada}
         onDiplomacia={() => irPara("diplomacia")}
         onBattle={async (acao) => {
           const r = await jogada(acao);

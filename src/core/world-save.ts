@@ -3,12 +3,12 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, SPECIES_IDS, type Resources } from "./game";
+import { parseGameState, SPECIES_IDS, type Folga, type Resources } from "./game";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
-import type { Tropa } from "./battle";
-import type { BatalhaPendente } from "./jogada";
+import type { Lado, RelatorioBatalha, RelatorioLado, Tropa, TropaCompleta } from "./battle";
+import type { BatalhaPendente, ComandoDeBatalha, Desfecho } from "./jogada";
 
 type Obj = Record<string, unknown>;
 
@@ -79,9 +79,74 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
     exige(marcha === null || w.marchas.some((m) => m.id === marcha));
     const enviados = tropa(b.enviados);
     exige(!vazia(enviados));
+    const comandos = b.comandos === undefined ? undefined : lista(b.comandos, (c): ComandoDeBatalha =>
+      ({ em: int(c.em, 0, 1_000_000), especie: um(c.especie, SPECIES_IDS) }), 300);
+    exige(!comandos || comandos.every((c, i) => i === 0 || c.em >= comandos[i - 1]!.em));
     return {
+      ...(comandos ? { comandos } : {}),
+      ...(b.visto === undefined ? {} : { visto: int(b.visto, 0, 1_000_000) }),
+      ...(b.fome === true ? { fome: true } : {}),
       territorio: um(b.territorio, w.territorios.map((t) => t.id)), marcha, enviados, desde,
       reforcos: lista(b.reforcos, (r) => ({ ia: um(r.ia, w.ias.map((ia) => ia.id)), tropa: tropa(r.tropa) }), 20),
+    };
+  } catch (erro) {
+    if (erro instanceof SaveInvalido) return null;
+    throw erro;
+  }
+}
+
+/** Folgas validadas. Ausentes ou estragadas: ninguém descansa. */
+export function parseFolgas(raw: unknown): Folga[] | null {
+  if (raw === undefined) return null;
+  try {
+    return lista(raw, (f): Folga => {
+      const ate = texto(f.ate);
+      exige(Number.isFinite(Date.parse(ate)));
+      return { ate, motivo: um(f.motivo, ["lutou", "lutouNaRoca", "trocou"]), tropa: tropa(f.tropa) };
+    });
+  } catch (erro) {
+    if (erro instanceof SaveInvalido) return null;
+    throw erro;
+  }
+}
+
+const LADOS: readonly Lado[] = ["ataque", "defesa"];
+
+function completa(v: unknown, min = 0): TropaCompleta {
+  const t = obj(v);
+  return Object.fromEntries(SPECIES_IDS.map((id) => [id, int(t[id], min, 9_999)])) as TropaCompleta;
+}
+function relatorioLado(v: unknown): RelatorioLado {
+  const l = obj(v);
+  return {
+    enviados: completa(l.enviados), caidos: completa(l.caidos), perdas: completa(l.perdas),
+    sobreviventes: completa(l.sobreviventes), saldo: completa(l.saldo, -9_999),
+  };
+}
+function relatorio(v: unknown): RelatorioBatalha {
+  const r = obj(v);
+  const vergonha = obj(r.vergonha);
+  exige(typeof r.conquista === "boolean" && Array.isArray(r.eventosComicos) && r.eventosComicos.length <= 50);
+  return {
+    vencedor: um(r.vencedor, LADOS), perdedor: um(r.perdedor, LADOS), motivo: um(r.motivo, ["todosCairam", "rendicao", "tempo"]),
+    duracaoMs: num(r.duracaoMs), conquista: r.conquista, ataque: relatorioLado(r.ataque), defesa: relatorioLado(r.defesa),
+    capturados: completa(r.capturados), saque: recursos(r.saque),
+    vergonha: { lado: um(vergonha.lado, LADOS), forca: num(vergonha.forca), duracaoMin: num(vergonha.duracaoMin) },
+    resumo: texto(r.resumo), eventosComicos: r.eventosComicos.map(texto),
+  };
+}
+
+/** Relatório guardado. É só leitura para a pessoa: estragado, some sem mexer em mais nada. */
+export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
+  try {
+    const d = obj(raw);
+    return {
+      lado: um(d.lado, LADOS), territorio: um(d.territorio, w.territorios.map((t) => t.id)), quando: texto(d.quando),
+      relatorio: relatorio(d.relatorio), meu: relatorio(d.meu),
+      aliados: lista(d.aliados, (a) => ({
+        ia: um(a.ia, ["jogador", ...w.ias.map((ia) => ia.id)]), tropa: tropa(a.tropa), perdas: tropa(a.perdas),
+      }), 20),
+      ...(d.guarda === undefined ? {} : { guarda: tropa(d.guarda) }),
     };
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;

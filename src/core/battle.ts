@@ -43,6 +43,8 @@ export interface OpcoesBatalha {
    * Padrão: sim quando a IA defende; não quando o jogador defende, para a derrota dele ser leve.
    */
   captura?: boolean;
+  /** Lados que lutam com a comida zerada: batem e aguentam menos. */
+  famintos?: Lado[];
   /** Nomes usados nos eventos cômicos, ex.: { ataque: "Vila Cafuné" }. */
   nomes?: Partial<Record<Lado, string>>;
 }
@@ -89,6 +91,8 @@ export interface Unidade {
   viuMel: boolean;
   surpresa: boolean;
 }
+
+export type Abatimento = "vergonha" | "fome";
 
 export interface PoteDeMel {
   x: number;
@@ -139,6 +143,8 @@ export interface BattleState {
   ia: Lado[];
   captura: boolean;
   nomes: Record<Lado, string>;
+  /** Por que um lado inteiro começou mais fraco, para a tela explicar. */
+  abatimento: Record<Lado, Abatimento[]>;
   saqueBase: Resources | null;
   enviados: Record<Lado, TropaCompleta>;
   unidades: Unidade[];
@@ -326,6 +332,16 @@ function posicionar(s: BattleState, lado: Lado, forcaMult: number): void {
   }
 }
 
+const abatimentoDe = (o: Pick<OpcoesBatalha, "envergonhados" | "famintos">, lado: Lado): Abatimento[] => [
+  ...(o.envergonhados?.includes(lado) ? ["vergonha" as const] : []),
+  ...(o.famintos?.includes(lado) ? ["fome" as const] : []),
+];
+const FORCA_ABATIDA: Record<Abatimento, number> = { vergonha: BALANCE.resultado.vergonhaForca, fome: BALANCE.descanso.fomeForca };
+
+/** Multiplicador de vida e dano de um lado: vergonha e fome se somam na desgraça. */
+export const forcaDoAbatimento = (o: Pick<OpcoesBatalha, "envergonhados" | "famintos">, lado: Lado): number =>
+  abatimentoDe(o, lado).reduce((forca, a) => forca * FORCA_ABATIDA[a], 1);
+
 export function createBattle(ataque: Tropa, defesa: Tropa, opcoes: OpcoesBatalha): BattleState {
   const seed = (opcoes.seed ?? Math.floor(Math.random() * 4_294_967_296)) >>> 0;
   const ia = [...(opcoes.ia ?? (["defesa"] as Lado[]))];
@@ -336,6 +352,7 @@ export function createBattle(ataque: Tropa, defesa: Tropa, opcoes: OpcoesBatalha
     ia,
     captura: opcoes.captura ?? ia.includes("defesa"),
     nomes: { ataque: opcoes.nomes?.ataque ?? "Ataque", defesa: opcoes.nomes?.defesa ?? "Defesa" },
+    abatimento: { ataque: abatimentoDe(opcoes, "ataque"), defesa: abatimentoDe(opcoes, "defesa") },
     saqueBase: opcoes.saque ? { ...opcoes.saque } : null,
     enviados: { ataque: lerTropa(ataque, "ataque"), defesa: lerTropa(defesa, "defesa") },
     unidades: [], recargas: { ataque: {}, defesa: {} }, usos: { ataque: {}, defesa: {} },
@@ -344,7 +361,7 @@ export function createBattle(ataque: Tropa, defesa: Tropa, opcoes: OpcoesBatalha
   };
 
   for (const lado of LADOS) {
-    posicionar(s, lado, opcoes.envergonhados?.includes(lado) ? BALANCE.resultado.vergonhaForca : 1);
+    posicionar(s, lado, forcaDoAbatimento(opcoes, lado));
     for (const id of SPECIES_IDS) {
       if (s.enviados[lado][id] === 0) continue;
       s.recargas[lado][id] = recargaTotal(s, lado, id) * BALANCE.batalha.recargaInicial;

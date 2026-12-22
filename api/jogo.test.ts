@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { createInitialGameState, type GameState } from "../src/core/game";
 import { alvoDoTutorial } from "../src/core/jogada";
 import type { GameWithWorld } from "../src/core/diplomacy";
-import { handleGameRequest, type GameDeps } from "./jogo";
+import { handleGameRequest, PEDIDOS_POR_MINUTO, type GameDeps } from "./jogo";
 
 const T0 = Date.parse("2026-12-22T12:00:00.000Z");
 let db: Database;
@@ -88,5 +88,32 @@ describe("rotas do jogo", () => {
     const r = await agir({ tipo: "fecharBatalha", comandos: [] });
     expect(r.dados.desfecho.relatorio.conquista).toBe(true);
     expect(r.dados.state.world!.territorios.find((t) => t.id === alvo.id)!.dono).toBe("jogador");
+  });
+  test("resposta perdida e reenviada não vale duas vezes", async () => {
+    await agir({ tipo: "renomear", nome: "Vila Mel" });
+    const pedido = { version: versao(), id: "pedido-0001", acao: { tipo: "treinar", especie: "galinha", quantidade: 1 } };
+    expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.ok).toBe(true);
+    const v = versao();
+    const de_novo = await pedir("POST", "/api/jogo/acoes", pedido);
+    expect(de_novo).toMatchObject({ status: 200, dados: { ok: true, version: v } });
+    expect(de_novo.dados.state.queues!.train).toHaveLength(1);
+    const outro = await pedir("POST", "/api/jogo/acoes", { ...pedido, version: v, id: "pedido-0002" });
+    expect(outro.dados.state.queues!.train).toHaveLength(2);
+  });
+  test("pedido recusado que não mudou nada não grava", async () => {
+    await agir({ tipo: "renomear", nome: "Vila Mel" });
+    const v = versao();
+    for (const acao of [null, { tipo: "xis" }, { tipo: "construir", predio: "castelo" }]) {
+      expect(await agir(acao)).toMatchObject({ status: 200, dados: { ok: false, version: v } });
+    }
+    expect(versao()).toBe(v);
+  });
+  test("pedido demais por minuto leva 429, e no minuto seguinte volta ao normal", async () => {
+    agora += 3_600_000;
+    let status: number | undefined;
+    for (let i = 0; i <= PEDIDOS_POR_MINUTO; i++) status = (await pedir("GET", "/api/jogo", undefined, "robo")).status;
+    expect(status).toBe(429);
+    agora += 60_000;
+    expect((await pedir("GET", "/api/jogo", undefined, "robo")).status).toBe(404); // sem vila, mas atendido
   });
 });

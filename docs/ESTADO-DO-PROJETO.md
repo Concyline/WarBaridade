@@ -105,3 +105,16 @@
   - criarCenaBatalha ganhou aoMandarPoder(especie, tempoMs).
 - Valores provisórios: BALANCE.previsao, BALANCE.batalhaEsperaMin, BALANCE.tutorial.
 - Pendente / próximo passo: receber api/server.ts, package.json e o CSS global para ligar o save à conta e ajustar o visual; testar em celular real e ouvir os sons.
+
+### PASSAGEM — Thread 7 (Revisão, correções e balanceamento) — 21/12/2026
+- Entregue: revisão das Threads 1 a 6 (rodada 1: 71/100) e correção dos 5 itens prioritários e da maior parte dos demais. 271 testes no total.
+- Arquivos: novos src/core/descanso.ts e descanso.test.ts. Alterados: src/core/{game,balance,battle,diplomacy,ai,world-save,jogada}.ts, src/canvas/{baloes,batalha}.ts, src/ui/{BatalhaAoVivo,Jogo,MapaDeGuerra,Relatorio,TelaAldeia}.tsx, src/ui/{servico,treino,useJogo}.ts, src/App.tsx, api/jogo.ts e api/jogo.test.ts. Zip: entregas/thread-7-correcoes.zip.
+- Contratos/tipos novos que outras threads devem usar:
+  - GameState ganhou folgas?, ultimoDesfecho? e ultimaJogada? (opcionais; save antigo abre sem migração).
+  - prontosPara(state, "ataque" | "defesa") no lugar de readyTroops para a tropa do jogador; realocar(state, troops, agora) para mudar quem trabalha.
+  - Terra do jogador pode ter guarnicao. Ação "chamarGuarda" traz a guarda para a vila.
+  - Batalha: a tela usa lutaEmAndamento(state) e manda a ação "luta" com os poderes e o ponto atual; "fecharBatalha" aceita em e auto. "lerRelatorio" apaga o relatório lido.
+  - POST /api/jogo/acoes aceita id: o mesmo id não vale duas vezes.
+  - Ordem de imports: game < balance < battle < descanso < (village, world < diplomacy < ai) < jogada.
+- Valores provisórios: BALANCE.descanso (30 min, 5 min, fome 0,8); BALANCE.relogioDaLuta (2x, folga de 3 s); emboscadaEmMs 9000; cercoDano 1,3; vida do Lobo 660; Coruja lentidaoDia 1,3 e danoNoite 1,15; pesoDeQuemTrabalha 0,5; 180 pedidos por minuto; guarda da terra não come da vila; defender não cansa.
+- Pendente / próximo passo: Áureo validar os números; Javali ainda forte demais na marcha de 40 vagas e Coruja ainda forte à noite; galinha é a melhor trabalhadora; peso por recurso na troca; esconder seed, rng e cofre das IAs antes do PvP; modo local só em desenvolvimento; apagar o game.ts antigo da raiz; receber api/server.ts, package.json e CSS global; testar em celular real e ouvir os sons.

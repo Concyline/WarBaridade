@@ -9,7 +9,7 @@ import { unitPose, type BattleState, type Unidade } from "../core/battle";
 import { BALANCE } from "../core/balance";
 import { VISUAL } from "./visual";
 
-export type Fraqueza = "panico" | "tosquiada" | "sono" | "tonto" | "rouco" | "mel" | "cercado";
+export type Fraqueza = "panico" | "tosquiada" | "sono" | "tonto" | "rouco" | "mel" | "cercado" | "atraido" | "sonolenta";
 
 /** Texto curto e cor de cada etiqueta. */
 export const ETIQUETAS: Record<Fraqueza, { texto: string; cor: string }> = {
@@ -20,6 +20,8 @@ export const ETIQUETAS: Record<Fraqueza, { texto: string; cor: string }> = {
   rouco: { texto: "ROUCO", cor: "#c9e2ea" },
   mel: { texto: "SÓ PENSA EM MEL", cor: "#ffc02e" },
   cercado: { texto: "CERCADO", cor: "#ff9f9f" },
+  atraido: { texto: "FOI RECLAMAR", cor: "#ffc48a" },
+  sonolenta: { texto: "COM SONO", cor: "#b9c8ff" },
 };
 
 /** A fraqueza que está valendo agora, ou null. Atordoado não conta: isso é poder do rival. */
@@ -35,15 +37,20 @@ export function fraquezaDe(s: BattleState, u: Unidade): Fraqueza | null {
   }
   if (u.especie === "urso" && u.viuMel) return "mel";
   if (u.especie === "lobo" && u.uivoMs > 0 && (s.usos[u.lado].lobo ?? 0) > BALANCE.poderes.lobo.uivosLimpos) return "rouco";
+  if (u.atraidoMs > 0) return "atraido"; // ouviu o cacarejo ou o uivo e largou o que fazia
   return u.cercado ? "cercado" : null;
 }
+
+/** De dia, a coruja ataca devagar a luta toda, mesmo sem cochilar. */
+const sonolenta = (s: BattleState, u: Unidade): Fraqueza | null =>
+  u.especie === "coruja" && s.diaOuNoite === "dia" && unitPose(u) === "normal" ? "sonolenta" : null;
 
 /** Quem ganha etiqueta escrita. Os outros com a mesma fraqueza ficam só com a pose: 8 "PÂNICO!" viram sopa. */
 export function escolherEtiquetas(s: BattleState, max: number = VISUAL.batalha.etiquetasPorFraqueza): Map<number, Fraqueza> {
   const vez = new Map<string, number>();
   const escolhidas = new Map<number, Fraqueza>();
   for (const u of s.unidades) {
-    const f = fraquezaDe(s, u);
+    const f = fraquezaDe(s, u) ?? sonolenta(s, u);
     if (!f) continue;
     const chave = `${u.lado}:${f}`;
     const n = vez.get(chave) ?? 0;
