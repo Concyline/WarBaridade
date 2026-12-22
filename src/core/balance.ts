@@ -218,6 +218,39 @@ export const BALANCE = {
       /** Na investida: vale mais correr bastante, e um pouco mais acertar o capitão. */
       investidaCapitao: 3,
     },
+    /** Tabuleiro de cada terra do mapa (terras.ts). Listas de 5 números: um por nível da terra. */
+    terras: {
+      /** Peças inimigas, com o capitão. */
+      inimigos: [4, 5, 5, 6, 6],
+      /** Quanto o grupo inteiro vale na luta. É aqui que se acerta a dificuldade de cada nível. */
+      desafio: [2.95, 3.5, 3.9, 4.3, 4.6],
+      /** Quanto cada bicho pesa nessa conta, medido em lutas simuladas. */
+      valor: { galinha: 0.68, ovelha: 0.76, coruja: 0.69, javali: 0.9, lobo: 1.09, urso: 0.79 },
+      valorDoCapitao: { galinha: 1.2, ovelha: 0.97, coruja: 0.81, javali: 1.44, lobo: 1.5, urso: 1.77 },
+      /** O chão também ajuda um lado: abaixo de 1, favorece o jogador, e os inimigos ficam mais fortes para compensar. */
+      valorDoTerreno: { campo: 1, floresta: 0.98, forte: 0.92, mel: 0.98 }, valorDaPassagem: 0.95,
+      capitao: { vida: 1.3, forca: 1 },
+      /** Guarnição fraca ou reforçada mexe na dificuldade, até estes limites. */
+      guarnicaoMexe: [0.9, 1.08],
+      /** Terra quase sem guarda tem poucas peças, e elas não viram gigantes para compensar. */
+      pesoMaximo: 1.3,
+      /** No máximo tantas peças da mesma espécie. */
+      iguais: { galinha: 3, ovelha: 2, coruja: 2, javali: 2, lobo: 2, urso: 1 },
+      colunaDosInimigos: 7,
+      /** Casas de cada tipo no chão, conforme o terreno da terra. */
+      chao: {
+        campo: { morro: 3, mata: 3, lama: 0, pedra: 1, mel: 0 },
+        floresta: { morro: 1, mata: 10, lama: 2, pedra: 2, mel: 0 },
+        forte: { morro: 4, mata: 1, lama: 0, pedra: 0, mel: 0 },
+        mel: { morro: 1, mata: 3, lama: 5, pedra: 1, mel: 2 },
+      },
+      /** Da primeira à última coluna onde cada coisa aparece. As três do jogador ficam sem pedra, lama e mel. */
+      colunas: { morro: [2, 9], mata: [1, 9], lama: [3, 7], pedra: [3, 8], mel: [4, 7] },
+      /** Forte: muro de pedra de cima a baixo, com alguns portões. */
+      muroDoForte: { coluna: 6, portoes: 3 },
+      /** Passagem: pedras em cima e embaixo, [linha, coluna], e o caminho estreito no meio. */
+      passagem: [[0, 4], [0, 5], [1, 4], [1, 5], [5, 4], [5, 5], [6, 4], [6, 5]],
+    },
   },
 
   /** Derrota cômica e leve (GDD §6.4). Dos que CAÍRAM na luta, quantos somem de vez. */

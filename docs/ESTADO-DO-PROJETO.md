@@ -204,3 +204,15 @@
 - Valores provisórios: em `BALANCE.mundo.mapa`: `costa` (mexe 12, torta 0,2, margem 24, longeDaPraia 34, miolo 380, terraMiuda 1,3, terraLarga 0,75), `vizinhasDaVila` 3, `passosAteRival` 3, `sorteiosPorPonto` 40, `tentativas` 600. Os cantos das capitais e o desenho dos cabos ficam em world.ts.
 - Medido (mapas sorteados, sem falha): os dois rivais mais próximos nascem a 3 passos da vila (antes 2,6 e 3,2 em média) e os outros dois a 6,5 e 7,2. Vila com 3 terras livres coladas (antes 4,6). Um mapa sai em cerca de 0,02 segundo.
 - Pendente / próximo passo: passo 3, tabuleiro próprio para cada terra, com dificuldade crescente medida por simulação.
+
+### PASSAGEM — Tabuleiro com heróis, passo 3: terras — 22/12/2026
+- Entregue: cada uma das 30 terras tem tabuleiro, capitão, dica e dificuldade próprios, tirados da semente do mundo. O terreno muda o chão (campo aberto, mata fechada, forte com muro e portões, terra do mel com lama e potes) e passagem vira um corredor estreito. Quem luta sai da guarnição da terra, e manda nela o bicho mais forte. O jogo ainda usa a luta antiga; a troca é no passo 5.
+- Arquivos: novos src/core/terras.ts e src/core/terras.test.ts (11 testes). Alterado: src/core/balance.ts, só com o bloco `BALANCE.tabuleiro.terras` a mais.
+- Contratos/tipos novos que outras threads devem usar:
+  - tabuleiroDaTerra(world, id): TerraDeLuta, pronta para criarLuta e repetirLuta. Nada vai para o save: tela e servidor montam o mesmo tabuleiro.
+  - tabuleiroDaTerra(world, id, { tropa, nivel }): o mesmo chão com outra tropa do lado de lá. É assim que uma marcha ataca a terra do jogador (passo 5).
+  - O chão fica igual a temporada inteira. Os inimigos mudam se a guarnição mudar: guarnição fraca luta com menos força, e terra quase vazia tem poucas peças.
+  - Ordem de imports: world < diplomacy < terras.
+- Valores provisórios: tudo em `BALANCE.tabuleiro.terras`. `inimigos` 4/5/5/6/6 e `desafio` 2,95/3,5/3,9/4,3/4,6 por nível; `valor` de cada bicho, medido em lutas simuladas; `guarnicaoMexe` 0,9 a 1,08; `pesoMaximo` 1,3; quantidades de cada casa por terreno.
+- Medido (4 heróis sem treino, em casas sorteadas, todos em Avançar), do nível 1 ao 5: 94%, 68%, 43%, 22% e 9% de vitória. Gritando sempre que dá: 96%, 80%, 58%, 36% e 20%. A meta era 91%, 42% e 10% na fácil, média e difícil. Em 435 terras testadas, todas podem ser vencidas sem treino com alguma arrumação. Nenhum herói é obrigatório nem inútil: em cada nível, a diferença entre o melhor e o pior é de 3 a 11 pontos.
+- Pendente / próximo passo: passo 4, base nova (treino, classes, prédios, presentes e alianças). Lá se mede a temporada inteira e se aumenta o desafio do fim para quem usa tudo. O tabuleiro da defesa já existe, mas ainda não foi medido.
