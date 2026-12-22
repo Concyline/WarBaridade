@@ -174,6 +174,8 @@ export interface WorldState {
   temporada?: Temporada;
   /** Quando os heróis chegaram num save de antes deles: os rivais só treinam a partir daí. Ausente = desde o começo. */
   heroisDesde?: { temporada: number; turno: number };
+  /** Turno do último ataque do jogador: o bando ataca uma vez por turno. Ausente = ainda não atacou nesta temporada. */
+  ataqueNoTurno?: number;
   /** Contorno do continente. Ausente = save de antes do mapa irregular, com a ilha oval. Leia com mapaDe. */
   costa?: Ponto[];
 }

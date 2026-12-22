@@ -3,14 +3,15 @@ import { audio } from "../audio/audio";
 import { BALANCE } from "../core/balance";
 import { hasWorld } from "../core/diplomacy";
 import { calculateRates, type GameState } from "../core/game";
-import { ladoDoJogador, lutaEmAndamento, passoAtual, type Acao, type ComandoDeBatalha } from "../core/jogada";
+import { lutaEmAndamento, passoAtual, type Acao } from "../core/jogada";
+import type { GritoDado } from "../core/tabuleiro";
 import { diaDaIlha, temporadaAcabou, turnosQueFaltam } from "../core/temporada";
 import { dayOrNight, getTerritory, JOGADOR, type Noticia, type WorldState } from "../core/world";
 import logo from "../../img/logo.webp";
-import { BatalhaAoVivo } from "./BatalhaAoVivo";
 import { NameVillageScreen } from "./Entrada";
 import { Festa } from "./Festa";
 import { Icone } from "./Icone";
+import { LutaNoTabuleiro } from "./LutaNoTabuleiro";
 import { MapaDeGuerra } from "./MapaDeGuerra";
 import { MenuInicial } from "./MenuInicial";
 import { RetratoDoBicho } from "./RetratoDoBicho";
@@ -31,8 +32,6 @@ export interface Aviso {
   ruim?: boolean;
 }
 
-type Fecho = { comandos: ComandoDeBatalha[]; em: number; auto: boolean };
-
 interface Props {
   user: PublicUser;
   doLogin: GameState;
@@ -50,8 +49,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   const [lido, setLido] = useState<string | null>(null);
   /** `desde` da batalha que está na tela. Outra batalha pendente (página recarregada) pede um toque antes. */
   const [lutando, setLutando] = useState<string | null>(null);
-  /** Poderes da luta que acabou, guardados até o servidor confirmar o resultado. */
-  const [fecho, setFecho] = useState<Fecho | null>(null);
+  /** Gritos da luta que acabou, guardados até o servidor confirmar o resultado. */
+  const [fecho, setFecho] = useState<GritoDado[] | null>(null);
 
   useEffect(() => {
     if (!aviso) return;
@@ -115,9 +114,9 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       : { texto: r.mensagem, ruim: !r.ok });
   }
 
-  async function fechar(como: Fecho) {
-    setFecho(como);
-    const r = await jogada({ tipo: "fecharBatalha", ...como });
+  async function fechar(gritos: GritoDado[]) {
+    setFecho(gritos);
+    const r = await jogada({ tipo: "fecharBatalha", gritos });
     if (!r) return; // sem rede: a tela oferece mandar de novo
     setFecho(null);
     setLutando(null);
@@ -180,25 +179,22 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       );
     } else if (lutando === batalha.desde) {
       tela = (
-        <BatalhaAoVivo
+        <LutaNoTabuleiro
           luta={luta}
-          lado={ladoDoJogador(batalha)}
-          reforcos={batalha.reforcos}
           lugar={lugar}
           ensinar={passo === "batalhar"}
-          jaUsados={batalha.comandos ?? []}
-          onMarcar={(comandos, em) => jogo.marcar({ tipo: "luta", desde: batalha.desde, comandos, em })}
-          onEnd={(comandos, em, auto) => void fechar({ comandos, em, auto })}
+          onMarcar={(gritos, lance) => jogo.marcar({ tipo: "luta", desde: batalha.desde, gritos, lance })}
+          onEnd={(gritos) => void fechar(gritos)}
         />
       );
     } else {
       tela = (
         <section className="wb-cartao wb-espera">
           <h2>Tem uma batalha esperando você em {lugar}!</h2>
-          <p>{batalha.visto ? "A luta continua de onde você parou." : "A tropa parou no meio do grito."} Comande os superpoderes ou deixe que ela se vire: sozinha, ela usa os poderes, mas nem sempre na melhor hora.</p>
+          <p>{batalha.visto ? "A luta continua de onde você parou." : "O bando parou no meio do grito."} Dê os seus gritos ou deixe que eles se virem sozinhos.</p>
           <div className="wb-linha centro">
             <button type="button" className="wb-btn forte" onClick={() => setLutando(batalha.desde)}>Comandar a luta</button>
-            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar({ comandos: batalha.comandos ?? [], em: batalha.visto ?? 0, auto: true })}>A tropa se vira</button>
+            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar(batalha.gritos)}>O bando se vira</button>
           </div>
         </section>
       );
@@ -207,6 +203,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     tela = (
       <Relatorio
         desfecho={desfecho}
+        game={jogo.game}
         lugar={getTerritory(jogo.game.world!, desfecho.territorio).nome}
         onClose={(destino) => {
           setLido(desfecho.quando);

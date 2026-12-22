@@ -193,8 +193,8 @@ export function vizinhas(casa: number): number[] {
   return DIRECOES.map((_, direcao) => vizinhaEm(casa, direcao)).filter((c) => c !== null);
 }
 
-const TODAS = Array.from({ length: CASAS }, (_, casa) => casa);
-const casasAte = (centro: number, raio: number) => TODAS.filter((casa) => distancia(casa, centro) <= raio);
+export const TODAS_AS_CASAS: readonly number[] = Array.from({ length: CASAS }, (_, casa) => casa);
+const casasAte = (centro: number, raio: number) => TODAS_AS_CASAS.filter((casa) => distancia(casa, centro) <= raio);
 
 // ───────────────────────────── Arrumação ─────────────────────────────
 
@@ -325,7 +325,7 @@ export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa
 /** Passos de cada casa até o alvo, por caminho livre. Sem caminho, vale a distância reta com um castigo grande. */
 function passosAte(luta: Luta, alvo: number): number[] {
   const SEM_CAMINHO = 50;
-  const passos: number[] = TODAS.map((casa) => SEM_CAMINHO + distancia(casa, alvo));
+  const passos: number[] = TODAS_AS_CASAS.map((casa) => SEM_CAMINHO + distancia(casa, alvo));
   passos[alvo] = 0;
   let borda = [alvo];
   while (borda.length) {
@@ -643,15 +643,20 @@ export function gritar(luta: Luta, grito: Grito): boolean {
 }
 
 /**
- * Joga a luta inteira com os gritos nos lances em que saíram. É assim que o servidor confere o resultado.
- * Devolve null se algum grito não valia (fora de ordem, sem voz, herói caído...).
+ * Leva a luta até o lance `ate` (ou até o fim) com os gritos nos lances em que saíram. Altera a luta recebida.
+ * Devolve false se algum grito não valia (fora de ordem, sem voz, herói caído, depois de `ate`...).
  */
-export function repetirLuta(terra: TerraDeLuta, bando: readonly HeroiNoTabuleiro[], gritos: readonly GritoDado[] = [], opcoes: OpcoesDaLuta = {}): Luta | null {
-  const luta = criarLuta(terra, bando, opcoes);
+export function avancarLuta(luta: Luta, gritos: readonly GritoDado[], ate = Infinity): boolean {
   let proximo = 0;
-  while (!luta.fim) {
-    while (gritos[proximo]?.lance === luta.lances) if (!gritar(luta, gritos[proximo++]!)) return null;
+  for (;;) {
+    while (gritos[proximo]?.lance === luta.lances) if (!gritar(luta, gritos[proximo++]!)) return false;
+    if (luta.fim || luta.lances >= ate) return proximo === gritos.length;
     proximoLance(luta);
   }
-  return proximo === gritos.length ? luta : null;
+}
+
+/** Joga a luta inteira. É assim que o servidor confere o resultado. Devolve null se algum grito não valia. */
+export function repetirLuta(terra: TerraDeLuta, bando: readonly HeroiNoTabuleiro[], gritos: readonly GritoDado[] = [], opcoes: OpcoesDaLuta = {}): Luta | null {
+  const luta = criarLuta(terra, bando, opcoes);
+  return avancarLuta(luta, gritos) ? luta : null;
 }

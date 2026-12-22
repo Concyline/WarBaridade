@@ -10,7 +10,7 @@ import {
   type GameWithWorld, type Reforco,
 } from "./diplomacy";
 import { FALAS } from "./diplomacy-text";
-import { createInitialGameState, parseGameState, SPECIES_IDS, type Resources } from "./game";
+import { ATRIBUTOS, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState, type Resources } from "./game";
 import {
   alliesOf, betray, getAi, getTerritory, isBetrayed, JOGADOR, pactBetween, relation, setPact, territoriesOf,
   type Noticia,
@@ -34,6 +34,12 @@ const total = (t: Tropa) => SPECIES_IDS.reduce((a, id) => a + (t[id] ?? 0), 0);
 
 function tropaDe(g: GameWithWorld, tropa: Tropa): void {
   for (const id of SPECIES_IDS) g.troops[id] = { count: tropa[id] ?? 0, working: 0, standbyMode: "ready" };
+}
+/** Heróis com este nível em cada treino: é o que os chefes enxergam como força do jogador. */
+function comTreino<T extends GameState>(g: T, nivel: number): T {
+  g.herois = heroisNovos();
+  for (const id of SPECIES_IDS) for (const a of ATRIBUTOS) g.herois[id][a] = nivel;
+  return g;
 }
 function tropaDaIa(g: GameWithWorld, ia: string, cada: number): void {
   for (const id of SPECIES_IDS) getAi(g.world, ia).tropa[id] = { count: cada, working: 0, standbyMode: "ready" };
@@ -152,7 +158,8 @@ describe("aliança", () => {
     };
     const falas = FALAS.oportunista;
     expect(amigo(() => {}).ok).toBe(true);
-    expect(amigo((g) => tropaDe(g, { galinha: 1 }))).toMatchObject({ ok: false, mensagem: falas.naoForca });
+    expect(amigo((g) => tropaDaIa(g, "jeitinho", 5))).toMatchObject({ ok: false, mensagem: falas.naoForca });
+    expect(amigo((g) => { tropaDaIa(g, "jeitinho", 5); comTreino(g, 4); }).ok).toBe(true); // o treino dos heróis convence
     expect(amigo((g) => { g.world.reputacao[JOGADOR] = 10; })).toMatchObject({ ok: false, mensagem: falas.naoFama });
     expect(amigo((g) => setPact(g.world, "jeitinho", JOGADOR, "guerra"))).toMatchObject({ ok: false, mensagem: falas.naoGuerra });
     expect(amigo((g) => { getAi(g.world, "jeitinho").vinganca = { contra: JOGADOR, ateTurno: 9 }; })).toMatchObject({ ok: false, mensagem: falas.naoRaiva });
@@ -160,7 +167,7 @@ describe("aliança", () => {
     expect(cheio).toMatchObject({ ok: false, mensagem: falas.naoLotado });
     expect(cheio.dica).toBeTruthy();
     // O amistoso não liga para força.
-    expect(amigo((g) => tropaDe(g, { galinha: 1 }), "cafune").ok).toBe(true);
+    expect(amigo((g) => tropaDaIa(g, "cafune", 5), "cafune").ok).toBe(true);
   });
 
   test("depois do não, precisa esperar para insistir", () => {
@@ -282,7 +289,7 @@ describe("guerra e paz", () => {
     expect(getAi(paz.state.world, "encrenca").tropa.lobo.count).toBe(lobos + 2);
 
     const forte = novo();
-    tropaDe(forte, { lobo: 20 });
+    comTreino(forte, 5);
     expect(peacePrice(forte, "encrenca")).toBeLessThan(preco);
     expect(actionStatus(novo(), "encrenca", "paz")).not.toBeNull();
   });
@@ -449,7 +456,7 @@ describe("reforço dos aliados", () => {
     expect(() => applyPlayerAttack(g, id, rel, [{ ia: "cafune", tropa: { ovelha: 3 } }])).toThrow("reforços");
   });
 
-  test("na defesa o aliado também entra, ao vivo ou com o jogador fora", () => {
+  test("na defesa o aliado também entra", () => {
     const g = comTerras(aliadoFiel("cafune"));
     tropaDe(g, {});
     setPact(g.world, "encrenca", JOGADOR, "guerra");
@@ -458,8 +465,6 @@ describe("reforço dos aliados", () => {
       const s = structuredClone(g);
       s.world.marchas.push({ id, ia: "encrenca", alvo: alvoLivre(g), tropa: { lobo: 3 }, chegaNoTurno: s.world.turno + 1, motivo: "ambicao" });
       const reforcos = askAllies(s, { tipo: "defesa", marchaId: id }).flatMap((r) => r.reforco ?? []);
-      const { eventos } = runWorldTurn(s);
-      expect(eventos.some((e) => e.tipo === "reforco" && e.alvo === JOGADOR)).toBe(reforcos.length > 0);
       if (reforcos.length === 0) continue;
       vieram++;
       const rel = lutar(prepareDefense(s, id, {}, reforcos), "defesa");

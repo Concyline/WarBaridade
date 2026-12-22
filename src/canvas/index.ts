@@ -20,6 +20,7 @@
  */
 export { criarCenaBatalha, type CenaBatalha, type OpcoesCenaBatalha } from "./batalha";
 export { corDoDono, criarCenaMapa, type CenaMapa, type OpcoesCenaMapa } from "./mapa";
+export { casaNoPonto, criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
 export { criarCenaAldeia, type CenaAldeia, type OpcoesCenaAldeia } from "./aldeia";
 export { carregarSprites, desenharBicho, SPRITES, type QuadroId, type SpriteConfig } from "./sprites";
 export { ETIQUETAS, fraquezaDe, type Fraqueza } from "./baloes";

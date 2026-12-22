@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { answerProposal, createWorld, ensureWorld, prepareDefense, applyPlayerDefense, runWorldTurn, type GameWithWorld } from "./ai";
 import { BALANCE } from "./balance";
 import { createBattle, result, step, type Tropa } from "./battle";
-import { createInitialGameState, parseGameState, SPECIES_IDS } from "./game";
+import { ATRIBUTOS, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS } from "./game";
 import { FRASES_DE_MOTIVO, guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao } from "./leitura";
 import { changeOpinion, getAi, getTerritory, JOGADOR, pactBetween, setPact, territoriesOf, type Noticia } from "./world";
 
@@ -141,12 +141,15 @@ describe("jogador crescendo demais", () => {
 });
 
 describe("jogador em apuros", () => {
-  test("a leitura vê fraqueza, tropa na roça e fome", () => {
+  test("a leitura vê o bando sem treino e a fome", () => {
     const g = cena(3, 1, { galinha: 1 });
     darTropa(g, 5);
     expect(lerJogador(g)).toMatchObject({ fraco: true, fome: false });
-    g.troops.galinha = { count: 20, working: 20, standbyMode: "ready" };
-    expect(lerJogador(g).exposto).toBe(true);
+    for (const id of SPECIES_IDS) g.troops[id] = { count: 20, working: 0, standbyMode: "ready" };
+    expect(lerJogador(g).fraco).toBe(true); // tropa cheia não assusta ninguém: quem luta é o bando
+    g.herois = heroisNovos();
+    for (const id of SPECIES_IDS) for (const a of ATRIBUTOS) g.herois[id][a] = 4;
+    expect(lerJogador(g).fraco).toBe(false);
     for (const id of SPECIES_IDS) g.troops[id] = { count: 8, working: 0, standbyMode: "ready" };
     g.resources.comida = 0;
     expect(lerJogador(g).fome).toBe(true);

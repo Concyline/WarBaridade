@@ -36,7 +36,7 @@ export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   },
   batalhar: {
     titulo: "Sua primeira batalha!",
-    texto: "Já marquei o alvo mais fácil no mapa. Prepare a tropa e, na luta, solte o superpoder quando eu gritar.",
+    texto: "Já marquei o alvo mais fácil no mapa. Arrume os heróis nas casas azuis e, na luta, mande um deles soltar o superpoder.",
     aba: "mapa", alvo: "preparar",
   },
   diplomacia: {

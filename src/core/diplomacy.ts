@@ -19,7 +19,6 @@
  * para as IAs seguirem as mesmas regras entre elas.
  */
 import { BALANCE } from "./balance";
-import { prontosParaLutar } from "./descanso";
 import { readyTroops, troopStrength, type Lado, type RelatorioBatalha, type RelatorioLado, type Tropa } from "./battle";
 import { FALAS, type Momento } from "./diplomacy-text";
 import { ATRIBUTOS, canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
@@ -91,24 +90,24 @@ export function montarMarcha(prontos: Tropa, forca: number, vagasLivres: number 
   return marcha;
 }
 
-/** Força que o player consegue pôr em campo agora. */
-export function readyStrength(state: GameWithWorld, quem: PlayerId): number {
-  const w = state.world;
-  const prontos = quem === JOGADOR ? prontosParaLutar(state) : readyTroops(getAi(w, quem).tropa);
-  return troopStrength(montarMarcha(prontos, Infinity), dayOrNight(w));
+/** Quem luta pelo jogador é o bando: a força dele vem do treino dos heróis, e a tropa numerosa fica na roça. */
+function forcaDoBando(state: GameWithWorld): number {
+  const { bando, porTreino } = BALANCE.base.forca;
+  const treinos = SPECIES_IDS.reduce((soma, id) => soma + ATRIBUTOS.reduce((n, a) => n + (state.herois?.[id][a] ?? 0), 0), 0);
+  return bando + treinos * porTreino;
 }
 
-/** Força que um chefe exigente enxerga antes de se aliar: a tropa pronta e, no caso do jogador, o treino dos heróis. */
-function forcaParaAlianca(state: GameWithWorld, quem: PlayerId): number {
-  const treinos = quem === JOGADOR && state.herois
-    ? SPECIES_IDS.reduce((soma, id) => soma + ATRIBUTOS.reduce((n, a) => n + state.herois![id][a], 0), 0) : 0;
-  return readyStrength(state, quem) + treinos * BALANCE.base.forcaPorTreino;
+/** Força que o player consegue pôr em campo agora. É assim que os chefes se comparam uns com os outros. */
+export function readyStrength(state: GameWithWorld, quem: PlayerId): number {
+  if (quem === JOGADOR) return forcaDoBando(state);
+  return troopStrength(montarMarcha(readyTroops(getAi(state.world, quem).tropa), Infinity), dayOrNight(state.world));
 }
 
 /** A conta de readyStrength com todo mundo no elmo, até quem trabalha: o que o player conseguiria juntar. */
 export function fullStrength(state: GameWithWorld, quem: PlayerId): number {
-  const tropas = quem === JOGADOR ? state.troops : getAi(state.world, quem).tropa;
-  const todos = Object.fromEntries(SPECIES_IDS.map((id) => [id, tropas[id].count])) as Tropa;
+  if (quem === JOGADOR) return forcaDoBando(state);
+  const { tropa } = getAi(state.world, quem);
+  const todos = Object.fromEntries(SPECIES_IDS.map((id) => [id, tropa[id].count])) as Tropa;
   return troopStrength(montarMarcha(todos, Infinity), dayOrNight(state.world));
 }
 
@@ -214,7 +213,7 @@ export function allianceObstacle(state: GameWithWorld, iaId: PlayerId, com: Play
   if ((ia.opiniao[com] ?? 0) < jeito.aliancaOpiniao) return "naoAmizade";
   if (alliesOf(w, iaId).length >= I.maxAliancas) return "naoLotado";
   if (com === JOGADOR && alliesOf(w, com).length >= BALANCE.base.maxAliancas) return "naoLotado";
-  if (jeito.exigeForca && forcaParaAlianca(state, com) < readyStrength(state, iaId) * I.forcaParaAlianca) return "naoForca";
+  if (jeito.exigeForca && readyStrength(state, com) < readyStrength(state, iaId) * I.forcaParaAlianca) return "naoForca";
   return null;
 }
 
@@ -469,7 +468,7 @@ function dicaDeAlianca(g: GameWithWorld, ia: PlayerIA, obstaculo: Exclude<Obstac
       return `${ia.vila} já tem ${I.maxAliancas} aliados.`;
     case "naoForca": {
       const precisa = Math.ceil(readyStrength(g, ia.id) * I.forcaParaAlianca);
-      return `Você mostra força ${Math.round(forcaParaAlianca(g, JOGADOR))}, contando os heróis. Precisa de ${precisa}.`;
+      return `Você mostra força ${Math.round(readyStrength(g, JOGADOR))}, somando o treino dos heróis. Precisa de ${precisa}.`;
     }
   }
 }

@@ -4,12 +4,14 @@ import { BALANCE } from "../core/balance";
 import { armyHealth, isGoodMoment, isOver, powerStatus, type Abatimento, type BattleState, type Lado } from "../core/battle";
 import { somarReforcos, type Reforco } from "../core/diplomacy";
 import { SPECIES, type SpeciesId } from "../core/game";
-import type { ComandoDeBatalha } from "../core/jogada";
 import { nomeDaEspecie, TERRENOS } from "./textos";
 import "./cenas.css";
 import { COR_ESPECIE } from "../canvas/visual";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
+
+// Luta antiga: o jogo usa LutaNoTabuleiro.tsx. Este arquivo sai na limpeza, junto com battle.ts.
+interface ComandoDeBatalha { em: number; especie: SpeciesId }
 
 interface Props {
   luta: BattleState;

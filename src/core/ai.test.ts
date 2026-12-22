@@ -6,7 +6,7 @@ import {
 import { BALANCE } from "./balance";
 import { createBattle, readyTroops, result, step, type BattleState, type Lado, type Tropa } from "./battle";
 import {
-  applyProduction, calculateRates, createInitialGameState, parseGameState, SPECIES_IDS, type GameState, type Resources,
+  applyProduction, ATRIBUTOS, calculateRates, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState, type Resources,
 } from "./game";
 import {
   getAi, getTerritory, JOGADOR, pactBetween, setPact, territoriesOf, type Marcha, type Noticia, type Personalidade,
@@ -28,6 +28,13 @@ function comTerras(seed: number, tropa: Tropa = { galinha: 5, ovelha: 6, lobo: 2
     t.guarnicao = {};
   }
   for (const id of SPECIES_IDS) g.troops[id] = { count: tropa[id] ?? 0, working: 0, standbyMode: "ready" };
+  return g;
+}
+
+/** Heróis com este nível em cada treino: é o que os chefes enxergam como força do jogador. */
+function comTreino<T extends GameState>(g: T, nivel: number): T {
+  g.herois = heroisNovos();
+  for (const id of SPECIES_IDS) for (const a of ATRIBUTOS) g.herois[id][a] = nivel;
   return g;
 }
 
@@ -185,10 +192,10 @@ describe("personalidades", () => {
   });
 
   /** Quantas IAs aliadas traem o jogador, com ele fraco ou forte. */
-  function traicoes(p: Personalidade, tropa: Tropa): number {
+  function traicoes(p: Personalidade, treino: number): number {
     let total = 0;
     for (let seed = 0; seed < 12; seed++) {
-      const g = comTerras(seed, tropa);
+      const g = comTreino(comTerras(seed), treino);
       const w = g.world;
       w.turno = 30;
       const ia = getAi(w, "jeitinho");
@@ -206,8 +213,8 @@ describe("personalidades", () => {
   }
 
   test("o oportunista trai aliado fraco, respeita aliado forte; o amistoso nunca trai", () => {
-    const fraco: Tropa = { galinha: 1 };
-    const forte: Tropa = { ovelha: 20, lobo: 10 };
+    const fraco = 0;
+    const forte = 5;
     expect(traicoes("oportunista", fraco)).toBeGreaterThanOrEqual(8);
     expect(traicoes("oportunista", forte)).toBe(0);
     expect(traicoes("amistoso", fraco)).toBe(0);
@@ -378,22 +385,26 @@ describe("jogador defendendo", () => {
     expect(fim.resources).toEqual(g.resources);
   });
 
-  test("sem resposta, a tropa pronta se defende sozinha; sem tropa pronta, a terra cai", () => {
+  test("sem resposta, o bando se defende sozinho; sem treino contra marcha forte, a terra cai e a vila fica igual", () => {
     const forte = comMarcha("encrenca", { galinha: 1 });
-    const a = runWorldTurn(forte.g);
+    const a = runWorldTurn(comTreino(forte.g, 5));
     expect(a.eventos.some((e) => e.tipo === "defesa")).toBe(true);
     expect(getTerritory(a.state.world, forte.marcha.alvo).dono).toBe(JOGADOR);
 
     const vazio = comMarcha();
-    for (const e of SPECIES_IDS) vazio.g.troops[e].working = vazio.g.troops[e].count;
+    getTerritory(vazio.g.world, vazio.marcha.alvo).nivel = 5;
+    vazio.g.world.turno = 40;
+    vazio.marcha.chegaNoTurno = 41;
+    for (const ia of vazio.g.world.ias) ia.agirNoTurno = 99;
     const b = runWorldTurn(vazio.g);
     expect(b.eventos.some((e) => e.tipo === "perda")).toBe(true);
-    expect(b.state.troops).toEqual(vazio.g.troops);
+    // Ninguém sai da vila por causa da derrota (um vizinho com pena pode até mandar ajuda).
+    for (const e of SPECIES_IDS) expect(b.state.troops[e].count).toBeGreaterThanOrEqual(vazio.g.troops[e].count);
   });
 
-  test("tropa pronta grande espanta ataque: ninguém marcha contra quem parece mais forte", () => {
+  test("bando treinado espanta ataque: ninguém marcha contra quem parece mais forte", () => {
     for (let seed = 0; seed < 6; seed++) {
-      const g = comTerras(seed, { ovelha: 10, lobo: 15 });
+      const g = comTreino(comTerras(seed), 5);
       // Acima do tolerado eles se unem mesmo contra quem é forte (leitura.test.ts).
       for (const t of territoriesOf(g.world, JOGADOR).slice(BALANCE.ia.reage.terrasLivres)) Object.assign(t, { dono: null, guarnicao: { galinha: 3 } });
       const { eventos } = rodar(g, 60);

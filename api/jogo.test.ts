@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createInitialGameState, type GameState } from "../src/core/game";
+import { bandoSugerido, terraDaLuta } from "../src/core/invasao";
 import { alvoDoTutorial } from "../src/core/jogada";
 import type { GameWithWorld } from "../src/core/diplomacy";
 import { handleGameRequest, PEDIDOS_POR_MINUTO, type GameDeps } from "./jogo";
@@ -82,9 +83,15 @@ describe("rotas do jogo", () => {
   test("batalha inteira pelo servidor", async () => {
     const { state } = (await agir({ tipo: "renomear", nome: "Vila Mel" })).dados;
     const alvo = alvoDoTutorial(state as GameWithWorld)!;
-    expect((await agir({ tipo: "atacar", territorio: alvo.id, tropa: { galinha: 4, ovelha: 3, coruja: 2 } })).dados.ok).toBe(true);
-    const r = await agir({ tipo: "fecharBatalha", comandos: [] });
-    expect(r.dados.desfecho.relatorio.conquista).toBe(true);
+    const onde = { territorio: alvo.id, marcha: null };
+    const bando = bandoSugerido(state as GameWithWorld, terraDaLuta(state as GameWithWorld, onde), 4);
+    const comecou = (await agir({ tipo: "atacar", territorio: alvo.id, bando })).dados;
+    expect(comecou.ok).toBe(true);
+    const { desde } = comecou.state.battle!;
+    const gritos = [{ tipo: "poder", heroi: bando[0]!.heroi, lance: 6 }];
+    expect((await agir({ tipo: "luta", desde, gritos, lance: 8 })).dados.state.battle).toMatchObject({ visto: 8, gritos });
+    const r = await agir({ tipo: "fecharBatalha", gritos });
+    expect(r.dados.desfecho).toMatchObject({ venceu: true, territorio: alvo.id });
     expect(r.dados.state.world!.territorios.find((t) => t.id === alvo.id)!.dono).toBe("jogador");
   });
   test("resposta perdida e reenviada não vale duas vezes", async () => {

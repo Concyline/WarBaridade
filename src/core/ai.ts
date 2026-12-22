@@ -6,9 +6,7 @@
  *   const r = runWorldTurn(estado);                       // os rivais jogam. Quem junta tudo é passarTurno (jogada.ts)
  *   estado = r.state;  r.eventos.forEach(mostrarAviso);
  *
- * Atacar:   attackStatus -> prepareAttack -> createBattle(...) -> applyPlayerAttack
- * Defender: world.marchas -> prepareDefense -> createBattle(...) -> applyPlayerDefense
- *           (sem resposta, a tropa pronta se defende sozinha quando a marcha chega)
+ * Atacar e defender: invasao.ts. Sem resposta, o bando se defende sozinho quando a marcha chega.
  * Acordos:  world.propostas -> answerProposal. Ações do jogador e pedido de reforço: diplomacy.ts
  *
  * As funções que recebem GameState não alteram o original: devolvem um estado novo.
@@ -24,10 +22,13 @@ import { guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao, t
 import {
   agendaDe, aliar, askAllies, conviver, copiar, declararGuerra, falar, fazerPaz, fightsAshamed, hash, hasWorld, juntar,
   mandarParaCasa, montarMarcha, nada, NOME_RECURSO, readyStrength, RECURSOS, socorroEntreIas, somar, somarReforcos,
-  fullStrength, splitReport, temBicho, vencerTraicoes, voltarReforcos, voltarSocios, wouldAlly,
+  splitReport, temBicho, vencerTraicoes, voltarReforcos, voltarSocios, wouldAlly,
   type GameWithWorld, type Reforco,
 } from "./diplomacy";
 import { prontosParaLutar } from "./descanso";
+import {
+  acharMarcha, apanhar, attackStatus, defenderSozinho, dividir, envergonhar, impressionar, tomarDoJogador,
+} from "./invasao";
 import { FALAS } from "./diplomacy-text";
 import {
   applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL,
@@ -42,8 +43,8 @@ import {
   type WorldState,
 } from "./world";
 
-// Moram em diplomacy.ts, mas continuam disponíveis daqui para quem já importava.
-export { hasWorld, readyStrength, wouldAlly, type GameWithWorld };
+// Moram em diplomacy.ts e invasao.ts, mas continuam disponíveis daqui para quem já importava.
+export { attackStatus, hasWorld, readyStrength, wouldAlly, type GameWithWorld };
 
 // ───────────────────────────── Personagens ─────────────────────────────
 
@@ -125,33 +126,30 @@ export interface AvancoDoMundo {
 
 /**
  * Roda um turno: vencem os prazos, chegam as marchas e cada rival joga. Não chame com batalha em andamento.
- * `defensores` = quem está livre para defender sozinho as marchas que chegam agora. Cada um defende uma vez.
  */
-export function runWorldTurn(state: GameState, defensores: Tropa = prontosParaLutar(state)): AvancoDoMundo {
+export function runWorldTurn(state: GameState): AvancoDoMundo {
   if (!hasWorld(state)) throw new Error("Este save ainda não tem mundo. Chame ensureWorld antes.");
   const novo = copiar(state);
   novo.world.ultimoTurnoEm = relogio(state).toISOString();
-  return { state: novo, eventos: rodarTurno(novo, { ...defensores }) };
+  return { state: novo, eventos: rodarTurno(novo) };
 }
 
-function rodarTurno(g: GameWithWorld, defensores: Tropa): Noticia[] {
+function rodarTurno(g: GameWithWorld): Noticia[] {
   const w = g.world;
   const guardadas = w.noticias;
-  const livres = { ...defensores };
   w.noticias = [];
   w.turno++;
 
   vencerPrazos(w);
-  for (const m of w.marchas.filter((item) => item.chegaNoTurno <= w.turno)) chegarMarcha(g, m, defensores);
+  for (const m of w.marchas.filter((item) => item.chegaNoTurno <= w.turno)) chegarMarcha(g, m);
   crescerGuarnicoes(w);
   unirRivais(w);
-  const emCasa = troopStrength(montarMarcha(livres, Infinity), dayOrNight(w));
   // Quem joga primeiro muda a cada turno, para ninguém ter vantagem fixa.
   const n = w.ias.length;
   for (let i = 0; i < n; i++) {
     const ia = w.ias[(w.turno + i) % n]!;
     cuidarDaVila(w, ia);
-    agir(g, ia, emCasa);
+    agir(g, ia);
   }
 
   const novas = w.noticias;
@@ -359,11 +357,11 @@ const sociosDe = (w: WorldState, ia: PlayerIA): PlayerIA[] =>
  * A jogada do chefe neste turno: junta as ideias possíveis, dá nota conforme a personalidade e o que ele vê no
  * jogador (leitura.ts), faz a melhor e conta o motivo no jornal. Sem ideia melhor, fica em casa treinando.
  */
-function agir(g: GameWithWorld, ia: PlayerIA, emCasa: number): void {
+function agir(g: GameWithWorld, ia: PlayerIA): void {
   const w = g.world;
   const I = BALANCE.ia;
   const jeito = I.personalidades[ia.personalidade];
-  const jogador = lerJogador(g, emCasa);
+  const jogador = lerJogador(g);
   const minha = readyStrength(g, ia.id);
   const cautela = I.cautelaPorTerra * Math.max(0, territoriesOf(w, ia.id).length - I.terrasTranquilas);
   const ideias: Ideia[] = [];
@@ -383,7 +381,7 @@ function agir(g: GameWithWorld, ia: PlayerIA, emCasa: number): void {
     // Na união, a briga é com o jogador: quem é membro não toma terra de outro membro.
     if (emUniao && t.dono !== null && !contraJogador && naUniao(w, t.dono)) continue;
     const defesa = contraJogador
-      ? Math.max(I.contraJogador.forcaMinima, (readyStrength(g, JOGADOR) + emCasa) / 2 + garrisonStrength(w, t))
+      ? Math.max(I.contraJogador.forcaMinima, readyStrength(g, JOGADOR) + garrisonStrength(w, t))
       : garrisonStrength(w, t) * (t.terreno === "forte" ? BALANCE.mundo.forteVale : 1);
     const traido = t.dono !== null && isBetrayed(w, ia.id, t.dono);
     const calma = contraJogador ? Math.max(I.reage.riscoMinimo, 1 - I.reage.risco * jogador.aMais) : 1;
@@ -397,7 +395,7 @@ function agir(g: GameWithWorld, ia: PlayerIA, emCasa: number): void {
     const amigo = rel === "amizade";
     const peloAliado = t.dono !== null && !amigo && alliesOf(w, ia.id).some((a) => pactBetween(w, a, t.dono!)?.tipo === "guerra");
     const reacao = contraJogador && !amigo ? jeito.reage * jogador.aMais : 0;
-    const facil = contraJogador && !amigo && (jogador.fraco || jogador.exposto) ? I.ajuda.vontadeDeAtacar : 1;
+    const facil = contraJogador && !amigo && jogador.fraco ? I.ajuda.vontadeDeAtacar : 1;
     const vontade = rel === null ? jeito.atacarLivre
       : traido ? I.traidoVontade
         : vinganca ? Math.max(1.5, jeito.emGuerra)
@@ -408,7 +406,6 @@ function agir(g: GameWithWorld, ia: PlayerIA, emCasa: number): void {
         : contraJogador && emUniao ? "uniao"
           : reacao > 0 ? "crescendo"
             : contraJogador && jogador.fraco ? "fraco"
-              : contraJogador && jogador.exposto ? "exposto"
                 : peloAliado ? "aliado"
                   : rel === "guerra" ? "guerra" : "ambicao";
     ideia((vontade + reacao) * facil * (peloAliado ? I.guerraDoAliado : 1) * (0.6 + 0.1 * t.nivel) * Math.min(1.5, razao / precisa),
@@ -486,7 +483,7 @@ function agir(g: GameWithWorld, ia: PlayerIA, emCasa: number): void {
   if (preferida) ideia(jeito.convivio, "convivio", preferida.id, () => conviver(w, ia.id, preferida.id));
 
   // Ficar em casa também é jogada: treina mais
-  const comMedo = emCasa > minha * 1.5;
+  const comMedo = readyStrength(g, JOGADOR) > minha * 1.5;
   ideia(I.ficarEmCasa, !descansada ? "descanso" : comMedo ? "medo" : "treino", null, () => ficarEmCasa(w, ia));
 
   const melhor = ideias.reduce((a, b) => (a.nota >= b.nota ? a : b));
@@ -529,29 +526,6 @@ const terraParaDividir = (w: WorldState, iaId: PlayerId): Territorio | undefined
 
 // ───────────────────────────── Ataques ─────────────────────────────
 
-function dividir(tropa: Tropa): { fica: Tropa; volta: Tropa } {
-  const fica: Tropa = {};
-  const volta: Tropa = {};
-  for (const id of SPECIES_IDS) {
-    const n = tropa[id] ?? 0;
-    const guarda = Math.ceil(n * BALANCE.ia.ficaDeGuarda);
-    if (guarda > 0) fica[id] = guarda;
-    if (n > guarda) volta[id] = n - guarda;
-  }
-  return { fica, volta };
-}
-
-/** Perdas de uma briga fora da tela. */
-function apanhar(tropa: Tropa, fracao: number): Tropa {
-  const sobra: Tropa = {};
-  for (const id of SPECIES_IDS) {
-    const n = tropa[id] ?? 0;
-    const vivos = n - Math.round(n * fracao);
-    if (vivos > 0) sobra[id] = vivos;
-  }
-  return temBicho(sobra) ? sobra : { galinha: 1 }; // sempre sobra uma galinha para contar a história
-}
-
 /** Briga entre IAs ou contra terra sem dono: conta rápida por força, com as mesmas taxas de perda. */
 function atacarNoMapa(w: WorldState, ia: PlayerIA, t: Territorio, defesa: number): void {
   const R = BALANCE.resultado;
@@ -591,11 +565,7 @@ function atacarNoMapa(w: WorldState, ia: PlayerIA, t: Territorio, defesa: number
     juntar(ia.tropa, doAtaque);
     addNews(w, "ataqueFalhou", `${ia.vila} atacou ${t.nome} e voltou correndo, de capacete ao contrário.`, ia.id, dono, t.id);
   }
-  envergonhar(w, venceu ? dono : ia.id, R.vergonhaMin);
-}
-
-function envergonhar(w: WorldState, quem: PlayerId | null, minutos: number): void {
-  if (quem !== null) w.vergonhaAte[quem] = w.turno + Math.ceil(minutos / BALANCE.mundo.turnoMin);
+  envergonhar(w, venceu ? dono : ia.id);
 }
 
 /**
@@ -622,10 +592,8 @@ function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, mot
   // Última trava da capital segura: mesmo que uma decisão nova erre o alvo, a marcha não sai.
   if (t.capital || t.dono !== JOGADOR) return;
   const fator = isBetrayed(w, ia.id, JOGADOR) ? C.forcaTraido : motivo === "vinganca" ? C.forcaVinganca : BALANCE.ia.personalidades[ia.personalidade].forcaJogador;
-  const pronta = readyStrength(g, JOGADOR);
-  const naRoca = Math.max(0, fullStrength(g, JOGADOR) - pronta);
   const susto = Math.min(R.forcaMaxima, fator + R.forca * terrasAMais(w));
-  const forca = Math.max(C.forcaMinima, (pronta + naRoca * C.pesoDeQuemTrabalha) * Math.max(fator, susto));
+  const forca = Math.max(C.forcaMinima, readyStrength(g, JOGADOR) * Math.max(fator, susto));
   // Na união, cada sócio empresta parte dos bichos prontos. O chefe da marcha usa os dele primeiro.
   const meus = marchaDeQuemEstudou(g, readyTroops(ia.tropa), forca);
   const tropa: Tropa = { ...meus };
@@ -655,61 +623,20 @@ function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, mot
     : `${ia.vila} está marchando contra ${t.nome}! Prepare a tropa.`, ia.id, JOGADOR, t.id);
 }
 
-/** A marcha chegou e o jogador não assumiu a defesa: quem está livre e os aliados se viram sozinhos. */
-function chegarMarcha(g: GameWithWorld, m: Marcha, defensores: Tropa): void {
+/** A marcha chegou e o jogador não assumiu a defesa: o bando se vira sem o chefe. */
+function chegarMarcha(g: GameWithWorld, m: Marcha): void {
   const w = g.world;
   const t = getTerritory(w, m.alvo);
-  const pacto = pactBetween(w, m.ia, JOGADOR)?.tipo;
-  if (t.dono !== JOGADOR || t.capital || pacto !== "guerra") {
+  if (t.dono !== JOGADOR || t.capital || pactBetween(w, m.ia, JOGADOR)?.tipo !== "guerra") {
     mandarParaCasa(w, m.id, m.tropa);
     return;
   }
-  const reforcos = askAllies(g, { tipo: "defesa", marchaId: m.id }).flatMap((r) => r.reforco ?? []);
-  const vao = montarMarcha(defensores, Infinity);
-  for (const id of SPECIES_IDS) if (vao[id]) defensores[id]! -= vao[id]!;
-  const { ataque, defesa, opcoes } = montarDefesa(g, m, vao, reforcos);
-  if (!temBicho(defesa)) {
-    tomarDoJogador(w, m, m.tropa);
-    return;
-  }
-  const luta = createBattle(ataque, defesa, { ...opcoes, ia: ["ataque", "defesa"] });
-  step(luta, BALANCE.batalha.limiteMs + TICK_MS);
-  const relatorio = result(luta)!;
-  const todos = comGuarda(g, m.id, reforcos);
-  // A pessoa não viu esta luta: o relatório fica guardado para ela ler quando voltar.
-  g.ultimoDesfecho = {
-    lado: "defesa", territorio: t.id, quando: w.ultimoTurnoEm, relatorio, ...splitReport(relatorio, "defesa", todos),
-  };
-  aplicarDefesa(g, m, relatorio, reforcos);
+  // A pessoa não viu esta luta: o resultado fica guardado para ela ler quando voltar.
+  g.ultimoDesfecho = defenderSozinho(g, m, w.ultimoTurnoEm);
 }
 
-function tomarDoJogador(w: WorldState, m: Marcha, sobreviventes: Tropa): void {
-  const ia = getAi(w, m.ia);
-  const t = getTerritory(w, m.alvo);
-  const { fica, volta } = dividir(voltarSocios(w, m, sobreviventes));
-  t.dono = ia.id;
-  t.guarnicao = temBicho(fica) ? fica : { galinha: 1 };
-  juntar(ia.tropa, volta);
-  w.marchas = w.marchas.filter((item) => item.id !== m.id);
-  addNews(w, "perda", `${ia.vila} tomou ${t.nome}. Sua tropa jura que foi sem querer.`, ia.id, JOGADOR, t.id);
-}
-
-// ───────────────────────────── Batalhas do jogador ─────────────────────────────
-
-/** Por que não dá para atacar este território? null = pode atacar. */
-export function attackStatus(state: GameWithWorld, territorioId: string): string | null {
-  const w = state.world;
-  const t = getTerritory(w, territorioId);
-  if (t.capital) return t.dono === JOGADOR ? "É a sua vila. Guarde essa espada!" : "Capital não se ataca. É a regra da vizinhança.";
-  if (t.dono === JOGADOR) return "Já é seu!";
-  if (!canReach(w, JOGADOR, t)) return "Longe demais. Conquiste um vizinho antes.";
-  if (t.dono !== null) {
-    const pacto = pactBetween(w, JOGADOR, t.dono);
-    if (pacto?.tipo === "alianca") return "É do seu aliado. Só traindo.";
-    if (pacto?.tipo === "tregua") return "Vocês estão em trégua. Respire fundo.";
-  }
-  return null;
-}
+// ───────────────────────────── Luta antiga ─────────────────────────────
+// O jogo não usa mais: ataque e defesa passam por invasao.ts. Sai na limpeza, junto com battle.ts.
 
 export interface BatalhaPreparada {
   ataque: Tropa;
@@ -782,7 +709,7 @@ export function applyPlayerAttack(
     }
     addNews(w, "ataqueFalhou", `Vexame em ${t.nome}. Melhor não comentar.`, JOGADOR, dono, t.id);
   }
-  envergonhar(w, relatorio.conquista ? dono : JOGADOR, relatorio.vergonha.duracaoMin);
+  envergonhar(w, relatorio.conquista ? dono : JOGADOR);
   return g;
 }
 
@@ -826,18 +753,6 @@ export function callGuard(state: GameWithWorld, territorioId: string): { state: 
 export function comGuarda(state: GameWithWorld, marchaId: number, reforcos: readonly Reforco[]): Reforco[] {
   const { guarnicao } = getTerritory(state.world, acharMarcha(state.world, marchaId).alvo);
   return temBicho(guarnicao) ? [...reforcos, { ia: JOGADOR, tropa: { ...guarnicao } }] : [...reforcos];
-}
-
-/** Vencer muda o que os outros pensam: valentão respeita, amigo da paz fica triste. */
-function impressionar(w: WorldState, vencido: PlayerId | null): void {
-  const efeito: Record<Personalidade, number> = { agressivo: 4, oportunista: 4, comerciante: 0, amistoso: vencido === null ? 0 : -4 };
-  for (const ia of w.ias) if (ia.id !== vencido) changeOpinion(w, ia.id, JOGADOR, efeito[ia.personalidade]);
-}
-
-function acharMarcha(w: WorldState, id: number): Marcha {
-  const m = w.marchas.find((item) => item.id === id);
-  if (!m) throw new RangeError("Esta marcha já foi embora.");
-  return m;
 }
 
 function montarDefesa(g: GameWithWorld, m: Marcha, enviados?: Tropa, reforcos: readonly Reforco[] = []): BatalhaPreparada {
@@ -893,13 +808,13 @@ function aplicarDefesa(g: GameWithWorld, m: Marcha, relatorio: RelatorioBatalha,
     ia.recursos = somar(ia.recursos, relatorio.saque);
     // A guarda mora na terra e muda de dono com ela. A tropa que foi da vila volta para casa.
     tomarDoJogador(w, m, somarReforcos(sobreviventes, [{ ia: JOGADOR, tropa: guarda }]));
-    envergonhar(w, JOGADOR, relatorio.vergonha.duracaoMin);
+    envergonhar(w, JOGADOR);
   } else {
     t.guarnicao = guarda;
     g.resources = somar(g.resources, relatorio.saque);
     mandarParaCasa(w, m.id, relatorio.ataque.sobreviventes);
     impressionar(w, m.ia);
-    envergonhar(w, m.ia, relatorio.vergonha.duracaoMin);
+    envergonhar(w, m.ia);
     addNews(w, "defesa", `Você defendeu ${t.nome}! ${getAi(w, m.ia).vila} fugiu tropeçando.`, JOGADOR, m.ia, t.id);
   }
 }

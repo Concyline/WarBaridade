@@ -156,9 +156,9 @@ describe("o que a vila leva para a luta", () => {
     const g = vila();
     const id = chefe(g, "agressivo");
     getAi(g.world, id).opiniao[JOGADOR] = 100;
-    for (const especie of SPECIES_IDS) g.troops[especie].working = g.troops[especie].count;
+    for (const especie of SPECIES_IDS) getAi(g.world, id).tropa[especie].count = 5;
     expect(allianceObstacle(g, id, JOGADOR)).toBe("naoForca");
-    const forte = Object.fromEntries(SPECIES_IDS.map((e) => [e, { vida: 3, forca: 3, guarda: 3, classe: null }])) as GameState["herois"];
+    const forte = Object.fromEntries(SPECIES_IDS.map((e) => [e, { vida: 5, forca: 5, guarda: 5, classe: null }])) as GameState["herois"];
     expect(allianceObstacle({ ...g, herois: forte }, id, JOGADOR)).toBeNull();
   });
 

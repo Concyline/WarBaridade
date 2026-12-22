@@ -268,8 +268,8 @@ export const BALANCE = {
     /** Heróis por luta, conforme o nível do Alojamento. O último número vale daí em diante. */
     vagas: [4, 4, 4, 5, 5, 5, 5, 6],
     maxAliancas: 2,
-    /** Quem só se alia com gente forte conta os heróis também: força por treino. */
-    forcaPorTreino: 14,
+    /** Força do jogador aos olhos dos chefes: o bando sem treino e o que cada treino soma. A vila de um rival vai de uns 430 a 850. */
+    forca: { bando: 270, porTreino: 6 },
     /** Ajuda de cada aliado na luta, conforme o jeito do chefe. */
     ajuda: { vida: 1.1, saque: 1.25, inimigoVida: 0.92, gritos: 1 },
     /** Bando com fome, e bando com vergonha de quem traiu o adversário (vale também para o rival traidor). */
@@ -305,8 +305,6 @@ export const BALANCE = {
     fomeForca: 0.8,
   },
 
-  /** Limites dos poderes que chegam da tela: a luta anda no máximo a 2x, e a rede tem folga. */
-  relogioDaLuta: { velocidadeMaxima: 2, folgaMs: 3_000 },
 
   /** Tela de preparação: nossa força dividida pela deles. Abaixo de `apertado` é perigoso; de `facil` em diante, fácil. */
   previsao: { apertado: 0.9, facil: 1.35 },
@@ -477,8 +475,6 @@ export const BALANCE = {
       primeiroAtaque: 5, intervalo: 4,
       /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
       forcaMinima: 120,
-      /** Quem está trabalhando também conta, por esta fração: esconder a tropa na roça não encolhe a marcha. */
-      pesoDeQuemTrabalha: 0.5,
       forcaVinganca: 1, forcaTraido: 1.15,
     },
     /**
@@ -498,9 +494,9 @@ export const BALANCE = {
       /** Aliado que pede uma terra: espera entre pedidos e o que muda ao aceitar ou recusar. */
       divisao: { vontade: 2, espera: 8, aceita: 15, recusa: -12, reputacao: 2, guarda: 0.6 },
     },
-    /** Jogador fraco: força total abaixo desta fração da média dos rivais. Exposto: pouca gente de elmo. */
+    /** Jogador fraco: força total abaixo desta fração da média dos rivais. */
     ajuda: {
-      fracoAbaixoDe: 0.6, expostoAbaixoDe: 0.4, vontade: 3, vontadeDeAtacar: 1.4, bichos: 2,
+      fracoAbaixoDe: 0.6, vontade: 3, vontadeDeAtacar: 1.4, bichos: 2,
       /** Fome no jogador: a comida acaba em até tantos turnos. `rende` = comida por 1 de outro recurso. */
       fomeEmTurnos: 2, rende: { amistoso: 1.6, comerciante: 0.6 },
     },

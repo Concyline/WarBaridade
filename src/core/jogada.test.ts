@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { attackStatus } from "./ai";
 import { BALANCE } from "./balance";
-import { isGoodMoment, isOver, powerStatus, readyTroops, step, triggerPower, type BattleState, type Lado } from "./battle";
 import { hasWorld, type GameWithWorld } from "./diplomacy";
-import { createInitialGameState, parseGameState, SPECIES_IDS, type GameState } from "./game";
-import {
-  alvoDoTutorial, emDia, jogar, lutaPendente, passoAtual, presentePronto, preverRisco, repetirLuta, type Acao, type ComandoDeBatalha,
-} from "./jogada";
+import { createInitialGameState, parseGameState, type GameState, type SpeciesId } from "./game";
+import { bandoSugerido, terraDaLuta, type OndeLutar } from "./invasao";
+import { alvoDoTutorial, emDia, jogar, lutaEmAndamento, passoAtual, presentePronto, type Acao } from "./jogada";
+import { gritar, proximoLance, type GritoDado, type Luta } from "./tabuleiro";
+import { vagasDoBando } from "./base";
 import { setPact, territoriesOf } from "./world";
 
 const T0 = new Date("2026-12-22T12:00:00Z");
@@ -22,28 +22,21 @@ function fazer(g: GameState, acao: Acao, agora = T0): GameState {
   return r.state;
 }
 const vila = () => mundo(fazer(createInitialGameState(T0), { tipo: "renomear", nome: "Vila Pataca Feroz" }));
-/** A vila com um de cada forte, como quem já evoluiu o Quartel. */
-function comFortes(g: GameWithWorld): GameWithWorld {
-  const um = () => ({ count: 1, working: 0, standbyMode: "ready" as const });
-  return { ...g, troops: { ...g.troops, javali: um(), lobo: um(), urso: um() } };
-}
 const comTrabalho = (g: GameState, galinhas: number, ovelhas: number) =>
   ({ ...g.troops, galinha: { ...g.troops.galinha, working: galinhas }, ovelha: { ...g.troops.ovelha, working: ovelhas } });
-const atacar = (g: GameWithWorld) =>
-  mundo(fazer(g, { tipo: "atacar", territorio: alvoDoTutorial(g)!.id, tropa: readyTroops(g.troops) }));
+const bando = (g: GameWithWorld, onde: OndeLutar) => bandoSugerido(g, terraDaLuta(g, onde), vagasDoBando(g));
+const ataque = (g: GameWithWorld, territorio = alvoDoTutorial(g)!.id): Acao =>
+  ({ tipo: "atacar", territorio, bando: bando(g, { territorio, marcha: null }) });
+const atacar = (g: GameWithWorld) => mundo(fazer(g, ataque(g)));
 
-/** Luta como a tela luta: quadros de tamanho torto e poderes na hora que dá. */
-function lutarNaTela(luta: BattleState, lado: Lado): ComandoDeBatalha[] {
-  const comandos: ComandoDeBatalha[] = [];
-  for (let i = 0; !isOver(luta); i++) {
-    step(luta, 7 + (i % 5) * 6.3);
-    for (const id of SPECIES_IDS) {
-      if (powerStatus(luta, lado, id).pronto && isGoodMoment(luta, lado, id) && triggerPower(luta, lado, id)) {
-        comandos.push({ em: luta.tempoMs, especie: id });
-      }
-    }
+/** Luta como a tela luta: um lance por vez, com um grito na abertura da segunda, da terceira e da quarta rodada. */
+function lutarNaTela(luta: Luta, ate = Infinity): GritoDado[] {
+  const time = luta.pecas.filter((p) => p.time === "jogador").map((p) => p.especie);
+  while (!luta.fim && luta.lances < ate) {
+    const [evento] = proximoLance(luta);
+    if (evento?.tipo === "rodada" && evento.rodada >= 2) gritar(luta, { tipo: "poder", heroi: time[evento.rodada - 2]! });
   }
-  return comandos;
+  return luta.historico;
 }
 
 describe("primeira sessão de ponta a ponta", () => {
@@ -66,13 +59,11 @@ describe("primeira sessão de ponta a ponta", () => {
     expect(passoAtual(g)).toBe("batalhar");
     expect([g.buildings.farm, g.troops.galinha.count]).toEqual([2, 9]);
 
-    g = fazer(g, { tipo: "alocar", tropa: comTrabalho(g, 0, 0) }, depois(0.5));
     const alvo = alvoDoTutorial(mundo(g))!;
     const antes = g.resources.patacas;
-    g = fazer(g, { tipo: "atacar", territorio: alvo.id, tropa: readyTroops(g.troops) }, depois(0.5));
-    const comandos = lutarNaTela(lutaPendente(g)!, "ataque");
-    const r = jogar(g, { tipo: "fecharBatalha", comandos }, depois(1.5));
-    expect(r.desfecho!.relatorio.conquista).toBe(true);
+    g = fazer(g, ataque(mundo(g)), depois(0.5));
+    const r = jogar(g, { tipo: "fecharBatalha", gritos: lutarNaTela(lutaEmAndamento(g)!) }, depois(1.5));
+    expect(r.desfecho).toMatchObject({ lado: "ataque", territorio: alvo.id, venceu: true, premio: alvo.saque });
     expect(r.state.battle).toBeUndefined();
     expect(r.state.resources.patacas).toBeGreaterThanOrEqual(antes + alvo.saque.patacas);
     expect(territoriesOf(mundo(r.state).world, "jogador").map((t) => t.id)).toEqual([alvo.id]);
@@ -107,50 +98,92 @@ describe("primeira sessão de ponta a ponta", () => {
 });
 
 describe("batalha gravada", () => {
-  test("repetir os comandos dá exatamente a luta que apareceu na tela", () => {
+  test("refazer com os gritos dá exatamente a luta que apareceu na tela", () => {
     for (let seed = 1; seed <= 12; seed++) {
       const base = vila();
       const g = atacar(mundo({ ...base, world: { ...base.world, seed } }));
-      const tela = lutaPendente(g)!;
-      const comandos = lutarNaTela(tela, "ataque");
-      const servidor = lutaPendente(g)!;
-      repetirLuta(servidor, "ataque", comandos);
-      expect(servidor.unidades).toEqual(tela.unidades);
-      expect(servidor.fim).toEqual(tela.fim);
-      expect(servidor.tempoMs).toBe(tela.tempoMs);
+      const tela = lutaEmAndamento(g)!;
+      const r = jogar(g, { tipo: "fecharBatalha", gritos: lutarNaTela(tela) }, T0);
+      expect(r.desfecho).toMatchObject({ ...tela.fim!, rodadas: tela.rodada });
+      expect(r.desfecho!.bando.filter((m) => m.caiu)).toHaveLength(tela.pecas.filter((p) => p.time === "jogador" && !p.vida).length);
     }
   });
-  test("a batalha sobrevive a gravar e recarregar a página", () => {
+  test("a batalha e o resultado sobrevivem a gravar e recarregar a página", () => {
+    const relido = (x: GameState) => parseGameState(JSON.parse(JSON.stringify(x)));
     const g = atacar(vila());
-    expect(parseGameState(JSON.parse(JSON.stringify(g)))).toEqual(g);
+    expect(relido(g)).toEqual(g);
+    const fim = fazer(g, { tipo: "fecharBatalha", gritos: [] });
+    expect(fim.ultimoDesfecho).toBeDefined();
+    expect(relido(fim)).toEqual(fim);
+    expect(fazer(fim, { tipo: "lerRelatorio" }).ultimoDesfecho).toBeUndefined();
   });
   test("a luta espera o tempo que for, e o turno não passa com ela aberta", () => {
     const g = atacar(vila());
     expect(emDia(g, depois(60 * 24 * 7))).toEqual({ state: g, mudou: false });
     expect(jogar(g, { tipo: "passarTurno" }, depois(1))).toMatchObject({ ok: false, mensagem: expect.stringContaining("batalha") });
-    const fim = jogar(g, { tipo: "fecharBatalha", comandos: [], auto: true }, depois(60 * 24 * 7)).state;
+    const fim = jogar(g, { tipo: "fecharBatalha", gritos: [] }, depois(60 * 24 * 7)).state;
     expect(fim.battle).toBeUndefined();
-    expect(jogar(fim, { tipo: "fecharBatalha", comandos: [] }, depois(60 * 24 * 7)).ok).toBe(false);
+    expect(jogar(fim, { tipo: "fecharBatalha", gritos: [] }, depois(60 * 24 * 7)).ok).toBe(false);
   });
-  test("no meio da luta não dá para conversar nem abrir outra", () => {
+  test("no meio da luta não dá para conversar nem abrir outra, mas a vila trabalha", () => {
     const g = atacar(vila());
-    for (const acao of [{ tipo: "alianca", ia: "cafune" }, { tipo: "atacar", territorio: "t1", tropa: { galinha: 1 } }]) {
+    for (const acao of [{ tipo: "alianca", ia: "cafune" }, { tipo: "atacar", territorio: "t1", bando: [] }]) {
       expect(jogar(g, acao, T0)).toMatchObject({ ok: false, mensagem: expect.stringContaining("batalha") });
     }
+    expect(jogar(g, { tipo: "alocar", tropa: comTrabalho(g, 8, 5) }, T0).ok).toBe(true);
   });
-  test("defender uma marcha: vencer guarda a terra", () => {
-    const g = structuredClone(comFortes(vila()));
+  test("defender uma marcha: vencer guarda a terra e não gasta o ataque do turno", () => {
+    const g = structuredClone(vila());
     const t = alvoDoTutorial(g)!;
     t.dono = "jogador";
     t.guarnicao = {};
     setPact(g.world, "encrenca", "jogador", "guerra");
     g.world.marchas.push({ id: 77, ia: "encrenca", alvo: t.id, tropa: { galinha: 2 }, chegaNoTurno: 3, motivo: "ambicao" });
-    const lutando = fazer(g, { tipo: "defender", marcha: 77, tropa: { urso: 1, lobo: 1 } });
-    expect(lutaPendente(lutando)!.enviados.defesa.urso).toBe(1);
-    const r = jogar(lutando, { tipo: "fecharBatalha", comandos: [] }, T0);
-    expect(r.desfecho).toMatchObject({ lado: "defesa", relatorio: { vencedor: "defesa" } });
-    expect(mundo(r.state).world.marchas).toEqual([]);
-    expect(territoriesOf(mundo(r.state).world, "jogador")).toHaveLength(1);
+    const lutando = fazer(g, { tipo: "defender", marcha: 77, bando: bando(g, { territorio: t.id, marcha: 77 }) });
+    const r = jogar(lutando, { tipo: "fecharBatalha", gritos: [] }, T0);
+    expect(r.desfecho).toMatchObject({ lado: "defesa", contra: "encrenca", venceu: true });
+    const fim = mundo(r.state);
+    expect(fim.world.marchas).toEqual([]);
+    expect(territoriesOf(fim.world, "jogador")).toHaveLength(1);
+    expect(jogar(fim, ataque(fim), T0).ok).toBe(true);
+  });
+});
+
+describe("recarregar a página não ensaia a batalha", () => {
+  const poder = (heroi: SpeciesId, lance: number): GritoDado => ({ tipo: "poder", heroi, lance });
+  /** Parou no lance 14, com um grito dado no lance 9. */
+  function marcada() {
+    const g = atacar(vila());
+    const { desde, bando: time } = g.battle!;
+    const [a, b] = time.map((m) => m.heroi) as [SpeciesId, SpeciesId];
+    return { a, b, g: fazer(g, { tipo: "luta", desde, gritos: [poder(a, 9)], lance: 14 }), desde };
+  }
+  test("a luta continua do lance e com os gritos já dados", () => {
+    const { a, g } = marcada();
+    expect(g.battle).toMatchObject({ visto: 14, gritos: [poder(a, 9)] });
+    const volta = lutaEmAndamento(parseGameState(JSON.parse(JSON.stringify(g)))!)!;
+    expect([volta.lances, volta.gritos, volta.historico]).toEqual([14, BALANCE.tabuleiro.gritos - 1, [poder(a, 9)]]);
+  });
+  test("não dá para apagar um grito nem mexer no passado", () => {
+    const { a, b, g, desde } = marcada();
+    const manda = (gritos: GritoDado[], lance: number) => jogar(g, { tipo: "luta", desde, gritos, lance }, T0).ok;
+    expect(manda([], 16)).toBe(false);
+    expect(manda([poder(a, 10)], 16)).toBe(false);
+    expect(manda([poder(a, 9), poder(b, 12)], 16)).toBe(false); // antes do que já foi visto
+    expect(manda([poder(a, 9), poder(a, 15)], 16)).toBe(false); // o mesmo herói não grita duas vezes
+    expect(manda([poder(a, 9), poder(b, 15)], 16)).toBe(true);
+    expect(jogar(g, { tipo: "luta", desde: "ontem", gritos: [poder(a, 9)], lance: 16 }, T0).ok).toBe(false);
+  });
+  test("aviso atrasado não faz a luta voltar", () => {
+    const { a, g, desde } = marcada();
+    expect(fazer(g, { tipo: "luta", desde, gritos: [poder(a, 9)], lance: 3 }).battle!.visto).toBe(14);
+  });
+  test("fechar com uma lista inventada vale a guardada", () => {
+    const { a, b, g } = marcada();
+    const certo = jogar(g, { tipo: "fecharBatalha", gritos: [poder(a, 9)] }, T0).desfecho;
+    for (const gritos of [[], [poder(b, 2)], [poder(a, 9), poder(b, 10)], [poder(a, 9), poder(b, 14), poder(b, 14)]]) {
+      expect(jogar(g, { tipo: "fecharBatalha", gritos }, T0).desfecho).toEqual(certo);
+    }
   });
 });
 
@@ -158,16 +191,20 @@ describe("cliente mal-educado", () => {
   test("pedido torto nunca passa nem quebra", () => {
     const g = vila();
     const alvo = alvoDoTutorial(g)!.id;
+    const onde = { territorio: alvo, marcha: null };
+    const bom = bando(g, onde);
+    const muitos = bandoSugerido(g, terraDaLuta(g, onde), vagasDoBando(g) + 1);
     const tortos: unknown[] = [
       null, 3, {}, { tipo: "toString" }, { tipo: "constructor" }, { tipo: "alocar" }, { tipo: "alocar", tropa: { urso: { working: 99 } } },
       { tipo: "construir", predio: "castelo" }, { tipo: "treinar", especie: "dragao", quantidade: 1 },
       { tipo: "treinar", especie: "galinha", quantidade: -5 }, { tipo: "cancelar", id: "x" },
-      { tipo: "atacar", territorio: "atlantida", tropa: { galinha: 1 } }, { tipo: "atacar", territorio: "capital", tropa: { galinha: 1 } },
-      { tipo: "atacar", territorio: alvo, tropa: { urso: 50 } }, { tipo: "atacar", territorio: alvo, tropa: { galinha: 0.5 } },
-      { tipo: "atacar", territorio: alvo, tropa: {} }, { tipo: "defender", marcha: 9, tropa: { galinha: 1 } },
+      { tipo: "atacar", territorio: "atlantida", bando: bom }, { tipo: "atacar", territorio: "capital", bando: bom },
+      ...[undefined, [], "oi", [null], [...bom, ...bom], [bom[0], bom[0]], [{ ...bom[0], casa: 76 }], [{ ...bom[0], casa: 0.5 }], [{ ...bom[0], heroi: "dragao" }],
+        [{ ...bom[0], plano: "fugir" }], [bom[0], { ...bom[1]!, casa: bom[0]!.casa }], muitos].map((bando) => ({ tipo: "atacar", territorio: alvo, bando })),
+      { tipo: "atacar", territorio: alvo, tropa: { galinha: 1 } }, { tipo: "defender", marcha: 9, bando: bom }, { tipo: "defender", bando: bom },
       { tipo: "presentear", ia: "cafune", recursos: { patacas: -50 } }, { tipo: "presentear", ia: "ninguem", recursos: { patacas: 5 } },
       { tipo: "trocar", ia: "cafune", oferta: { da: "ouro", quer: "comida", quantoDa: 1, quantoQuer: 1 } }, { tipo: "trocar", ia: "cafune" },
-      { tipo: "trair", ia: "cafune" }, { tipo: "responder", proposta: 5, aceita: true }, { tipo: "fecharBatalha", comandos: [] },
+      { tipo: "trair", ia: "cafune" }, { tipo: "responder", proposta: 5, aceita: true }, { tipo: "fecharBatalha", gritos: [] },
       { tipo: "renomear", nome: "x" }, { tipo: "renomear" }, { tipo: "tutorial", ir: "lua" },
     ];
     for (const acao of tortos) {
@@ -178,28 +215,24 @@ describe("cliente mal-educado", () => {
       expect(r.state.troops).toEqual(g.troops);
     }
   });
-  test("comandos de batalha inventados são recusados e a luta continua de pé", () => {
+  test("treino e classe mandados junto com o bando não valem: o servidor usa os da vila", () => {
+    const g = vila();
+    const acao = ataque(g) as Extract<Acao, { tipo: "atacar" }>;
+    const turbinado = acao.bando.map((m) => ({ ...m, reforco: { vida: 50, forca: 50, guarda: 1, classe: "lutador" } }));
+    expect(fazer(g, { ...acao, bando: turbinado }).battle).toEqual(atacar(g).battle);
+  });
+  test("gritos inventados são recusados e a luta continua de pé", () => {
     const g = atacar(vila());
-    for (const comandos of ["oi", [{ em: 51, especie: "galinha" }], [{ em: 100, especie: "dragao" }], [{ em: 200, especie: "urso" }, { em: 100, especie: "urso" }], [null]]) {
-      const r = jogar(g, { tipo: "fecharBatalha", comandos }, T0);
+    for (const gritos of ["oi", [{ tipo: "poder", heroi: "dragao", lance: 1 }], [{ tipo: "poder", heroi: "urso", lance: -1 }],
+      [{ tipo: "poder", heroi: "urso", lance: 1.5 }], [{ tipo: "plano", heroi: "urso", plano: "fugir", lance: 1 }], [{ tipo: "vencer", heroi: "urso", lance: 1 }], [null]]) {
+      const r = jogar(g, { tipo: "fecharBatalha", gritos }, T0);
       expect(r.ok).toBe(false);
       expect(r.state.battle).toBeDefined();
     }
   });
-  test("apertar o poder sem recarga não adianta", () => {
-    const g = atacar(vila());
-    const spam = Array.from({ length: 200 }, (_, i) => ({ em: i * 50, especie: "galinha" as const }));
-    const luta = lutaPendente(g)!;
-    repetirLuta(luta, "ataque", spam);
-    expect(luta.usos.ataque.galinha ?? 0).toBeLessThanOrEqual(2);
-  });
 });
 
-test("a previsão de risco acompanha a força e o alvo do tutorial é fácil", () => {
-  const opcoes = { diaOuNoite: "dia" } as const;
-  expect(preverRisco({ ataque: { urso: 5 }, defesa: { galinha: 3 }, opcoes }, "ataque").risco).toBe("facil");
-  expect(preverRisco({ ataque: { galinha: 3 }, defesa: { urso: 5 }, opcoes }, "ataque").risco).toBe("perigoso");
-  expect(preverRisco({ ataque: { lobo: 3 }, defesa: { lobo: 3 }, opcoes }, "ataque").risco).toBe("equilibrado");
+test("o alvo do tutorial é uma terra fácil que já dá para atacar", () => {
   const g = vila();
   expect(attackStatus(g, alvoDoTutorial(g)!.id)).toBeNull();
   expect(alvoDoTutorial(g)!.nivel).toBe(1);

@@ -4,17 +4,17 @@ import {
   type BuildingId, type BuildJob, type GameState, type PassoTutorial, type SpeciesId, type TrainJob,
 } from "../core/game";
 import { BALANCE } from "../core/balance";
-import { deFolga, prontosParaLutar } from "../core/descanso";
 import { presentePronto, type Acao } from "../core/jogada";
 import { relogio, turnosAte } from "../core/turno";
 import { jobProgress, trainCost, trainStatus, villageOverview } from "../core/village";
 import { AldeiaViva } from "./AldeiaViva";
 import type { RespostaDoJogo } from "./servico";
-import { costSummary, emTurnos, nomeDaEspecie, nomeDoFregues } from "./textos";
+import { costSummary, emTurnos, nomeDaEspecie } from "./textos";
 import { LICOES, mostrar } from "./Tutorial";
 import type { Jogo } from "./useJogo";
 import { COR_ESPECIE } from "../canvas/visual";
 import { fonteDoPredio } from "../canvas/predios";
+import { HeroisDaVila } from "./HeroisDaVila";
 import { Custo, Icone } from "./Icone";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
@@ -37,14 +37,14 @@ export function TelaAldeia({ jogo, jogada, passo }: {
   const alvo = passo === "fim" ? null : LICOES[passo].alvo;
   const aceso = (id: string) => (id === alvo ? " wb-alvo" : "");
   const camas = resumo.housing;
-  const mudarTodos = (muda: (count: number) => { working: number; standbyMode?: "ready" }) =>
+  const mudarTodos = (muda: (count: number) => { working: number; standbyMode?: "reserve" }) =>
     alocar(Object.fromEntries(SPECIES_IDS.map((id) => [id, muda(game.troops[id].count)])));
 
   return (
     <>
       {rates.hunger && (
         <p className="hunger-alert" role="alert">
-          A tropa está faminta: enquanto a comida estiver zerada, a produção da tropa cai pela metade e ela luta {Math.round((1 - BALANCE.descanso.fomeForca) * 100)}% mais fraca. Ponha galinhas para trabalhar ou evolua a Fazenda.
+          A tropa está faminta: enquanto a comida estiver zerada, a produção da tropa cai pela metade e o bando bate {Math.round((1 - BALANCE.base.fomeForca) * 100)}% mais fraco. Ponha galinhas para trabalhar ou evolua a Fazenda.
         </p>
       )}
 
@@ -102,10 +102,12 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </div>
       </section>
 
+      <HeroisDaVila game={game} ocupado={ocupado} jogada={jogada} />
+
       <section className="section-block" aria-labelledby="troops-title">
         <div className="section-heading">
           <div>
-            <h2 id="troops-title">Sua tropa é exército e força de trabalho</h2>
+            <h2 id="troops-title">Sua tropa toca a vila</h2>
           </div>
           <p>
             Camas: {camas.used + camas.reserved} de {camas.total}.
@@ -114,9 +116,9 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </div>
         <div className="wb-linha">
           <button type="button" className="wb-btn" onClick={() => mudarTodos((count) => ({ working: count }))}>Todo mundo trabalhando</button>
-          <button type="button" className="wb-btn" onClick={() => mudarTodos(() => ({ working: 0, standbyMode: "ready" }))}>Todo mundo pronto para lutar</button>
+          <button type="button" className="wb-btn" onClick={() => mudarTodos(() => ({ working: 0, standbyMode: "reserve" }))}>Todo mundo descansando</button>
         </div>
-        <p className="wb-nota">Quem larga o trabalho só acha o elmo no próximo turno. Voltar ao trabalho é na hora. Todo treino fica pronto no próximo turno: {resumo.trainQueue.used} de {resumo.trainQueue.total} lugares do Quartel ocupados.</p>
+        <p className="wb-nota">Quem luta são os heróis: a tropa trabalha. Quem descansa come metade. Todo treino fica pronto no próximo turno: {resumo.trainQueue.used} de {resumo.trainQueue.total} lugares do Quartel ocupados.</p>
         <Fila
           itens={resumo.trainQueue.jobs}
           nome={(job) => nomeDaEspecie(job.species)}
@@ -129,13 +131,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
           {SPECIES.map((species) => {
             const group = game.troops[species.id];
             const item = resumo.species.find((s) => s.id === species.id)!;
-            const readyCount = group.count - group.working;
-            const paraAtacar = prontosParaLutar(game)[species.id];
-            const folgas = (["trocou", "lutou"] as const).flatMap((motivo) => {
-              const f = deFolga(game, species.id, motivo);
-              return f.ate === null || f.quantos === 0 ? []
-                : [`${f.quantos} ${motivo === "lutou" ? "já lutaram neste turno" : "procurando o elmo até o próximo turno"}.`];
-            });
+            const parados = group.count - group.working;
             return (
               <article className="troop-card" id={`troop-${species.id}`} key={species.id}>
                 <div className="troop-vitrine" style={{ "--especie": COR_ESPECIE[species.id] } as React.CSSProperties}>
@@ -148,9 +144,6 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                     <span className="stars" aria-label={`${species.stars} de 5 de força`}>{stars(species.stars)}</span>
                   </div>
                   <p className="troop-role">{species.role} · {species.speedLabel}</p>
-                  <p><strong>{species.power}:</strong> {species.powerDescription}</p>
-                  <p className="weakness">{species.weakness}</p>
-                  <p className="troop-role">Freguês: {nomeDoFregues(species.id)}. Bate {Math.round((BALANCE.batalha.freguesDano - 1) * 100)}% mais forte nele.</p>
 
                   <label htmlFor={`work-${species.id}`}>
                     Trabalhando: <strong>{group.working}</strong> de {group.count}
@@ -166,16 +159,12 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                   />
                   <div className={`quick-row${aceso(`trabalhar-${species.id}`)}`} id={`trabalhar-${species.id}`}>
                     <button type="button" onClick={() => alocar({ [species.id]: { working: group.count } })}>Trabalhar todos</button>
-                    <button type="button" onClick={() => alocar({ [species.id]: { working: 0, standbyMode: "ready" } })}>Prontos p/ lutar</button>
-                    <button type="button" onClick={() => alocar({ [species.id]: { working: 0, standbyMode: "reserve" } })}>Reserva</button>
+                    <button type="button" onClick={() => alocar({ [species.id]: { working: 0, standbyMode: "reserve" } })}>Descansar</button>
                   </div>
                   <p className="standby-note">
-                    {group.count === 0 ? "Ainda não mora nenhum aqui." : readyCount === 0
-                      ? "Ninguém de prontidão: todo mundo trabalhando."
-                      : group.standbyMode === "ready"
-                        ? `${paraAtacar} de ${readyCount} prontos para atacar.`
-                        : `${readyCount} de reserva, descansando e comendo metade.`}
-                    {folgas.length > 0 && ` ${folgas.join(" ")}`}
+                    {group.count === 0 ? "Ainda não mora nenhum aqui." : parados === 0
+                      ? "Todo mundo trabalhando."
+                      : group.standbyMode === "reserve" ? `${parados} descansando e comendo metade.` : `${parados} sem fazer nada, só comendo.`}
                   </p>
 
                   <div className={`wb-treino${aceso(`treinar-${species.id}`)}`} id={`treinar-${species.id}`}>

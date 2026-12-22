@@ -62,7 +62,7 @@ describe("dias da ilha", () => {
 describe("festa", () => {
   test("o mapa para, mas a vila continua abrindo", () => {
     const g = noFim();
-    for (const acao of [{ tipo: "atacar", territorio: "t6", tropa: { galinha: 1 } }, { tipo: "guerra", ia: "encrenca" }]) {
+    for (const acao of [{ tipo: "atacar", territorio: "t6", bando: [] }, { tipo: "guerra", ia: "encrenca" }]) {
       expect(jogar(g, acao, T0).mensagem).toContain("festa");
     }
     fazer(g, { tipo: "construir", predio: "farm" });
@@ -70,7 +70,7 @@ describe("festa", () => {
   });
   test("uma luta em aberto termina antes da festa", () => {
     const g = noFim();
-    expect(temporadaAcabou({ ...g, battle: { territorio: "t6", marcha: null, enviados: { galinha: 1 }, reforcos: [], desde: T0.toISOString() } })).toBe(false);
+    expect(temporadaAcabou({ ...g, battle: { territorio: "t6", marcha: null, bando: [], opcoes: { gritos: 3, inimigo: { vida: 1, forca: 1 } }, gritos: [], visto: 0, desde: T0.toISOString() } })).toBe(false);
   });
   test("o placar conta terras, e a força desempata", () => {
     const g = noFim(5);

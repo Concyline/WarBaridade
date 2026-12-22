@@ -5,6 +5,7 @@ import {
   type ContatoDiplomatico, type GameWithWorld, type Recurso,
 } from "../core/diplomacy";
 import { answerProposal } from "../core/ai";
+import { AJUDA } from "../core/base";
 import type { Resources } from "../core/game";
 import { naUniao, terrasAMais } from "../core/leitura";
 import type { Acao } from "../core/jogada";
@@ -159,6 +160,8 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
           c.inimigos.length > 0 && `Em guerra com ${nomes(c.inimigos)}.`,
         ].filter(Boolean).join(" ")}
       </p>
+
+      {aliado && <p className="wb-nota"><strong>Ajuda nas suas lutas:</strong> {AJUDA[ia.personalidade]}</p>}
 
       <div className="wb-linha">
         <button type="button" className="wb-btn" aria-expanded={painel === "presentear"} onClick={() => abrir("presentear")}>Presentear</button>

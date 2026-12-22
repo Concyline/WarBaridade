@@ -5,7 +5,7 @@
  * Ordem de imports: diplomacy < leitura < ai.
  */
 import { BALANCE } from "./balance";
-import { fullStrength, hash, readyStrength, type GameWithWorld } from "./diplomacy";
+import { fullStrength, hash, type GameWithWorld } from "./diplomacy";
 import { calculateRates } from "./game";
 import { getAi, isBetrayed, JOGADOR, pactBetween, relation, territoriesOf, type PlayerId, type WorldState } from "./world";
 
@@ -23,16 +23,13 @@ export interface LeituraDoJogador {
   terras: number;
   /** Terras além do tolerado: é o que assusta os rivais. */
   aMais: number;
-  /** Bem mais fraco que a média dos rivais, mesmo com todo mundo de elmo. */
+  /** Bando bem mais fraco que a média da tropa dos rivais: falta treino. */
   fraco: boolean;
-  /** Tem tropa, mas quase ninguém ficou livre para defender. */
-  exposto: boolean;
   /** A comida acaba nos próximos turnos. */
   fome: boolean;
 }
 
-/** `emCasa` = força que ficou livre para defender neste turno. Quem saiu para atacar deixou o portão aberto. */
-export function lerJogador(g: GameWithWorld, emCasa = readyStrength(g, JOGADOR)): LeituraDoJogador {
+export function lerJogador(g: GameWithWorld): LeituraDoJogador {
   const w = g.world;
   const A = BALANCE.ia.ajuda;
   const total = fullStrength(g, JOGADOR);
@@ -42,7 +39,6 @@ export function lerJogador(g: GameWithWorld, emCasa = readyStrength(g, JOGADOR))
     terras: territoriesOf(w, JOGADOR).length,
     aMais: terrasAMais(w),
     fraco: total < media * A.fracoAbaixoDe,
-    exposto: emCasa < total * A.expostoAbaixoDe,
     fome: saldo < 0 && g.resources.comida <= -saldo * BALANCE.mundo.turnoMin * A.fomeEmTurnos,
   };
 }
@@ -65,7 +61,7 @@ export function topaUniao(w: WorldState, id: PlayerId): boolean {
 // ───────────────────────────── O motivo, em frase ─────────────────────────────
 
 export type Motivo =
-  | "crescendo" | "uniao" | "fraco" | "exposto" | "vinganca" | "traicao" | "guerra" | "ambicao" | "terraLivre"
+  | "crescendo" | "uniao" | "fraco" | "vinganca" | "traicao" | "guerra" | "ambicao" | "terraLivre"
   | "aliado" | "divisao" | "ajudaFraco" | "fomeCara" | "fomeBarata" | "amizade" | "alianca" | "paz" | "troca"
   | "cobranca" | "convivio" | "descanso" | "treino" | "medo" | "acordo";
 
@@ -80,8 +76,7 @@ const FRASES: Record<Motivo, readonly string[]> = {
     "Sozinho ninguém segura as suas {n} terras. Em bando, quem sabe.",
     "A reunião contra as suas {n} terras teve bolo e tudo.",
   ],
-  fraco: ["A sua tropa anda magrinha, e o cheiro de vitória fácil chegou longe.", "Viu pouca gente no seu muro e muita gente no lanche."],
-  exposto: ["Sua tropa saiu, e só ficou o espantalho no portão.", "Contou os elmos no seu portão. Deu para contar numa pata."],
+  fraco: ["O seu bando anda magrinho, e o cheiro de vitória fácil chegou longe.", "Viu os seus heróis treinando: treinando a soneca."],
   vinganca: ["Ainda não engoliu a última briga com {alvo}.", "Tem uma lista de vingança, e {alvo} está em primeiro."],
   traicao: ["{alvo} estava distraído demais. A tentação foi maior.", "Achou a letra miúda da aliança."],
   guerra: ["Está em guerra com {alvo} e não ia ficar tricotando.", "Guerra é guerra, e {alvo} estava logo ali."],
