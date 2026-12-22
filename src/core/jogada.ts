@@ -2,41 +2,46 @@
  * Jogadas: a porta única para mexer no save. O servidor (api/jogo.ts) e o modo local do navegador
  * chamam as mesmas duas funções:
  *
- *   emDia(state, agora)          // produção, filas e turnos do mundo até agora
+ *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo e cria o mundo
  *   jogar(state, acao, agora)    // emDia + uma ação do jogador, validada do zero
+ *
+ * O jogo é por turnos: o tempo da ilha só anda na ação "passarTurno". `agora` é a hora de verdade, e só serve para
+ * a luta ao vivo, para o presente do dia e para converter save antigo.
  *
  * `acao` vem do cliente e não é confiável: ele manda só o pedido, nunca o estado.
  *
  * Batalha em duas etapas, para a luta ser ao vivo na tela e o resultado ser do servidor:
- *   1. "atacar" ou "defender" guarda em state.battle quem foi e contra quem. O mundo para e espera.
+ *   1. "atacar" ou "defender" guarda em state.battle quem foi e contra quem. O turno não passa até ela acabar.
  *   2. a tela luta com lutaEmAndamento(state) e manda "luta" a cada poder e a cada poucos segundos. O save guarda os
  *      poderes e até onde a pessoa já viu: recarregar a página continua dali, não dá para ensaiar;
  *   3. "fecharBatalha" manda a lista completa. A luta é repetida aqui, com a mesma seed, e vale este resultado.
- *      Com `auto`, ou se a pessoa sumiu, a tropa usa os poderes sozinha do ponto em que parou.
+ *      Com `auto`, a tropa usa os poderes sozinha do ponto em que parou.
  *
- * Ordem de imports: game < balance < battle < descanso < (village, world < diplomacy < ai) < jogada.
+ * Ordem de imports: game < balance < (battle, turno) < descanso < (village, world < diplomacy < ai) < jogada.
  */
 import {
-  advanceWorld, answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, callGuard, comGuarda, ensureWorld, prepareAttack,
-  prepareDefense, type BatalhaPreparada,
+  answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, callGuard, comGuarda, ensureWorld, prepareAttack,
+  prepareDefense, runWorldTurn, type BatalhaPreparada,
 } from "./ai";
 import { BALANCE } from "./balance";
 import {
-  createBattle, drainEvents, forcaDoAbatimento, isOver, result, step, TICK_MS, triggerPower, troopSlots, troopStrength,
+  createBattle, drainEvents, forcaDoAbatimento, isOver, result, step, TICK_MS, triggerPower, troopSlots, troopStrength, vantagemDoFregues,
   type BattleState, type Lado, type RelatorioBatalha, type Tropa,
 } from "./battle";
-import { cansar, prontosPara, realocar } from "./descanso";
+import { cansar, prontosParaLutar, realocar } from "./descanso";
 import {
   askAllies, betrayAlly, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
   RECURSOS, splitReport, type GameWithWorld, type OfertaDeTroca, type Recurso, type Reforco,
 } from "./diplomacy";
 import {
-  applyProduction, buildingCost, calculateRates, dueJobs, getQueues, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES_IDS,
+  applyProduction, buildingCost, BUILDINGS, calculateRates, dueJobs, MAX_RESOURCE, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES, SPECIES_IDS,
   validateVillageName, villageNameError,
-  type BuildJob, type GameState, type PassoTutorial, type Resources, type SpeciesId, type TrainJob, type TroopMap,
+  type GameState, type PassoTutorial, type Resources, type SpeciesId, type TroopMap,
 } from "./game";
+import { aTurnos, relogio, TURNO_MS } from "./turno";
+import { contarLutas, diaDaIlha, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
 import { cancelJob, startBuilding, startTraining, trainCost } from "./village";
-import { getTerritory, type PlayerId, type Territorio } from "./world";
+import { dayOrNight, getTerritory, type Noticia, type PlayerId, type Territorio } from "./world";
 
 // ───────────────────────────── Tipos públicos ─────────────────────────────
 
@@ -65,6 +70,10 @@ export interface ComandoDeBatalha {
 
 export type Acao =
   | { tipo: "renomear"; nome: string }
+  | { tipo: "passarTurno" }
+  /** Na festa: pega o prêmio e começa a temporada seguinte. */
+  | { tipo: "novaTemporada" }
+  | { tipo: "presenteDoDia" }
   | { tipo: "alocar"; tropa: TroopMap }
   | { tipo: "construir"; predio: string }
   | { tipo: "treinar"; especie: SpeciesId; quantidade: number }
@@ -108,25 +117,58 @@ export interface Resultado {
   desfecho?: Desfecho;
 }
 
-// ───────────────────────────── Relógio ─────────────────────────────
+// ───────────────────────────── Relógio e turno ─────────────────────────────
 
-/** Leva a vila e o mundo até `agora`. `mudou` = aconteceu algo que vale gravar, além da produção. */
+/** Deixa o save pronto para jogar. O tempo da ilha não anda aqui. `mudou` = vale gravar. */
 export function emDia(state: GameState, agora: Date = new Date()): { state: GameState; mudou: boolean } {
-  let mudou = dueJobs(state, agora).length > 0;
-  let g = applyProduction(state, agora);
-  if (!g.villageName) return { state: g, mudou }; // o mundo só nasce depois do nome
-  if (!hasWorld(g)) {
-    g = ensureWorld(g, { now: agora });
-    mudou = true;
+  const g = aTurnos(state, agora);
+  // O mundo só nasce depois do nome.
+  const pronto = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
+  return { state: pronto, mudou: pronto !== state };
+}
+
+/** A vila entrega o que produziu e o que ficou pronto, e depois cada rival faz a jogada dele. */
+function passarTurno(g: GameWithWorld): Resultado {
+  const fim = new Date(relogio(g).getTime() + TURNO_MS);
+  const prontos = dueJobs(g, fim);
+  // Marcha que chega na virada pega a vila como ela está agora: quem já lutou neste turno não defende.
+  const { state: virou, eventos } = runWorldTurn(applyProduction(g, fim), prontosParaLutar(g));
+  const quantas = (tipo: Noticia["tipo"]) => eventos.filter((n) => n.tipo === tipo).length;
+  const state = contarLutas(virou, quantas("defesa"), quantas("perda"));
+
+  const novidades = prontos.flatMap((job) =>
+    "building" in job ? [`${BUILDINGS.find((b) => b.id === job.building)!.name} no nível ${state.buildings[job.building]}`] : []);
+  for (const { id, name } of SPECIES) {
+    const n = prontos.filter((job) => "species" in job && job.species === id).length;
+    if (n > 0) novidades.push(`${n} ${name}`);
   }
-  if (g.battle) {
-    const limite = Date.parse(g.battle.desde) + BALANCE.batalhaEsperaMin * 60_000;
-    if (agora.getTime() < limite) return { state: g, mudou };
-    g = fecharBatalha(g as GameWithWorld, { auto: true }, agora).state;
-    mudou = true;
-  }
-  const mundo = advanceWorld(g, agora);
-  return { state: mundo.state, mudou: mudou || mundo.turnos > 0 };
+  if (temporadaAcabou(state)) return { state: passarDe(state, "turno"), ok: true, mensagem: "Acabou a temporada! A ilha inteira está em festa." };
+  const dia = diaDaIlha(state.world);
+  const virada = dia === diaDaIlha(g.world) ? "" : dia === BALANCE.temporada.dias ? " É o último dia da temporada!" : ` Começou o dia ${dia} da ilha.`;
+  return {
+    state: passarDe(state, "turno"), ok: true,
+    mensagem: `Turno ${state.world.turno}, ${dayOrNight(state.world) === "dia" ? "de dia" : "de noite"}. ` +
+      (novidades.length > 0 ? `Ficou pronto: ${novidades.join(", ")}.` : "A vila produziu e os rivais jogaram.") + virada,
+  };
+}
+
+function novaTemporada(g: GameWithWorld): Resultado {
+  const state = proximaTemporada(g);
+  return { state, ok: true, mensagem: `Começou a temporada ${temporadaDe(state.world).numero}! Mapa novo, vila de sempre.` };
+}
+
+/** O presente por voltar ao jogo já pode ser pego? */
+export function presentePronto(state: GameState, agora: Date): boolean {
+  const passou = agora.getTime() - Date.parse(state.presenteEm ?? "");
+  // Presente "no futuro" é relógio que voltou atrás: não vale um segundo.
+  return !Number.isFinite(passou) || passou >= BALANCE.presenteDoDia.horas * 3_600_000;
+}
+
+function presenteDoDia(g: GameState, agora: Date): Resultado {
+  if (!presentePronto(g, agora)) return nao(g, "O presente de hoje já foi. Amanhã a coruja traz outro.");
+  const { recursos } = BALANCE.presenteDoDia;
+  const resources = Object.fromEntries(RECURSOS.map((r) => [r, Math.min(MAX_RESOURCE, g.resources[r] + recursos[r])])) as unknown as Resources;
+  return { state: { ...g, resources, presenteEm: agora.toISOString() }, ok: true, mensagem: "Que bom que você voltou! A vila juntou um presentinho." };
 }
 
 // ───────────────────────────── Batalha ─────────────────────────────
@@ -137,7 +179,7 @@ function prepararPendente(g: GameWithWorld, b: BatalhaPendente): BatalhaPreparad
   const p = b.marcha === null
     ? prepareAttack(g, b.territorio, b.enviados, b.reforcos)
     : prepareDefense(g, b.marcha, b.enviados, b.reforcos);
-  // Vale a fome de quando a luta começou: o cofre continua andando enquanto a pessoa luta.
+  // Vale a fome de quando a luta começou: dá para mexer na vila enquanto a luta espera.
   return { ...p, opcoes: { ...p.opcoes, famintos: b.fome ? [ladoDoJogador(b)] : [] } };
 }
 
@@ -260,9 +302,11 @@ function fecharBatalha(g: GameWithWorld, pedido: Fecho, agora: Date): Resultado 
       guarda = { ...getTerritory(state.world, b.territorio).guarnicao };
       for (const id of SPECIES_IDS) lutaram[id] = (lutaram[id] ?? 0) + relatorio.capturados[id] - (guarda[id] ?? 0);
     }
-    state = cansar(state, lutaram, agora);
-  }
-  if (relatorio.vencedor === lado) state = passarDe(state, "batalhar");
+    state = cansar(state, lutaram);
+  } else state = cansar(state, meu.defesa.sobreviventes);
+  const venceu = relatorio.vencedor === lado;
+  state = contarLutas(state, venceu ? 1 : 0, venceu ? 0 : 1);
+  if (venceu) state = passarDe(state, "batalhar");
   const desfecho: Desfecho = {
     lado, territorio: b.territorio, relatorio, meu, aliados, quando: agora.toISOString(),
     ...(guarda && troopSlots(guarda) > 0 ? { guarda } : {}),
@@ -284,6 +328,7 @@ export function preverRisco(p: BatalhaPreparada, lado: Lado): Previsao {
   const forca = (l: Lado) => Math.round(
     troopStrength(p[l], diaOuNoite) *
     forcaDoAbatimento(p.opcoes, l) *
+    vantagemDoFregues(p[l], p[l === "ataque" ? "defesa" : "ataque"]) *
     (l === "defesa" && terreno === "forte" ? BALANCE.mundo.forteVale : 1),
   );
   const minhaForca = forca(lado);
@@ -323,23 +368,6 @@ const noMinimo = (r: Resources, custo: Resources): Resources => ({
   patacas: Math.max(r.patacas, custo.patacas), madeira: Math.max(r.madeira, custo.madeira), comida: Math.max(r.comida, custo.comida),
 });
 
-/** Primeira obra e primeiro treino do tutorial: o primeiro da fila sai logo e os outros adiantam junto. */
-function apressar<T extends BuildJob | TrainJob>(fila: T[]): T[] {
-  const primeiro = fila[0];
-  if (!primeiro) return fila;
-  const mover = (iso: string, ms: number) => new Date(Date.parse(iso) - ms).toISOString();
-  const ganho = Math.max(0, Date.parse(primeiro.endsAt) - Date.parse(primeiro.startsAt) - BALANCE.tutorial.prontoEmSegundos * 1_000);
-  return fila.map((job, i) => ({ ...job, startsAt: i === 0 ? job.startsAt : mover(job.startsAt, ganho), endsAt: mover(job.endsAt, ganho) }));
-}
-
-function depoisDe(g: GameState, passo: "construir" | "treinar"): GameState {
-  if (passoAtual(g) !== passo) return g;
-  const filas = getQueues(g);
-  const rapida = g.tutorial!.revisao ? filas
-    : passo === "construir" ? { ...filas, build: apressar(filas.build) } : { ...filas, train: apressar(filas.train) };
-  return passarDe({ ...g, queues: rapida }, passo);
-}
-
 // ───────────────────────────── Ações ─────────────────────────────
 
 type Pedido = Record<string, unknown>;
@@ -347,9 +375,9 @@ type NoMapa = (g: GameWithWorld, a: Pedido, agora: Date) => Resultado;
 
 const nao = (state: GameState, mensagem: string): Resultado => ({ state, ok: false, mensagem });
 
-function lerMarcha(g: GameState, raw: unknown, luta: Lado): Tropa | string {
+function lerMarcha(g: GameState, raw: unknown): Tropa | string {
   const pedido = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<SpeciesId, unknown>>;
-  const prontos = prontosPara(g, luta);
+  const prontos = prontosParaLutar(g);
   const marcha: Tropa = {};
   for (const id of SPECIES_IDS) {
     const n = pedido[id] ?? 0;
@@ -374,26 +402,26 @@ function lerOferta(raw: unknown): OfertaDeTroca {
 }
 
 const NA_VILA = {
-  alocar(g: GameState, a: Pedido, agora: Date): Resultado {
+  alocar(g: GameState, a: Pedido): Resultado {
     const troops = parseTroopAllocation(a.tropa, g.troops);
     if (!troops) return nao(g, "A tropa mudou. Confira quem trabalha e tente de novo.");
     const naLuta = g.battle?.enviados ?? {};
     if (SPECIES_IDS.some((id) => troops[id].working > g.troops[id].working && troops[id].working > troops[id].count - (naLuta[id] ?? 0))) {
       return nao(g, "Quem está na batalha não segura enxada. Espere a luta acabar.");
     }
-    const novo = realocar(g, troops, agora);
+    const novo = realocar(g, troops);
     const aprendeu = trabalhando(troops) >= Math.min(BALANCE.tutorial.trabalhando, total(troops));
     return { state: aprendeu ? passarDe(novo, "trabalhar") : novo, ok: true, mensagem: "" };
   },
-  construir(g: GameState, a: Pedido, agora: Date): Resultado {
-    const r = startBuilding(g, a.predio, agora);
-    return r.ok ? { ...r, state: depoisDe(r.state, "construir") } : r;
+  construir(g: GameState, a: Pedido): Resultado {
+    const r = startBuilding(g, a.predio);
+    return r.ok ? { ...r, state: passarDe(r.state, "construir") } : r;
   },
-  treinar(g: GameState, a: Pedido, agora: Date): Resultado {
-    const r = startTraining(g, a.especie, a.quantidade ?? 1, agora);
-    return r.ok ? { ...r, state: depoisDe(r.state, "treinar") } : r;
+  treinar(g: GameState, a: Pedido): Resultado {
+    const r = startTraining(g, a.especie, a.quantidade ?? 1);
+    return r.ok ? { ...r, state: passarDe(r.state, "treinar") } : r;
   },
-  cancelar: (g: GameState, a: Pedido, agora: Date): Resultado => cancelJob(g, a.id, agora),
+  cancelar: (g: GameState, a: Pedido): Resultado => cancelJob(g, a.id),
   tutorial(g: GameState, a: Pedido): Resultado {
     const ok = (state: GameState): Resultado => ({ state, ok: true, mensagem: "" });
     if (a.ir === "pular") return ok({ ...g, tutorial: { passo: "fim", revisao: true } });
@@ -417,11 +445,14 @@ const comChefe = (fazer: (g: GameWithWorld, ia: PlayerId, a: Pedido) => Resultad
 
 /** Precisam do mundo parado: nenhuma vale no meio de uma batalha. */
 const NO_MAPA: Record<string, NoMapa> = {
+  passarTurno: (g) => passarTurno(g),
+  novaTemporada: (g) => novaTemporada(g),
+  presenteDoDia: (g, _, agora) => presenteDoDia(g, agora),
   atacar(g, a, agora) {
     const territorio = String(a.territorio);
     const motivo = attackStatus(g, territorio);
     if (motivo) return nao(g, motivo);
-    const enviados = lerMarcha(g, a.tropa, "ataque");
+    const enviados = lerMarcha(g, a.tropa);
     if (typeof enviados === "string") return nao(g, enviados);
     const reforcos = askAllies(g, { tipo: "ataque", territorioId: territorio, enviados }).flatMap((r) => r.reforco ?? []);
     return comecar(g, { territorio, marcha: null, enviados, reforcos, desde: agora.toISOString() });
@@ -429,7 +460,7 @@ const NO_MAPA: Record<string, NoMapa> = {
   defender(g, a, agora) {
     const m = g.world.marchas.find((item) => item.id === a.marcha);
     if (!m) return nao(g, "Essa marcha já foi embora.");
-    const enviados = lerMarcha(g, a.tropa, "defesa");
+    const enviados = lerMarcha(g, a.tropa);
     if (typeof enviados === "string") return nao(g, enviados);
     const reforcos = askAllies(g, { tipo: "defesa", marchaId: m.id }).flatMap((r) => r.reforco ?? []);
     return comecar(g, { territorio: m.alvo, marcha: m.id, enviados, reforcos, desde: agora.toISOString() });
@@ -450,6 +481,9 @@ const NO_MAPA: Record<string, NoMapa> = {
   trair: comChefe((g, ia) => conversou(betrayAlly(g, ia))),
 };
 
+/** As únicas jogadas de mapa que valem depois do último turno. */
+const NA_FESTA: readonly string[] = ["novaTemporada"];
+
 const comecar = (g: GameWithWorld, battle: BatalhaPendente): Resultado =>
   ({
     state: { ...g, battle: { ...battle, ...(calculateRates(g).hunger ? { fome: true } : {}) } }, ok: true, mensagem: `${getTerritory(g.world, battle.territorio).nome}: às armas!`,
@@ -461,7 +495,7 @@ const conversou = ({ state, ok, mensagem, dica }: Resultado): Resultado =>
 
 const tem = (tabela: object, tipo: string) => Object.prototype.hasOwnProperty.call(tabela, tipo);
 
-/** Põe tudo em dia e faz uma jogada. Não altera o state recebido e nunca confia em `acao`. */
+/** Faz uma jogada. Não altera o state recebido e nunca confia em `acao`. */
 export function jogar(state: GameState, acao: unknown, agora: Date = new Date()): Resultado {
   const g = emDia(state, agora).state;
   const a = (acao && typeof acao === "object" ? acao : {}) as Pedido;
@@ -472,7 +506,7 @@ export function jogar(state: GameState, acao: unknown, agora: Date = new Date())
     if (!nome) return nao(g, villageNameError(String(a.nome ?? "")) ?? "Esse nome não dá.");
     return { state: emDia({ ...g, villageName: nome }, agora).state, ok: true, mensagem: `Vida longa a ${nome}!` };
   }
-  if (tem(NA_VILA, tipo)) return NA_VILA[tipo as keyof typeof NA_VILA](g, a, agora);
+  if (tem(NA_VILA, tipo)) return NA_VILA[tipo as keyof typeof NA_VILA](g, a);
   if (!hasWorld(g)) return nao(g, "Primeiro dê um nome para a sua vila.");
 
   if (tipo === "fecharBatalha") {
@@ -483,6 +517,9 @@ export function jogar(state: GameState, acao: unknown, agora: Date = new Date())
   if (tipo === "luta") return marcarLuta(g, a, agora);
   if (!tem(NO_MAPA, tipo)) return nao(g, "Não entendi o pedido.");
   if (g.battle) return nao(g, "Tem uma batalha acontecendo! Termine a luta primeiro.");
+  if (temporadaAcabou(g) !== NA_FESTA.includes(tipo) && tipo !== "presenteDoDia") {
+    return nao(g, temporadaAcabou(g) ? "A temporada acabou e a ilha está em festa. Comece a próxima!" : "A festa é só no fim da temporada.");
+  }
   try {
     return NO_MAPA[tipo]!(g, a, agora);
   } catch (erro) {

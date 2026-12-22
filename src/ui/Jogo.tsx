@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { audio } from "../audio/audio";
+import { BALANCE } from "../core/balance";
+import { hasWorld } from "../core/diplomacy";
 import { calculateRates, type GameState } from "../core/game";
 import { ladoDoJogador, lutaEmAndamento, passoAtual, type Acao, type ComandoDeBatalha } from "../core/jogada";
-import { getTerritory, JOGADOR } from "../core/world";
+import { diaDaIlha, temporadaAcabou, turnosQueFaltam } from "../core/temporada";
+import { dayOrNight, getTerritory, JOGADOR, type Noticia, type WorldState } from "../core/world";
 import logo from "../../img/logo.webp";
 import { BatalhaAoVivo } from "./BatalhaAoVivo";
 import { NameVillageScreen } from "./Entrada";
+import { Festa } from "./Festa";
 import { Icone } from "./Icone";
 import { MapaDeGuerra } from "./MapaDeGuerra";
 import { MenuInicial } from "./MenuInicial";
@@ -14,7 +18,7 @@ import { Relatorio } from "./Relatorio";
 import type { PublicUser, RespostaDoJogo } from "./servico";
 import { TelaAldeia } from "./TelaAldeia";
 import { TelaDiplomacia } from "./TelaDiplomacia";
-import { formatNumber, formatRate } from "./textos";
+import { emTurnos, formatNumber, formatRate } from "./textos";
 import { GuiaDoTutorial } from "./Tutorial";
 import { useJogo } from "./useJogo";
 import "./jogo.css";
@@ -56,7 +60,6 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   }, [aviso]);
 
   const game = jogo?.game;
-  useNoticias(game, setAviso);
 
   const irPara = useCallback((nova: Aba) => {
     setAba(nova);
@@ -82,7 +85,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     );
   }
 
-  const { vivo, agir } = jogo;
+  const { agir } = jogo;
 
   /** Faz a jogada, mostra a frase que veio e toca o som certo. */
   async function jogada(acao: Acao): Promise<RespostaDoJogo | null> {
@@ -94,6 +97,22 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     if (!r.ok) audio.efeito("negado");
     if (r.mensagem && !r.desfecho) setAviso({ texto: r.mensagem, dica: r.dica, ruim: !r.ok });
     return r;
+  }
+
+  async function passarTurno() {
+    const r = await agir({ tipo: "passarTurno" });
+    if (!r) return audio.efeito("negado");
+    if (r.ok && hasWorld(r.state) && temporadaAcabou(r.state)) { // a tela da festa já conta tudo
+      audio.efeito("vitoria");
+      setAviso(null);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const nova = r.ok && r.state.world ? noticiaParaMim(r.state.world) : undefined;
+    audio.efeito(!r.ok ? "negado" : nova ? "aviso" : "moeda");
+    setAviso(nova
+      ? { texto: nova.texto, dica: r.mensagem, ruim: RUINS.includes(nova.tipo) }
+      : { texto: r.mensagem, ruim: !r.ok });
   }
 
   async function fechar(como: Fecho) {
@@ -138,9 +157,11 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   // O relatório mora no save: aparece mesmo se a luta terminou sozinha ou se a resposta se perdeu.
   const guardado = jogo.game.ultimoDesfecho;
   const desfecho = !batalha && guardado && guardado.quando !== lido ? guardado : null;
-  const rates = calculateRates(vivo);
+  const rates = calculateRates(jogo.game);
   const marchas = jogo.game.world?.marchas.length ?? 0;
   const propostas = jogo.game.world?.propostas.length ?? 0;
+
+  const festa = !desfecho && hasWorld(jogo.game) && temporadaAcabou(jogo.game) ? jogo.game : null;
 
   let tela;
   if (batalha && luta) {
@@ -194,6 +215,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         }}
       />
     );
+  } else if (festa) {
+    tela = <Festa game={festa} ocupado={jogo.ocupado} onComecar={() => void jogada({ tipo: "novaTemporada" }).then((r) => r?.ok && irPara("mapa"))} />;
   } else if (aba === "mapa" && jogo.game.world) {
     tela = (
       <MapaDeGuerra
@@ -218,7 +241,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   const emLuta = Boolean(batalha && luta);
   return (
-    <main className={`game-page wb-jogo${passo === "fim" || emLuta || desfecho ? "" : " com-guia"}`}>
+    <main className={`game-page wb-jogo${passo === "fim" || emLuta || desfecho || festa ? "" : " com-guia"}`}>
       <div className="wb-topo">
       <header className="topbar">
         <img className="topo-logo" src={logo} alt="WarBaridade" width={957} height={372} />
@@ -226,12 +249,12 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         <div className="resource-bar" aria-label="Recursos da vila">
           <span className="resource-pill coin-pill">
             <Icone nome="patacas" />
-            <span><strong>{formatNumber(vivo.resources.patacas)}</strong><small><span className="recurso-nome">Patacas · </span>{formatRate(rates.patacas)}</small></span>
+            <span><strong>{formatNumber(jogo.game.resources.patacas)}</strong><small><span className="recurso-nome">Patacas · </span>{formatRate(rates.patacas)}</small></span>
           </span>
-          <span className="resource-pill"><Icone nome="madeira" /><span><strong>{formatNumber(vivo.resources.madeira)}</strong><small><span className="recurso-nome">Madeira · </span>{formatRate(rates.madeira)}</small></span></span>
+          <span className="resource-pill"><Icone nome="madeira" /><span><strong>{formatNumber(jogo.game.resources.madeira)}</strong><small><span className="recurso-nome">Madeira · </span>{formatRate(rates.madeira)}</small></span></span>
           <span className={`resource-pill ${rates.comida < 0 ? "danger" : ""}`}>
             <Icone nome="comida" />
-            <span><strong>{formatNumber(vivo.resources.comida)}</strong><small><span className="recurso-nome">Comida · </span>{formatRate(rates.comida)}</small></span>
+            <span><strong>{formatNumber(jogo.game.resources.comida)}</strong><small><span className="recurso-nome">Comida · </span>{formatRate(rates.comida)}</small></span>
           </span>
         </div>
 
@@ -241,12 +264,25 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         </div>
       </header>
 
-      {!emLuta && !desfecho && (
+      {!emLuta && !desfecho && !festa && (
+        <div className="wb-comando">
         <nav className="wb-abas" aria-label="Telas do jogo">
           <Botao aba="aldeia" atual={aba} onClick={irPara}>Aldeia</Botao>
           <Botao aba="mapa" atual={aba} onClick={irPara} conta={marchas} dica="marchas contra você">Mapa</Botao>
           <Botao aba="diplomacia" atual={aba} onClick={irPara} conta={propostas} dica="propostas">Diplomacia</Botao>
         </nav>
+        {jogo.game.world && (
+          <div className="wb-turno">
+            <span>
+              Dia {diaDaIlha(jogo.game.world)} de {BALANCE.temporada.dias}, {dayOrNight(jogo.game.world) === "dia" ? "de dia" : "de noite"}.{" "}
+              <small>Festa em {emTurnos(turnosQueFaltam(jogo.game.world))}</small>
+            </span>
+            <button type="button" id="passar-turno" className={`wb-btn forte${passo === "turno" ? " wb-alvo" : ""}`} disabled={jogo.ocupado || Boolean(batalha)} onClick={() => void passarTurno()}>
+              Passar o turno
+            </button>
+          </div>
+        )}
+        </div>
       )}
       </div>
 
@@ -269,9 +305,9 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         </div>
       )}
 
-      {!emLuta && !desfecho && (
+      {!emLuta && !desfecho && !festa && (
         <GuiaDoTutorial
-          game={vivo}
+          game={jogo.game}
           aba={aba}
           ocupado={jogo.ocupado}
           onAba={irPara}
@@ -302,18 +338,9 @@ function Botao({ aba, atual, onClick, conta = 0, dica, children }: {
   );
 }
 
-/** Avisa quando uma IA faz algo com o jogador enquanto ele está na tela. */
-function useNoticias(game: GameState | undefined, avisar: (aviso: Aviso) => void) {
-  const visto = useRef<number | null>(null);
-  useEffect(() => {
-    const w = game?.world;
-    if (!w) return;
-    const antes = visto.current;
-    visto.current = w.turno;
-    if (antes === null || w.turno <= antes) return;
-    const nova = w.noticias.find((n) => n.turno > antes && n.quem !== JOGADOR && n.alvo === JOGADOR);
-    if (!nova) return;
-    audio.efeito("aviso");
-    avisar({ texto: nova.texto, ruim: ["marcha", "perda", "guerra", "traicao"].includes(nova.tipo) });
-  }, [game, avisar]);
+/** A notícia mais importante para o jogador no turno que acabou de passar. */
+function noticiaParaMim(w: WorldState): Noticia | undefined {
+  const minhas = w.noticias.filter((n) => n.turno === w.turno && n.quem !== JOGADOR && n.alvo === JOGADOR);
+  return minhas.find((n) => RUINS.includes(n.tipo)) ?? minhas[0];
 }
+const RUINS: Array<Noticia["tipo"]> = ["uniao", "marcha", "perda", "guerra", "traicao"];

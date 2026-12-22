@@ -52,6 +52,12 @@
 .wb-faixa { max-width: 1256px; margin: 12px auto 0; padding: 8px 14px; border: 2px solid var(--traco); border-radius: 10px; background: #fff0c2; color: var(--tinta); font-weight: 700; }
 .wb-faixa.ruim { background: #a8322a; color: #fff; }
 .wb-abas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 1256px; margin: 0 auto; padding: 0 clamp(8px, 3vw, 32px); }
+/* Abas e botão do turno na mesma linha; no celular, o turno desce para a linha de baixo. */
+.wb-comando { display: flex; flex-wrap: wrap; align-items: end; gap: 0 12px; max-width: 1256px; margin: 0 auto; padding: 0 clamp(8px, 3vw, 32px); }
+.wb-comando .wb-abas { flex: 1 1 340px; margin: 0; padding: 0; }
+.wb-turno { flex: 1 0 auto; display: flex; align-items: center; justify-content: end; gap: 12px; padding: 4px 0; color: #ffeec6; font-weight: 700; }
+.wb-turno small { display: block; font-weight: 600; opacity: .85; }
+.wb-presente { align-items: center; justify-content: center; margin-bottom: 8px; }
 .wb-abas button { position: relative; min-height: 44px; margin-top: 4px; border: 2px solid var(--traco); border-bottom: 0; border-radius: 12px 12px 0 0; background: linear-gradient(180deg, #8a5a33, #6b4226); color: #ffeec6; font-family: var(--titulo); font-size: 1.08rem; cursor: pointer; box-shadow: inset 0 2px 0 #ffffff33; }
 .wb-abas button:hover { filter: brightness(1.12); }
 .wb-abas button[aria-current] { margin-top: 0; background: var(--pergaminho); color: var(--tinta); box-shadow: inset 0 3px 0 #f2b63d; }
@@ -70,7 +76,8 @@
 .wb-colunas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 20px; margin: 14px 0; }
 
 /* Aviso que aparece e some */
-.wb-aviso { position: fixed; z-index: 60; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-start; width: min(520px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 3px solid var(--traco); border-left: 12px solid #3f7d3a; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 6px 20px #0006; animation: wb-desce .3s cubic-bezier(.3,1.6,.6,1); }
+/* Abaixo do topo, para não tampar os recursos que acabaram de entrar no turno. */
+.wb-aviso { position: fixed; z-index: 60; top: 138px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-start; width: min(520px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; border: 3px solid var(--traco); border-left: 12px solid #3f7d3a; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 6px 20px #0006; animation: wb-desce .3s cubic-bezier(.3,1.6,.6,1); }
 @keyframes wb-desce { from { transform: translate(-50%, -30px); opacity: 0; } }
 .wb-aviso.ruim { border-color: #a8322a; }
 .wb-aviso div { flex: 1; }
@@ -173,6 +180,7 @@
 .wb-campo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; font-weight: 700; }
 .wb-campo select { min-height: 44px; margin-left: 4px; font: inherit; }
 .wb-jornal li { margin: 4px 0; }
+.wb-jornal .wb-nota { display: block; }
 
 @media (max-width: 560px) {
   .wb-guia { right: 12px; }
@@ -183,6 +191,8 @@
   .wb-luta .wb-poder { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px; font-size: .82rem; line-height: 1.1; text-align: center; }
   .wb-poder strong { font-size: .86rem; }
   .topo-logo { width: 112px; }
+  .wb-comando .wb-turno { order: -1; padding-bottom: 0; }
+  .wb-aviso { top: 222px; }
   .wb-relatorio-festa .retrato { zoom: .56; }
   .wb-faixa { margin-inline: 12px; }
   .wb-abas button { font-size: .98rem; }
@@ -194,3 +204,7 @@
   .wb-fila progress { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .wb-alvo, .wb-btn.jogar, .wb-logo img, .wb-poder.pronto, .wb-aviso { animation: none; } }
+
+/* Nome comprido na lista não pode alargar a página no celular. */
+.cena-lista select { max-width: 100%; min-width: 0; }
+.cena-ficha .cena-tropa { flex-wrap: wrap; max-width: 100%; }

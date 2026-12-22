@@ -30,7 +30,7 @@ export interface Territorio {
   y: number;
   /** Capital é segura: nunca muda de dono nem pode ser atacada. */
   capital: boolean;
-  /** 1 (perto do jogador, fácil) a 5 (longe, difícil). Capital = 0. */
+  /** 1 (perto da vila do jogador, fácil) a 5 (longe de todas as capitais, difícil). Capital = 0. */
   nivel: number;
   terreno: Terreno;
   /** null = terra sem dono, defendida por bichos da região. */
@@ -43,6 +43,8 @@ export interface Territorio {
   saque: Resources;
   /** Ids dos territórios que fazem fronteira. */
   vizinhos: string[];
+  /** Passagem: fica no caminho mais curto entre a vila do jogador e os rivais. Quem manda nela vê a marcha antes. */
+  passagem?: boolean;
 }
 
 export interface PlayerIA {
@@ -58,7 +60,7 @@ export interface PlayerIA {
   predios: Buildings;
   /** O que esta IA acha de cada player, de -100 a 100. */
   opiniao: Record<PlayerId, number>;
-  /** Turno da próxima decisão política (atacar, propor, trair). */
+  /** Antes deste turno ela não ataca nem trai: a tropa está se ajeitando do último ataque. */
   agirNoTurno: number;
   /** A vila está em obra até este turno. */
   obraAteTurno: number;
@@ -85,22 +87,27 @@ export interface Marcha {
   tropa: Tropa;
   chegaNoTurno: number;
   motivo: "ambicao" | "vinganca" | "traicao";
+  /** Sócios da união que mandaram bichos junto. Já estão somados em `tropa`. */
+  socios?: Array<{ ia: PlayerId; tropa: Tropa }>;
 }
 
 /** Acordo que uma IA ofereceu ao jogador. `oferece` já saiu do cofre da IA e volta se não der certo. */
 export interface Proposta {
   id: number;
   ia: PlayerId;
-  tipo: "alianca" | "paz" | "troca" | "cobranca";
+  tipo: "alianca" | "paz" | "troca" | "cobranca" | "divisao";
   oferece: Resources;
   pede: Resources;
   expiraNoTurno: number;
   texto: string;
+  /** Só na divisão: a terra que o aliado pede. */
+  terra?: string;
 }
 
 export type TipoNoticia =
   | "conquista" | "ataqueFalhou" | "marcha" | "defesa" | "perda" | "alianca" | "fimAlianca" | "guerra"
-  | "paz" | "traicao" | "presente" | "proposta" | "troca" | "amizade" | "reforco";
+  | "paz" | "traicao" | "presente" | "proposta" | "troca" | "amizade" | "reforco"
+  | "uniao" | "acordo" | "rotina";
 
 export interface Noticia {
   turno: number;
@@ -110,6 +117,8 @@ export interface Noticia {
   quem: PlayerId;
   alvo: PlayerId | null;
   territorio: string | null;
+  /** Por que o chefe fez isso, em frase pronta. */
+  porque?: string;
 }
 
 /** Traição ainda fresca: enquanto durar, a vítima luta com vantagem contra o traidor e não aceita paz. */
@@ -130,6 +139,8 @@ export interface AgendaDiplomatica {
   trocaAteTurno: number;
   /** Até quando a tropa dela descansa do último reforço. */
   ajudaAteTurno: number;
+  /** Até quando ela não puxa conversa de novo (proposta ou presente). */
+  conversaAteTurno?: number;
 }
 
 export interface WorldState {
@@ -138,7 +149,7 @@ export interface WorldState {
   /** Estado interno do sorteio. */
   rng: number;
   turno: number;
-  /** Momento real do último turno processado (ISO). */
+  /** Hora da ilha no último turno (ISO). */
   ultimoTurnoEm: string;
   territorios: Territorio[];
   ias: PlayerIA[];
@@ -157,6 +168,18 @@ export interface WorldState {
   /** Ausentes em mundos salvos antes da diplomacia; nascem no primeiro uso. */
   traicoes?: Traicao[];
   agenda?: Record<PlayerId, AgendaDiplomatica>;
+  /** Última união dos rivais contra o jogador. Vale até `ateTurno`. */
+  uniao?: { membros: PlayerId[]; ateTurno: number };
+  /** Ausente = primeira temporada, sem luta contada. Leia com temporadaDe (temporada.ts). */
+  temporada?: Temporada;
+}
+
+export interface Temporada {
+  /** 1 = a primeira. */
+  numero: number;
+  /** Lutas do jogador nesta temporada, no ataque e na defesa. */
+  vitorias: number;
+  derrotas: number;
 }
 
 export interface Ponto {
@@ -177,6 +200,10 @@ const NOMES = [
   "Morro do Mel", "Porto Furado", "Pedra Rachada", "Pico do Rosnado", "Lagoa do Soluço", "Bosque da Coceira",
   "Ladeira do Tombo", "Poço do Eco", "Campina do Bocejo", "Barranco da Vergonha", "Gruta do Pum",
   "Curva do Tropeço", "Planície da Lã", "Moinho Torto", "Serra do Arrepio", "Charco do Tamanco",
+  "Vau da Canela Fria", "Horta do Ronronado", "Beco do Cochicho", "Lajedo do Escorregão", "Toca da Meia Perdida",
+  "Mirante do Bico", "Várzea do Chulé", "Trilha do Resmungo", "Clareira do Pijama", "Penhasco do Ai Ai Ai",
+  "Riacho da Risada", "Campo do Pé Trocado", "Morro da Preguiça", "Mata do Cafuné", "Pântano do Tchibum",
+  "Colina da Fofoca",
 ] as const;
 
 // ───────────────────────────── Sorteio ─────────────────────────────
@@ -289,17 +316,18 @@ const CANTOS: readonly Ponto[] = [{ x: 420, y: 110 }, { x: 420, y: 590 }, { x: 8
  * Garante: tudo ligado, o jogador começa com 2 ou mais vizinhos sem dono, capitais nunca se encostam
  * e cada IA começa com a mesma quantidade de terras.
  */
-export function generateMap(w: ComRng, vagas: readonly VagaDeIA[]): Territorio[] {
+/** `nivelAMais` sobe a dificuldade de toda terra (temporadas seguintes). */
+export function generateMap(w: ComRng, vagas: readonly VagaDeIA[], nivelAMais = 0): Territorio[] {
   const M = BALANCE.mundo.mapa;
   if (vagas.length > CANTOS.length) throw new RangeError(`O mapa aceita até ${CANTOS.length} players de IA.`);
   for (let tentativa = 0; tentativa < M.tentativas; tentativa++) {
-    const mapa = tentarMapa(w, vagas);
+    const mapa = tentarMapa(w, vagas, nivelAMais);
     if (mapa) return mapa;
   }
   throw new Error("Não consegui gerar um mapa válido. Confira BALANCE.mundo.mapa.");
 }
 
-function tentarMapa(w: ComRng, vagas: readonly VagaDeIA[]): Territorio[] | null {
+function tentarMapa(w: ComRng, vagas: readonly VagaDeIA[], nivelAMais: number): Territorio[] | null {
   const M = BALANCE.mundo.mapa;
   const perto = (p: Ponto, folga: number): Ponto => ({
     x: Math.round(p.x + (roll(w) - 0.5) * folga), y: Math.round(p.y + (roll(w) - 0.5) * folga),
@@ -314,7 +342,8 @@ function tentarMapa(w: ComRng, vagas: readonly VagaDeIA[]): Territorio[] | null 
     for (let k = 0; k < M.sorteiosPorPonto; k++) {
       const p = { x: rollInt(w, 60, MAPA.largura - 60), y: rollInt(w, 50, MAPA.altura - 50) };
       if (!naIlha(p)) continue;
-      const d = Math.min(...pontos.map((o) => dist(o, p)));
+      // Perto de castelo pede mais espaço: o desenho dele é grande e cobriria o nome da terra.
+      const d = Math.min(...pontos.map((o, i) => dist(o, p) * (i < capitais ? M.folgaDaCapital : 1)));
       if (d > folga) { melhor = p; folga = d; }
     }
     if (!melhor) return null;
@@ -340,6 +369,20 @@ function tentarMapa(w: ComRng, vagas: readonly VagaDeIA[]): Territorio[] | null 
     }
   }
 
+  // Mais de um caminho até todo lugar: nenhuma terra sozinha pode separar o mapa em dois.
+  if (viz.some((_, i) => i >= capitais && !ligadoSem(viz, i))) return null;
+  const passagens = acharPassagens(viz, capitais, longe, (i) => donoDe.has(i));
+  if (passagens.size < 2) return null;
+  const livres = shuffle(w, pontos.map((_, i) => i).filter((i) => i >= capitais && !donoDe.has(i) && longe[i]! > 1));
+  // Os tipos de terra vão em rodízio pelas livres, da mais perto à mais longe, para nenhum canto ficar sem nada.
+  const tipos = (Object.entries(M.terrenos) as Array<[Terreno, number]>).flatMap(([tipo, n]) =>
+    Array.from({ length: n }, (_, k) => ({ tipo, ordem: (k + 0.5) / n }))).sort((a, b) => a.ordem - b.ordem);
+  livres.sort((a, b) => longe[a]! - longe[b]!);
+  const terrenoDe = new Map(tipos.slice(0, livres.length).map(({ tipo }, k) => [livres[k]!, tipo]));
+
+  const voltas = vagas.map((_, c) => passos(viz, c + 1));
+  const dosRivais = viz.map((_, i) => Math.min(...voltas.map((v) => v[i]!)));
+
   const nomes = shuffle(w, NOMES);
   const id = (i: number) => (i === 0 ? "capital" : i < capitais ? `capital-${vagas[i - 1]!.id}` : `t${i - capitais + 1}`);
   return pontos.map((p, i) => {
@@ -353,22 +396,40 @@ function tentarMapa(w: ComRng, vagas: readonly VagaDeIA[]): Territorio[] | null 
       };
     }
     const vaga = vagas[(donoDe.get(i) ?? 0) - 1];
-    const nivel = Math.min(5, longe[i]!);
-    const terreno = vaga?.terreno ?? sortearTerreno(w, nivel);
+    // Terra livre perto de um rival é mais fácil, para ele ter para onde crescer. O miolo do mapa é o mais disputado.
+    const nivel = Math.min(5, nivelAMais + Math.min(longe[i]!, vaga ? Infinity : dosRivais[i]! + 1));
+    const terreno = vaga?.terreno ?? terrenoDe.get(i) ?? "campo"; // colada na vila é campo: a primeira batalha é sem surpresa
     const favorita = vaga?.especieFavorita ?? SPECIES_IDS[rollInt(w, 0, SPECIES_IDS.length - 1)]!;
     return {
       id: id(i), nome: nomes[(i - capitais) % nomes.length]!, ...p, capital: false, nivel, terreno,
       dono: vaga?.id ?? null,
       guarnicao: randomTroop(w, BALANCE.mundo.forcaPorNivel[nivel]!, favorita),
       bonus: bonusDe(nivel, terreno), saque: saqueDe(nivel), vizinhos,
+      ...(passagens.has(i) ? { passagem: true } : {}),
     };
   });
 }
 
-function sortearTerreno(w: ComRng, nivel: number): Terreno {
-  const r = roll(w);
-  if (nivel === 1) return "campo"; // a primeira batalha é sem surpresa
-  return r < 0.4 ? "campo" : r < 0.65 ? "floresta" : r < 0.85 ? "mel" : "forte";
+/** O mapa continua ligado se esta terra sumir? */
+function ligadoSem(viz: readonly number[][], fora: number): boolean {
+  const vistos = new Set([0]);
+  for (const i of vistos) for (const j of viz[i]!) if (j !== fora) vistos.add(j);
+  return vistos.size === viz.length - 1;
+}
+
+/** As terras livres por onde passam mais caminhos curtos entre a vila do jogador e as capitais rivais. */
+function acharPassagens(viz: readonly number[][], capitais: number, longe: readonly number[], temDono: (i: number) => boolean): Set<number> {
+  const uso = viz.map(() => 0);
+  for (let c = 1; c < capitais; c++) {
+    const volta = passos(viz, c);
+    const total = longe[c]!;
+    // Quantas terras dividem cada passo do caminho: quanto menos, mais estreita a passagem.
+    const noPasso = Array.from({ length: total + 1 }, (_, d) => viz.map((_, i) => i).filter((i) => longe[i] === d && volta[i] === total - d));
+    for (const grupo of noPasso) for (const i of grupo) uso[i]! += 1 / grupo.length;
+  }
+  return new Set(viz.map((_, i) => i)
+    .filter((i) => i >= capitais && longe[i]! > 1 && !temDono(i) && uso[i]! > 0)
+    .sort((a, b) => uso[b]! - uso[a]! || a - b).slice(0, BALANCE.mundo.mapa.passagens));
 }
 
 function bonusDe(nivel: number, terreno: Terreno): Resources {
@@ -516,8 +577,9 @@ export const isBetrayed = (w: WorldState, vitima: PlayerId, traidor: PlayerId): 
 
 export function addNews(
   w: WorldState, tipo: TipoNoticia, texto: string, quem: PlayerId, alvo: PlayerId | null = null, territorio: string | null = null,
+  porque?: string,
 ): void {
-  w.noticias.unshift({ turno: w.turno, tipo, texto, quem, alvo, territorio });
+  w.noticias.unshift({ turno: w.turno, tipo, texto, quem, alvo, territorio, ...(porque ? { porque } : {}) });
   w.noticias.length = Math.min(w.noticias.length, BALANCE.mundo.noticiasGuardadas);
 }
 

@@ -3,7 +3,7 @@ import { SPECIES } from "../core/game";
 import type { Desfecho } from "../core/jogada";
 import { JOGADOR } from "../core/world";
 import type { Aba } from "./Jogo";
-import { costSummary, listarTropa } from "./textos";
+import { costSummary, emTurnos, listarTropa } from "./textos";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
@@ -45,7 +45,7 @@ export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lu
               <li>Nenhum prédio foi rebaixado.</li>
               <li>
                 A tropa está com vergonha: {Math.round((1 - relatorio.vergonha.forca) * 100)}% mais fraca por
-                {" "}{relatorio.vergonha.duracaoMin} min. Depois passa.
+                {" "}{emTurnos(Math.ceil(relatorio.vergonha.duracaoMin / BALANCE.mundo.turnoMin))}. Depois passa.
               </li>
               {lado === "defesa" && <li>A terra mudou de dono, mas dá para tomar de volta.</li>}
             </ul>
@@ -65,7 +65,7 @@ export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lu
             </tbody>
           </table>
           <small>Quem só levou tombo volta andando. Quem fugiu, fugiu: de cada 10 tombos, uns {Math.round((venceu ? BALANCE.resultado.perdaVencedor : BALANCE.resultado.perdaPerdedor) * 10)} não voltam.</small>
-          {lado === "ataque" && <p className="wb-nota">Quem lutou descansa {BALANCE.descanso.depoisDoAtaqueMin} min antes do próximo ataque. Até lá, pode trabalhar e defender.</p>}
+          {lado === "ataque" && <p className="wb-nota">Quem lutou só ataca de novo no próximo turno. Até lá, pode trabalhar e defender.</p>}
         </section>
       </div>
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { troopSlots } from "../core/battle";
 import { createInitialGameState, type GameState } from "../core/game";
+import { encontrosDeFregues } from "./textos";
 import { ajustarMarcha, marchaSugerida, maximoNaMarcha, VAGAS } from "./treino";
 
 function vila(prontas = 12): GameState {
@@ -24,4 +25,9 @@ describe("marcha", () => {
     g.troops.galinha.working = 4;
     expect(ajustarMarcha(g, { galinha: 5 }).galinha).toBe(1);
   });
+});
+
+test("a preparação mostra só os fregueses que estão mesmo na luta", () => {
+  expect(encontrosDeFregues({ javali: 1, coruja: 2 }, { ovelha: 3 })).toBe("Javali contra Ovelha");
+  expect(encontrosDeFregues({ galinha: 4 }, { ovelha: 3 })).toBe("");
 });

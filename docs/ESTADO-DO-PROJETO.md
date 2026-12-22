@@ -125,3 +125,54 @@
 - Contratos/tipos novos que outras threads devem usar: src/canvas/pintura.ts (cenário), src/canvas/animacao.ts (Movimento), src/ui/Icone.tsx (Icone, Custo), RetratoDoBicho.tsx, FundoVivo.tsx; cores e fontes nas variáveis de src/styles.css.
 - Valores provisórios: tempos de VISUAL.batalha e tabela VISUAL.corpo em src/canvas/visual.ts.
 - Pendente / próximo passo: revisar no celular de verdade; criar desenhos novos de andar e atacar.
+
+### PASSAGEM — Melhorar as mecânicas, passo 1 (turnos) — 22/12/2026
+- Entregue: botão Passar o turno e fim das esperas em minutos. A ilha só anda quando o jogador passa o turno. Batalha, relatório e poderes continuam ao vivo.
+- Arquivos: novos src/core/turno.ts e turno.test.ts. Alterados: src/core/{game,balance,descanso,village,ai,world,jogada}.ts, api/{aldeia,jogo,server}.ts, src/ui/{Jogo,TelaAldeia,AldeiaViva,MapaDeGuerra,Relatorio,TelaDiplomacia,Tutorial,Icone}.tsx, src/ui/{textos,useJogo}.ts, src/ui/jogo.css, comentário em src/canvas/mapa.ts e testes.
+- Contratos/tipos novos que outras threads devem usar:
+  - state.lastTickAt é a hora da ilha: use relogio(state), nunca a hora real, para regra do mapa ou da vila. Só a ação passarTurno anda esse relógio.
+  - Ações novas: passarTurno e presenteDoDia. GameState ganhou ritmo? e presenteEm? (opcionais).
+  - runWorldTurn(state) roda um turno; advanceWorld saiu. buildTurns(level) e trainingRoom(state) substituem os minutos.
+  - Save antigo: aTurnos(state, agora) converte ao abrir. Obra, treino e descanso em andamento terminam no primeiro turno.
+- Valores provisórios: aldeia.obraTurnos 1/1/1/2/2/2/3; treinoLugares 2/2/3/5/5/8; treinoBase 6 e treinoPorNivel 2; descanso.depoisDoAtaque 1 e largarTrabalho 1; presenteDoDia a cada 20 h com 80 Patacas, 50 Madeira e 80 Comida; ia.contraJogador.aviso 2 turnos.
+- Pendente / próximo passo: o jogador automático fecha o mapa atual no turno 12 (antes, no 31), porque o descanso caiu de 3 turnos para 1. Os passos 2 (rivais que reagem), 3 (30 terras) e 4 (fregueses) precisam segurar isso.
+
+
+### PASSAGEM — Melhorar as mecânicas, passo 2 (rivais que reagem) — 22/12/2026
+- Entregue: os quatro rivais jogam em todo turno e contam o motivo no jornal. Eles reagem ao tamanho, à fraqueza, à fome e à palavra do jogador.
+- Arquivos: novos src/core/leitura.ts e leitura.test.ts. Alterados: src/core/{ai,balance,diplomacy,diplomacy-text,world,world-save}.ts, src/ui/{TelaDiplomacia,Jogo}.tsx, src/ui/jogo.css e testes.
+- Contratos/tipos novos que outras threads devem usar:
+  - lerJogador(g), terrasAMais(w), naUniao(w, id) e porque(...) em src/core/leitura.ts. Ordem: diplomacy < leitura < ai.
+  - Noticia.porque?, Marcha.socios?, Proposta.tipo "divisao" com terra?, WorldState.uniao? e AgendaDiplomatica.conversaAteTurno? (todos opcionais; save antigo abre).
+  - PlayerIA.agirNoTurno agora é "antes deste turno não ataca". Notícias novas: uniao, acordo e rotina.
+- Valores provisórios: BALANCE.ia.reage, BALANCE.ia.ajuda, conversaCada, ficarEmCasa, treinosEmCasa, guerraDoAliado, folgaDoAtaque e reage por personalidade, contraJogador.primeiroAtaque 8 e intervalo 8, propostaVale 4, diplomacia.acordoCumprido e convivio.opiniao 8.
+- Pendente / próximo passo: no mapa de 12 terras os rivais ainda passam muitos turnos em casa, porque falta terra livre. O passo 3 (30 terras) dá espaço para eles.
+
+
+### PASSAGEM — Melhorar as mecânicas, passo 3 (mapa de 30 terras) — 22/12/2026
+- Entregue: mapa novo com 30 terras além das 5 capitais, sempre com mais de um caminho até cada rival, papel de cada tipo de terra e passagens estreitas. Cada bicho luta uma vez por turno, no ataque ou na defesa.
+- Arquivos: src/core/{world,world-save,balance,ai,leitura,descanso,jogada,diplomacy}.ts, src/ui/{MapaDeGuerra,TelaAldeia}.tsx, src/ui/{textos,treino}.ts, src/ui/jogo.css e testes. src/canvas não mudou.
+- Contratos/tipos novos que outras threads devem usar:
+  - Territorio.passagem? (opcional). Save com o mapa de 12 terras continua abrindo com o mapa dele.
+  - prontosParaLutar(state) substitui prontosPara(state, luta). BALANCE.descanso.depoisDaLuta substitui depoisDoAtaque.
+  - runWorldTurn(state, defensores?): quem está livre para defender as marchas que chegam na virada.
+- Valores provisórios: mundo.mapa (30 terras, 3 por rival, 5 florestas, 4 de mel, 3 fortes, até 4 passagens, passagem avisa 1 turno antes); dificuldade da terra livre pela capital mais próxima; riscoTerraLivre 0,65; terrasTranquilas 5; cautelaPorTerra 0,15; cofreCheio 1.000 e cofreCheioLarga 0,6; camasPorCentro 8; união com até 3 marchas.
+- Pendente / próximo passo: vila já salva só recebe o mapa novo na próxima campanha (passo 5). O jogador automático ainda vence quase toda luta que escolhe; o passo 4 mexe na força da tropa e é onde o equilíbrio fecha.
+
+### PASSAGEM — Turnos no mapa, passo 4: fregueses e 3 espécies no início — 22/12/2026
+- Entregue: cada bicho bate 50% mais forte no seu freguês (Galinha no Urso, Ovelha no Lobo, Coruja no Javali, Javali na Ovelha, Lobo na Coruja, Urso na Ovelha), no golpe e no superpoder. A preparação e a ficha do bicho mostram isso, e a previsão de risco faz a conta. A vila nova começa só com Galinha (8), Ovelha (5) e Coruja (3). Javali, Lobo e Urso ocupam 3, 3 e 4 vagas. Terras e rivais mais duros, menos a primeira luta.
+- Arquivos: src/core/{balance,battle,game,jogada}.ts, src/ui/{textos.ts,MapaDeGuerra.tsx,TelaAldeia.tsx} e testes (src/core/*.test.ts, src/ui/treino.test.ts, api/aldeia.test.ts, api/jogo.test.ts).
+- Contratos/tipos novos que outras threads devem usar: `EspecieBalance.fregues`, `BALANCE.batalha.freguesDano`, `vantagemDoFregues(tropa, rival)` (battle.ts), `nomeDoFregues` e `encontrosDeFregues` (textos.ts). O formato do save não mudou. Vila antiga mantém todos os bichos: se passar das camas com as vagas novas, só não treina até ter lugar.
+- Valores provisórios: `freguesDano` 1,5 e os seis pares; vagas 3/3/4; Galinha dano 9 (era 6); Coruja vida 160 e dano 10 (eram 165 e 11), `danoNoite` 1,05, `lentidaoDia` 1,15, `recargaDia` 1,1; Lobo vida 760 e dano 46 (eram 660 e 38); vila inicial 8/5/3; `previsao.facil` 1,35; `mundo.forcaPorNivel` 120/400/700/1000/1350; `guarnicaoCresceCada` 3; `contraJogador.primeiroAtaque` e `intervalo` 6; `reage.forcaMaxima` 1,4.
+- Medido (10 partidas simuladas de 42 turnos): jogador ousado vence 76% das lutas, cauteloso 92% (antes 97% a 98%); 13 a 20 das 30 terras. Com 40 vagas de uma espécie só, de dia ninguém passa de 51% no torneio; a mistura das seis vence 89%. À noite a Coruja sozinha ainda chega a 67%.
+- Pendente / próximo passo: passo 5, campanha de 42 turnos com festa. O jogador simulado ainda não perde terra para os rivais quando deixa tropa em casa.
+
+### PASSAGEM — Turnos no mapa, passo 5: temporada com festa — 22/12/2026
+- Entregue: a temporada dura 7 dias da ilha, com 6 turnos por dia (3 de dia e 3 de noite). No fim vem a festa, com placar, causos e prêmio para todos. A temporada seguinte traz mapa novo de 30 terras, terras mais difíceis e rivais que estudam o bicho que o jogador mais usa. Vila, prédios, tropa, recursos e nome continuam; as vilas dos rivais também. Acordos e guerras zeram, e opinião e reputação passam pela metade. O topo mostra o dia e quantos turnos faltam, e o mapa mostra a posição do jogador. Rivais mais ativos em todas as temporadas.
+- Arquivos: novos src/core/temporada.ts, src/core/temporada.test.ts e src/ui/Festa.tsx; alterados src/core/{ai,balance,jogada,world,world-save}.ts, src/ui/{Jogo.tsx,MapaDeGuerra.tsx,textos.ts,jogo.css}.
+- Contratos/tipos novos que outras threads devem usar: ação `novaTemporada`; `world.temporada?` { numero, vitorias, derrotas } (ausente = primeira, leia com `temporadaDe`); `placar`, `posicaoDoJogador`, `premioDaFesta`, `temporadaAcabou`, `diaDaIlha`, `turnosQueFaltam`, `TURNOS_DA_TEMPORADA`. `world.turno` volta a 0 em cada temporada. Depois do último turno, as jogadas de mapa são recusadas até começar a próxima; a vila continua aberta.
+- Saves antigos: abrem sem mudança. Vila com 42 turnos ou mais abre direto na festa e recebe o mapa de 30 terras ao começar a temporada 2.
+- Valores provisórios: tudo em `BALANCE.temporada` (7 dias, `mapaNovo`, `memoria` 0,5, prêmio 500/350/250/200/150 Patacas por posição mais 15 por terra, `nivelAMais` 1, `estuda` 0,5); `mundo.turnosPorDia` 6 (era 24); rivais: `camasBase` 32, `camasPorCentro` 10, `treinosPorTurno` 4, `riscoTerraLivre` 0,55, `cautelaPorTerra` 0,05, `primeiroAtaque` 5, `intervalo` 4, `reage.terrasLivres` 2, `uniao.aPartir` 1, `reage.forcaMaxima` 1,7, e por personalidade `folgaDoAtaque`, `atacarLivre` e `forcaJogador` (comerciante `trabalha` 0,8).
+- Áureo decide: trocar o mapa entre temporadas. O GDD §6.6 diz que o mundo não termina e deixa "o que permanece ou muda" a definir. Com `BALANCE.temporada.mapaNovo = false`, o desenho do mapa se repete. O título de Chefão da Ilha ficou de fora.
+- Medido (8 vilas simuladas, 3 temporadas): vitórias de 83% a 93% na 1ª, 86% a 90% na 2ª e 87% a 89% na 3ª. Terras no fim: 10 a 21 na 1ª, 8 a 12 na 2ª e 8 a 15 na 3ª; melhor rival com 3 a 8.
+- Pendente / próximo passo: testar com gente. O jogador simulado ainda termina sempre em 1º e não perde terra. Relógio automático opcional (passo 6) só se a pessoa quiser.

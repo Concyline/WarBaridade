@@ -5,6 +5,7 @@ import {
   calculateRates,
   createInitialGameState,
   parseTroopAllocation,
+  SPECIES_IDS,
   validateVillageName,
   type GameState,
 } from "./game.ts";
@@ -51,6 +52,7 @@ describe("produção e fome", () => {
 describe("tropas no servidor", () => {
   test("parseTroopAllocation ignora o count do cliente", () => {
     const current = createInitialGameState().troops;
+    current.urso.count = 1;
     const parsed = parseTroopAllocation(
       {
         galinha: { count: 999, working: 6, standbyMode: "ready" },
@@ -75,7 +77,7 @@ describe("tropas no servidor", () => {
       },
       current,
     );
-    expect(valid?.galinha.count).toBe(6);
+    expect(valid?.galinha.count).toBe(8);
     expect(valid?.urso.count).toBe(1);
     expect(valid?.urso.working).toBe(1);
   });
@@ -91,4 +93,10 @@ describe("moderação e custos", () => {
   test("custo do primeiro nível da Fazenda", () => {
     expect(buildingCost("farm", 1)).toEqual({ patacas: 35, madeira: 25, comida: 0 });
   });
+});
+
+test("a vila começa só com Galinha, Ovelha e Coruja, e cabe no Alojamento", () => {
+  const { troops } = createInitialGameState();
+  expect(SPECIES_IDS.filter((id) => troops[id].count > 0)).toEqual(["galinha", "ovelha", "coruja"]);
+  for (const id of SPECIES_IDS) expect(troops[id].working).toBeLessThanOrEqual(troops[id].count);
 });

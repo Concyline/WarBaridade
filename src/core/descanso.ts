@@ -1,20 +1,19 @@
 /**
  * Descanso e troca de função (GDD §6.3: trabalhar ou lutar é a decisão central da aldeia).
  *
- * - "lutou":  quem voltou de um ataque descansa antes do próximo. Pode trabalhar e pode defender uma terra.
+ * - "lutou":  cada bicho luta uma vez por turno, no ataque ou na defesa. Depois, só trabalha. É o que faz o jogador
+ *             escolher entre avançar e segurar a tropa em casa quando tem marcha chegando.
  * - "trocou": quem largou o trabalho demora um pouco para achar o elmo. Até lá, não ataca nem defende.
  *
  * As folgas ficam em GameState.folgas e somem sozinhas em applyProduction (game.ts), que põe o save em dia.
- * Por isso nada aqui recebe o relógio para LER: leia sempre um state em dia.
+ * Por isso nada aqui recebe o relógio para LER. As folgas duram turnos, na hora da ilha (turno.ts).
  *
- * Ordem de imports: game < balance < battle < descanso < (village, world < diplomacy < ai) < jogada.
+ * Ordem de imports: game < balance < (battle, turno) < descanso < (village, world < diplomacy < ai) < jogada.
  */
 import { BALANCE } from "./balance";
 import { readyTroops, type Tropa, type TropaCompleta } from "./battle";
 import { SPECIES_IDS, type Folga, type GameState, type SpeciesId, type TroopMap } from "./game";
-
-/** Folgas criadas quase juntas viram uma só: arrastar a barra não enche o save. */
-const JUNTA_MS = 10_000;
+import { relogio, TURNO_MS } from "./turno";
 
 /** Quantos desta espécie estão de folga por este motivo, e quando o último fica livre (ISO). */
 export function deFolga(state: GameState, especie: SpeciesId, motivo: Folga["motivo"]): { quantos: number; ate: string | null } {
@@ -29,29 +28,27 @@ export function deFolga(state: GameState, especie: SpeciesId, motivo: Folga["mot
   return { quantos: Math.min(quantos, state.troops[especie].count), ate };
 }
 
-/** Quem pode entrar numa luta agora. Cansado defende a terra, mas não ataca de novo. */
-export function prontosPara(state: GameState, luta: "ataque" | "defesa"): TropaCompleta {
+/** Quem pode entrar numa luta agora, no ataque ou na defesa. */
+export function prontosParaLutar(state: GameState): TropaCompleta {
   const prontos = readyTroops(state.troops);
   for (const id of SPECIES_IDS) {
-    prontos[id] -= deFolga(state, id, "trocou").quantos;
-    if (luta === "ataque") prontos[id] -= deFolga(state, id, "lutou").quantos;
-    prontos[id] = Math.max(0, prontos[id]);
+    prontos[id] = Math.max(0, prontos[id] - deFolga(state, id, "trocou").quantos - deFolga(state, id, "lutou").quantos);
   }
   return prontos;
 }
 
-function folgar(folgas: readonly Folga[], tropa: Tropa, motivo: Folga["motivo"], minutos: number, agora: Date): Folga[] {
-  if (minutos <= 0 || !SPECIES_IDS.some((id) => (tropa[id] ?? 0) > 0)) return [...folgas];
-  const fim = agora.getTime() + minutos * 60_000;
-  const i = folgas.findIndex((f) => f.motivo === motivo && Math.abs(Date.parse(f.ate) - fim) < JUNTA_MS);
+function folgar(folgas: readonly Folga[], tropa: Tropa, motivo: Folga["motivo"], turnos: number, agora: Date): Folga[] {
+  if (turnos <= 0 || !SPECIES_IDS.some((id) => (tropa[id] ?? 0) > 0)) return [...folgas];
+  const ate = new Date(agora.getTime() + turnos * TURNO_MS).toISOString();
+  const i = folgas.findIndex((f) => f.motivo === motivo && f.ate === ate);
   const soma: Tropa = i < 0 ? {} : { ...folgas[i]!.tropa };
   for (const id of SPECIES_IDS) if (tropa[id]) soma[id] = (soma[id] ?? 0) + tropa[id]!;
-  return [...folgas.filter((_, n) => n !== i), { ate: new Date(fim).toISOString(), motivo, tropa: soma }];
+  return [...folgas.filter((_, n) => n !== i), { ate, motivo, tropa: soma }];
 }
 
-/** Quem lutou no ataque vai descansar. */
-export function cansar<T extends GameState>(state: T, tropa: Tropa, agora: Date): T {
-  return { ...state, folgas: folgar(state.folgas ?? [], tropa, "lutou", BALANCE.descanso.depoisDoAtaqueMin, agora) };
+/** Quem lutou só luta de novo no próximo turno. */
+export function cansar<T extends GameState>(state: T, tropa: Tropa): T {
+  return { ...state, folgas: folgar(state.folgas ?? [], tropa, "lutou", BALANCE.descanso.depoisDaLuta, relogio(state)) };
 }
 
 /** Passa até `n` bichos de um motivo para outro, da folga mais nova para a mais velha. Devolve quantos passaram. */
@@ -72,11 +69,11 @@ function passar(folgas: Folga[], id: SpeciesId, n: number, de: Folga["motivo"], 
 }
 
 /**
- * Muda quem trabalha. Quem ainda descansa de um ataque pode trabalhar, mas continua cansado: revezar com quem
+ * Muda quem trabalha. Quem ainda descansa de uma luta pode trabalhar, mas continua cansado: revezar com quem
  * estava na roça não apaga o descanso. Quem larga o trabalho entra em "trocou"; quem volta ao trabalho sai de lá na hora,
  * então desistir da mudança não custa nada. Na primeira vez do tutorial ninguém espera.
  */
-export function realocar<T extends GameState>(state: T, troops: TroopMap, agora: Date): T {
+export function realocar<T extends GameState>(state: T, troops: TroopMap): T {
   let folgas = [...(state.folgas ?? [])];
   const saiu: Tropa = {};
   for (const id of SPECIES_IDS) {
@@ -94,6 +91,6 @@ export function realocar<T extends GameState>(state: T, troops: TroopMap, agora:
   }
   folgas = folgas.filter((f) => SPECIES_IDS.some((id) => (f.tropa[id] ?? 0) > 0));
   const aprendendo = state.tutorial !== undefined && state.tutorial.passo !== "fim" && !state.tutorial.revisao;
-  if (!aprendendo) folgas = folgar(folgas, saiu, "trocou", BALANCE.descanso.largarTrabalhoMin, agora);
+  if (!aprendendo) folgas = folgar(folgas, saiu, "trocou", BALANCE.descanso.largarTrabalho, relogio(state));
   return { ...state, troops, folgas };
 }

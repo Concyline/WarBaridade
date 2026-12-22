@@ -227,7 +227,7 @@ describe("aldeia", () => {
   const rica = { ...createInitialGameState(agora), resources: { patacas: 9_000, madeira: 9_000, comida: 9_000 } };
 
   test("percebe obra e treino prontos, e nada quando só o tempo passa", () => {
-    const comFila = startTraining(startBuilding(rica, "commandCenter", agora).state, "galinha", 1, agora).state;
+    const comFila = startTraining(startBuilding(rica, "commandCenter").state, "galinha", 1).state;
     const logo = applyProduction(comFila, new Date(agora.getTime() + 1_000));
     expect(mudancas(comFila, logo)).toEqual({ prontos: [], chegou: [] });
     const depois = applyProduction(comFila, new Date(agora.getTime() + 3_600_000));

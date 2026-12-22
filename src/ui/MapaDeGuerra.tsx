@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { criarCenaMapa, type CenaMapa } from "../canvas";
 import { attackStatus, prepareAttack, prepareDefense } from "../core/ai";
 import { BALANCE } from "../core/balance";
-import { deFolga, prontosPara } from "../core/descanso";
+import { deFolga, prontosParaLutar } from "../core/descanso";
 import { troopSlots, type Lado, type Tropa } from "../core/battle";
 import { askAllies, type GameWithWorld } from "../core/diplomacy";
 import { SPECIES, SPECIES_IDS } from "../core/game";
 import { alvoDoTutorial, preverRisco, type Acao, type Risco } from "../core/jogada";
+import { placar } from "../core/temporada";
 import { dayOrNight, getAi, getTerritory, JOGADOR, pactBetween, relation, type Marcha, type Territorio } from "../core/world";
-import { costSummary, duracao, listarTropa, RELACOES, TERRENOS } from "./textos";
+import { costSummary, emTerras, emTurnos, encontrosDeFregues, listarTropa, nomeDoFregues, porTurno, RELACOES, TERRENOS } from "./textos";
 import { ajustarMarcha, marchaSugerida, maximoNaMarcha, VAGAS } from "./treino";
 import type { Jogo } from "./useJogo";
 import { Custo } from "./Icone";
@@ -28,15 +29,19 @@ interface Props {
 type Plano = { territorio: string; marcha: number | null };
 
 export function MapaDeGuerra({ jogo, tutorial, onBattle, jogada, onDiplomacia }: Props) {
-  // Mapa e turnos vêm do estado confirmado; a tropa, do estado que anda (treino que acabou de sair).
   const mundo = jogo.game as GameWithWorld;
-  const vivo = { ...mundo, troops: jogo.vivo.troops, folgas: jogo.vivo.folgas };
   const facil = tutorial ? (alvoDoTutorial(mundo)?.id ?? null) : null;
   const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [foco, setFoco] = useState<Foco | null>(null);
   const [plano, setPlano] = useState<Plano | null>(null);
   const alvo = escolhido ?? facil;
 
   const escolher = useCallback((id: string | null) => setEscolhido(id), []);
+  /** Escolheu na lista: o mapa anda até lá. O objeto é novo a cada escolha, para repetir o mesmo lugar funcionar. */
+  const procurar = (id: string | null) => {
+    setEscolhido(id);
+    setFoco(id ? { id } : null);
+  };
   const marcha = plano?.marcha == null ? undefined : mundo.world.marchas.find((m) => m.id === plano.marcha);
 
   // O mundo pode mudar com a tela aberta: marcha que voltou para casa ou terra que virou de aliado.
@@ -45,7 +50,7 @@ export function MapaDeGuerra({ jogo, tutorial, onBattle, jogada, onDiplomacia }:
     return (
       <Preparacao
         jogo={jogo}
-        mundo={vivo}
+        mundo={mundo}
         territorio={getTerritory(mundo.world, plano.territorio)}
         marcha={marcha}
         tutorial={tutorial}
@@ -62,17 +67,23 @@ export function MapaDeGuerra({ jogo, tutorial, onBattle, jogada, onDiplomacia }:
         <div className="wb-alerta" role="alert" key={m.id}>
           <p>
             <strong>{getAi(mundo.world, m.ia).vila} marcha contra {getTerritory(mundo.world, m.alvo).nome}!</strong>{" "}
-            Chega em {emMinutos(m.chegaNoTurno - mundo.world.turno)}. Sem você, a tropa pronta defende sozinha.
+            Chega em {emTurnos(Math.max(1, m.chegaNoTurno - mundo.world.turno))}. Sem você, quem não lutou no turno defende sozinho.
           </p>
           <button type="button" className="wb-btn forte" onClick={() => setPlano({ territorio: m.alvo, marcha: m.id })}>Defender</button>
         </div>
       ))}
-      <Mapa mundo={mundo} alvo={alvo} onPick={escolher} />
+      <p><strong>{situacao(mundo)}</strong></p>
+      <p className="wb-nota">Arraste para andar. Aproxime com dois dedos ou com a roda do mouse. Contorno amarelo é terra que você já alcança.</p>
+      <Mapa mundo={mundo} alvo={alvo} foco={foco} onPick={escolher} />
       <label className="cena-lista">
         Território
-        <select value={alvo ?? ""} onChange={(event) => escolher(event.target.value || null)}>
+        <select value={alvo ?? ""} onChange={(event) => procurar(event.target.value || null)}>
           <option value="">Toque no mapa ou escolha aqui</option>
-          {mundo.world.territorios.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+          {gruposDeTerras(mundo).map(({ nome, terras }) => terras.length > 0 && (
+            <optgroup key={nome} label={nome}>
+              {terras.map((t) => <option key={t.id} value={t.id}>{t.nome}{t.nivel > 0 && t.dono !== JOGADOR ? ` · dificuldade ${t.nivel}` : ""}</option>)}
+            </optgroup>
+          ))}
         </select>
       </label>
       {alvo && (
@@ -90,9 +101,31 @@ export function MapaDeGuerra({ jogo, tutorial, onBattle, jogada, onDiplomacia }:
   );
 }
 
-const emMinutos = (turnos: number) => `até ${Math.max(1, turnos) * BALANCE.mundo.turnoMin} min`;
+/** "Você está em 2º lugar, com 6 terras. Vila Cafuné lidera com 7." */
+function situacao(mundo: GameWithWorld): string {
+  const linhas = placar(mundo);
+  const lugar = linhas.findIndex((l) => l.id === JOGADOR);
+  const outro = linhas[lugar === 0 ? 1 : 0]!;
+  const vila = getAi(mundo.world, outro.id).vila;
+  return `Você está em ${lugar + 1}º lugar, com ${emTerras(linhas[lugar]!.terras)}. ` +
+    (lugar === 0 ? `Logo atrás vem ${vila}, com ${outro.terras}.` : `${vila} lidera com ${outro.terras}.`);
+}
 
-function Mapa({ mundo, alvo, onPick }: { mundo: GameWithWorld; alvo: string | null; onPick(id: string | null): void }) {
+type Foco = { id: string };
+
+/** As terras da lista, na ordem em que interessam. */
+function gruposDeTerras(mundo: GameWithWorld): Array<{ nome: string; terras: Territorio[] }> {
+  const terras = [...mundo.world.territorios].sort((a, b) => a.nivel - b.nivel || a.nome.localeCompare(b.nome, "pt-BR"));
+  const alcanca = (t: Territorio) => attackStatus(mundo, t.id) === null;
+  return [
+    { nome: "Dá para atacar agora", terras: terras.filter(alcanca) },
+    { nome: "Suas terras", terras: terras.filter((t) => t.dono === JOGADOR) },
+    { nome: "Vilas dos rivais", terras: terras.filter((t) => t.capital && t.dono !== JOGADOR) },
+    { nome: "Outras terras", terras: terras.filter((t) => !t.capital && t.dono !== JOGADOR && !alcanca(t)) },
+  ];
+}
+
+function Mapa({ mundo, alvo, foco, onPick }: { mundo: GameWithWorld; alvo: string | null; foco: Foco | null; onPick(id: string | null): void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cena = useRef<CenaMapa | null>(null);
   const primeiro = useRef(mundo);
@@ -107,6 +140,7 @@ function Mapa({ mundo, alvo, onPick }: { mundo: GameWithWorld; alvo: string | nu
   }, [onPick]);
   useEffect(() => cena.current?.atualizar(mundo), [mundo]);
   useEffect(() => cena.current?.escolher(alvo), [alvo]);
+  useEffect(() => { if (foco) cena.current?.focar(foco.id); }, [foco]);
 
   return (
     <div className="cena cena-mapa">
@@ -138,9 +172,13 @@ function Ficha({ mundo, territorio: t, destaque, ocupado, onPrepare, onGuarda, o
         {" · "}{TERRENOS[t.terreno].nome}
         {!t.capital && ` · Dificuldade ${t.nivel} de 5`}
       </p>
+      {!t.capital && <p className="wb-nota">{TERRENOS[t.terreno].papel}</p>}
+      {t.passagem && (
+        <p><strong>Passagem estreita:</strong> muito caminho entre as vilas passa por aqui. Quem manda nela vê as marchas {emTurnos(BALANCE.mundo.mapa.passagemAvisa)} antes.</p>
+      )}
       {guarda && <p><strong>De guarda:</strong> {guarda}</p>}
       {!t.capital && t.dono !== JOGADOR && <p><strong>Saque:</strong> <Custo custo={t.saque} /></p>}
-      {!t.capital && <p><strong>Produz por minuto:</strong> <Custo custo={t.bonus} /></p>}
+      {!t.capital && <p><strong>Produz por turno:</strong> <Custo custo={porTurno(t.bonus)} /></p>}
       {motivo ? <p><strong>{motivo}</strong></p> : (
         <button type="button" id="preparar" className={`wb-btn forte${destaque ? " wb-alvo" : ""}`} onClick={onPrepare}>Preparar ataque</button>
       )}
@@ -186,15 +224,16 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
 }) {
   const [escolha, setEscolha] = useState<Tropa | null>(null);
   const lado: Lado = contra ? "defesa" : "ataque";
-  const marcha = ajustarMarcha(mundo, escolha ?? marchaSugerida(mundo, lado), lado);
+  const rival: Lado = contra ? "ataque" : "defesa";
+  const maisDano = `+${Math.round((BALANCE.batalha.freguesDano - 1) * 100)}% de dano`;
+  const marcha = ajustarMarcha(mundo, escolha ?? marchaSugerida(mundo));
   const vagas = troopSlots(marcha);
-  const prontos = prontosPara(mundo, lado);
+  const prontos = prontosParaLutar(mundo);
   const fora = SPECIES_IDS.some((id) => mundo.troops[id].working > 0 || mundo.troops[id].standbyMode === "reserve");
-  const agora = jogo.agora().getTime();
-  const folgas = SPECIES.flatMap((s) => (["trocou", ...(contra ? [] : ["lutou" as const])] as const).flatMap((motivo) => {
+  const folgas = SPECIES.flatMap((s) => (["trocou", "lutou"] as const).flatMap((motivo) => {
     const f = deFolga(mundo, s.id, motivo);
     return f.ate === null || f.quantos === 0 ? []
-      : [`${f.quantos} ${s.name} ${motivo === "lutou" ? "descansando do último ataque" : "procurando o elmo"}: ${duracao(Date.parse(f.ate) - agora)}`];
+      : [`${f.quantos} ${s.name} ${motivo === "lutou" ? "já lutou neste turno" : "procurando o elmo até o próximo turno"}`];
   }));
 
   const respostas = vagas === 0 ? [] : contra
@@ -207,6 +246,7 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
   const previsao = batalha && preverRisco(batalha, lado);
   const noite = dayOrNight(mundo.world) === "noite";
   const dono = t.dono !== null && t.dono !== JOGADOR ? getAi(mundo.world, t.dono) : null;
+  const chegando = mundo.world.marchas.filter((m) => m.chegaNoTurno <= mundo.world.turno + 1);
   const surpresa = !contra && dono && pactBetween(mundo.world, dono.id, JOGADOR)?.tipo !== "guerra";
 
   const chamarTodos = () => {
@@ -229,10 +269,10 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
             return (
               <div className="cena-escolha" key={s.id}>
                 <RetratoDoBicho id={s.id} altura={50} />
-                <span>{s.name} <small>{prontos[s.id]} {prontos[s.id] === 1 ? "pronto" : "prontos"}</small></span>
+                <span>{s.name} <small>{prontos[s.id]} {prontos[s.id] === 1 ? "pronto" : "prontos"} · bate mais em {nomeDoFregues(s.id)}</small></span>
                 <button type="button" aria-label={`Menos ${s.name}`} disabled={n === 0} onClick={() => mudar(n - 1)}>−</button>
                 <strong>{n}</strong>
-                <button type="button" aria-label={`Mais ${s.name}`} disabled={n >= maximoNaMarcha(mundo, marcha, s.id, lado)} onClick={() => mudar(n + 1)}>+</button>
+                <button type="button" aria-label={`Mais ${s.name}`} disabled={n >= maximoNaMarcha(mundo, marcha, s.id)} onClick={() => mudar(n + 1)}>+</button>
               </div>
             );
           })}
@@ -242,12 +282,17 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
               <button type="button" className="wb-btn" onClick={chamarTodos}>Chamar todo mundo do trabalho</button>
               <p className="wb-nota">
                 Quem sai do trabalho para de produzir na hora
-                {tutorial ? "." : ` e demora ${BALANCE.descanso.largarTrabalhoMin} min para ficar pronto.`}
+                {tutorial ? "." : " e fica pronto no próximo turno."}
               </p>
             </>
           )}
           {folgas.length > 0 && <ul className="wb-nota">{folgas.map((f) => <li key={f}>{f}</li>)}</ul>}
-          {!contra && <p className="wb-nota">Quem ataca descansa {BALANCE.descanso.depoisDoAtaqueMin} min antes do próximo ataque. Enquanto isso, pode trabalhar e defender.</p>}
+          <p className="wb-nota">Cada bicho luta uma vez por turno, no ataque ou na defesa. Depois, só trabalha.</p>
+          {!contra && chegando.length > 0 && (
+            <p className="wb-cuidado">
+              Tem marcha chegando em {chegando.map((m) => getTerritory(mundo.world, m.alvo).nome).join(" e ")} no fim deste turno. Quem atacar agora não defende.
+            </p>
+          )}
         </section>
 
         <section>
@@ -264,6 +309,12 @@ function Preparacao({ jogo, mundo, territorio: t, marcha: contra, tutorial, onBa
               <small>Sua força {previsao.minhaForca} · força deles {previsao.forcaDeles}</small>
             </div>
           ) : <p>Escolha a tropa para ver o risco.</p>}
+          {batalha && encontrosDeFregues(batalha[lado], batalha[rival]) && (
+            <p><strong>Freguês seu ({maisDano}):</strong> {encontrosDeFregues(batalha[lado], batalha[rival])}</p>
+          )}
+          {batalha && encontrosDeFregues(batalha[rival], batalha[lado]) && (
+            <p className="wb-cuidado"><strong>Freguês deles ({maisDano}):</strong> {encontrosDeFregues(batalha[rival], batalha[lado])}</p>
+          )}
           {batalha?.opcoes.envergonhados?.includes(lado) && <p>Sua tropa ainda está com vergonha da última vez.</p>}
           {batalha?.opcoes.famintos?.includes(lado) && (
             <p className="wb-cuidado">A comida acabou: de barriga vazia, a tropa luta {Math.round((1 - BALANCE.descanso.fomeForca) * 100)}% mais fraca.</p>

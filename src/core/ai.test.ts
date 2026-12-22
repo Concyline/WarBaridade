@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  advanceWorld, answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, canAiAttack, createWorld,
+  answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, canAiAttack, createWorld,
   ensureWorld, prepareAttack, prepareDefense, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
 } from "./ai";
 import { BALANCE } from "./balance";
@@ -85,7 +85,6 @@ describe("determinismo", () => {
     const g = comTerras(4);
     const foto = clonar(g);
     runWorldTurn(g);
-    advanceWorld(g, depois(5));
     expect(g).toEqual(foto);
   });
 });
@@ -110,11 +109,12 @@ describe("capital segura", () => {
     for (const t of g.world.territorios.filter((item) => item.capital)) expect(canAiAttack(g.world, "encrenca", t)).toBe(false);
   });
 
-  test("sem territórios, o jogador não é alvo de ninguém: a vila fica igual", () => {
+  test("sem territórios, o jogador não é alvo de ninguém: a vila nunca perde bicho", () => {
     const inicio = novo(8);
     const { g, eventos } = rodar(inicio, 120);
     expect(eventos.some((e) => e.tipo === "marcha")).toBe(false);
-    expect(g.troops).toEqual(inicio.troops);
+    // Pode até ganhar: vizinho amistoso manda ajuda para quem está fraco.
+    for (const id of SPECIES_IDS) expect(g.troops[id].count).toBeGreaterThanOrEqual(inicio.troops[id].count);
     expect(g.buildings).toEqual(inicio.buildings);
   });
 
@@ -209,7 +209,7 @@ describe("personalidades", () => {
   });
 
   test("traição de IA também custa reputação e vem com marcha avisada", () => {
-    for (let seed = 0; seed < 12; seed++) {
+    for (let seed = 0; seed < 40; seed++) {
       const g = comTerras(seed, { galinha: 1 });
       g.world.turno = 30;
       const ia = getAi(g.world, "jeitinho");
@@ -236,7 +236,7 @@ describe("economia das IAs", () => {
       const total = SPECIES_IDS.reduce((a, id) => a + ia.tropa[id].count, 0);
       expect(SPECIES_IDS.some((id) => ia.tropa[id].working > 0)).toBe(true);
       expect(ia.predios.commandCenter).toBeGreaterThan(1);
-      expect(total).toBeGreaterThan(15);
+      expect(total).toBeGreaterThan(10); // elas também perdem gente nas brigas
       for (const r of Object.values(ia.recursos)) expect(Number.isFinite(r) && r >= 0).toBe(true);
     }
   });
@@ -251,36 +251,11 @@ describe("economia das IAs", () => {
 });
 
 describe("relógio do mundo", () => {
-  test("só anda em turnos cheios e guarda a sobra", () => {
-    const g = novo();
-    const cedo = advanceWorld(g, new Date(AGORA.getTime() + TURNO - 1));
-    expect(cedo.turnos).toBe(0);
-    expect(cedo.state).toBe(g);
-    const r = advanceWorld(g, new Date(AGORA.getTime() + TURNO * 2.5));
-    expect(r.turnos).toBe(2);
-    expect(r.state.world.turno).toBe(2);
-    expect(r.state.world.ultimoTurnoEm).toBe(depois(2).toISOString());
-  });
-
-  test("relógio para trás não faz nada; ausência enorme tem limite", () => {
-    const g = novo();
-    expect(advanceWorld(g, depois(-10)).turnos).toBe(0);
-    const r = advanceWorld(g, depois(5_000));
-    expect(r.turnos).toBe(BALANCE.mundo.maxTurnosDeUmaVez);
-    expect(advanceWorld(r.state, depois(5_000)).turnos).toBe(0);
-  });
-
-  test("quem ficou longe volta com a marcha ainda a caminho e o aviso inteiro", () => {
-    for (let seed = 0; seed < 10; seed++) {
-      const inicio = comTerras(seed, { galinha: 1 });
-      const antes = territoriesOf(inicio.world, JOGADOR).length;
-      const terra = territoriesOf(inicio.world, JOGADOR)[0]!;
-      setPact(inicio.world, "encrenca", JOGADOR, "guerra");
-      inicio.world.marchas.push({ id: 900, ia: "encrenca", alvo: terra.id, tropa: { lobo: 5 }, chegaNoTurno: 1, motivo: "ambicao" });
-      const { state } = advanceWorld(inicio, depois(48));
-      expect(territoriesOf(state.world, JOGADOR).length).toBe(antes);
-      expect(state.world.marchas[0]!.chegaNoTurno).toBe(48 + BALANCE.ia.contraJogador.aviso);
-    }
+  test("cada chamada é um turno, e a hora do mundo é a da ilha", () => {
+    const g = applyProduction(novo(), depois(1));
+    const r = runWorldTurn(g);
+    expect(r.state.world.turno).toBe(g.world!.turno + 1);
+    expect(r.state.world.ultimoTurnoEm).toBe(depois(1).toISOString());
   });
 });
 
@@ -294,7 +269,7 @@ describe("saves e GameState", () => {
     const lido = parseGameState(JSON.parse(JSON.stringify(antigo())))!;
     expect(lido).toEqual(antigo());
     expect("world" in lido).toBe(false);
-    expect(calculateRates(lido).patacas).toBe(2 + 3 * 2 + 2 * 3 + 2);
+    expect(calculateRates(lido).patacas).toBe(2 + 4 * 2 + 2 * 3 + 2);
   });
 
   test("ensureWorld migra sem tocar na vila, e abrir de novo dá o mesmo mapa", () => {
@@ -327,7 +302,7 @@ describe("saves e GameState", () => {
   });
 
   test("sem mundo, as funções avisam em vez de inventar", () => {
-    expect(() => advanceWorld(antigo(), depois(1))).toThrow("ensureWorld");
+    expect(() => runWorldTurn(antigo())).toThrow("ensureWorld");
   });
 });
 
@@ -413,7 +388,10 @@ describe("jogador defendendo", () => {
 
   test("tropa pronta grande espanta ataque: ninguém marcha contra quem parece mais forte", () => {
     for (let seed = 0; seed < 6; seed++) {
-      const { eventos } = rodar(comTerras(seed, { ovelha: 10, lobo: 15 }), 60);
+      const g = comTerras(seed, { ovelha: 10, lobo: 15 });
+      // Acima do tolerado eles se unem mesmo contra quem é forte (leitura.test.ts).
+      for (const t of territoriesOf(g.world, JOGADOR).slice(BALANCE.ia.reage.terrasLivres)) Object.assign(t, { dono: null, guarnicao: { galinha: 3 } });
+      const { eventos } = rodar(g, 60);
       expect(eventos.some((e) => e.tipo === "marcha")).toBe(false);
     }
   });
@@ -426,7 +404,7 @@ describe("jogador defendendo", () => {
         marchas++;
         const m = g.world.marchas.at(-1)!;
         const forca = SPECIES_IDS.reduce((a, id) => a + (m.tropa[id] ?? 0) * BALANCE.especies[id].forca, 0);
-        expect(forca).toBeLessThanOrEqual(Math.max(BALANCE.ia.contraJogador.forcaMinima, readyStrength(g, JOGADOR)) + BALANCE.especies.urso.forca);
+        expect(forca).toBeLessThanOrEqual(Math.max(BALANCE.ia.contraJogador.forcaMinima, readyStrength(g, JOGADOR) * BALANCE.ia.reage.forcaMaxima) + BALANCE.especies.urso.forca);
       });
     }
     expect(marchas).toBeGreaterThan(0);

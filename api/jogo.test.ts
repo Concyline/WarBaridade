@@ -57,16 +57,14 @@ describe("rotas do jogo", () => {
     expect((await pedir("GET", "/api/jogo")).dados.state.world).toEqual(r.dados.state.world);
     expect(versao()).toBe(2);
   });
-  test("ler depois de turnos do mundo grava o que aconteceu", async () => {
-    await agir({ tipo: "renomear", nome: "Vila Mel" });
+  test("o tempo só anda com passarTurno, e o pedido repetido não passa dois", async () => {
+    const nome = await agir({ tipo: "renomear", nome: "Vila Mel" });
     agora += 45 * 60_000;
-    const a = await pedir("GET", "/api/jogo");
-    expect(a.dados.state.world!.turno).toBe(4);
-    expect(a.dados.version).toBe(versao());
-    agora += 1_000;
-    const b = await pedir("GET", "/api/jogo");
-    expect(b.dados.state.world).toEqual(a.dados.state.world);
-    expect(b.dados.version).toBe(a.dados.version);
+    expect((await pedir("GET", "/api/jogo")).dados).toMatchObject({ version: nome.dados.version, state: { world: { turno: 0 } } });
+    const pedido = { version: versao(), id: "turno-0001", acao: { tipo: "passarTurno" } };
+    expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.state.world!.turno).toBe(1);
+    expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.state.world!.turno).toBe(1);
+    expect((await pedir("GET", "/api/jogo")).dados.state.world!.turno).toBe(1);
   });
   test("versão velha não faz nada e devolve o estado atual", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
@@ -84,7 +82,7 @@ describe("rotas do jogo", () => {
   test("batalha inteira pelo servidor", async () => {
     const { state } = (await agir({ tipo: "renomear", nome: "Vila Mel" })).dados;
     const alvo = alvoDoTutorial(state as GameWithWorld)!;
-    expect((await agir({ tipo: "atacar", territorio: alvo.id, tropa: { galinha: 3, ovelha: 2, javali: 1, lobo: 1, urso: 1 } })).dados.ok).toBe(true);
+    expect((await agir({ tipo: "atacar", territorio: alvo.id, tropa: { galinha: 4, ovelha: 3, coruja: 2 } })).dados.ok).toBe(true);
     const r = await agir({ tipo: "fecharBatalha", comandos: [] });
     expect(r.dados.desfecho.relatorio.conquista).toBe(true);
     expect(r.dados.state.world!.territorios.find((t) => t.id === alvo.id)!.dono).toBe("jogador");

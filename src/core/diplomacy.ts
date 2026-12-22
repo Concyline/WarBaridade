@@ -19,14 +19,14 @@
  * para as IAs seguirem as mesmas regras entre elas.
  */
 import { BALANCE } from "./balance";
-import { prontosPara } from "./descanso";
+import { prontosParaLutar } from "./descanso";
 import { readyTroops, troopStrength, type Lado, type RelatorioBatalha, type RelatorioLado, type Tropa } from "./battle";
 import { FALAS, type Momento } from "./diplomacy-text";
 import { canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
 import {
   addNews, alliesOf, betray, changeOpinion, changeReputation, dayOrNight, getAi, getTerritory, isAshamed, isBetrayed,
   JOGADOR, maiuscula, pactBetween, playerName, relation, setPact,
-  type AgendaDiplomatica, type PlayerIA, type PlayerId, type Relacao, type WorldState,
+  type AgendaDiplomatica, type Marcha, type PlayerIA, type PlayerId, type Relacao, type WorldState,
 } from "./world";
 
 export type GameWithWorld = GameState & { world: WorldState };
@@ -73,9 +73,9 @@ export function juntar(tropas: TroopMap, tropa: Tropa, sinal: 1 | -1 = 1): void 
 }
 
 /** Escolhe um pouco de cada espécie até chegar na força pedida ou encher as vagas da marcha. */
-export function montarMarcha(prontos: Tropa, forca: number): Tropa {
+export function montarMarcha(prontos: Tropa, forca: number, vagasLivres: number = BALANCE.batalha.vagasDaMarcha): Tropa {
   const marcha: Tropa = {};
-  let vagas: number = BALANCE.batalha.vagasDaMarcha;
+  let vagas = vagasLivres;
   let total = 0;
   for (let entrou = true; entrou && total < forca;) {
     entrou = false;
@@ -94,7 +94,7 @@ export function montarMarcha(prontos: Tropa, forca: number): Tropa {
 /** Força que o player consegue pôr em campo agora. */
 export function readyStrength(state: GameWithWorld, quem: PlayerId): number {
   const w = state.world;
-  const prontos = quem === JOGADOR ? prontosPara(state, "defesa") : readyTroops(getAi(w, quem).tropa);
+  const prontos = quem === JOGADOR ? prontosParaLutar(state) : readyTroops(getAi(w, quem).tropa);
   return troopStrength(montarMarcha(prontos, Infinity), dayOrNight(w));
 }
 
@@ -107,7 +107,7 @@ export function fullStrength(state: GameWithWorld, quem: PlayerId): number {
 
 export const falar = (ia: PlayerIA, momento: Momento): string => (ia.fala = FALAS[ia.personalidade][momento]);
 
-function agendaDe(w: WorldState, iaId: PlayerId): AgendaDiplomatica {
+export function agendaDe(w: WorldState, iaId: PlayerId): AgendaDiplomatica {
   w.agenda ??= {};
   return (w.agenda[iaId] ??= { mimos: 0, mimoTurno: 0, recusaAteTurno: 0, trocaAteTurno: 0, ajudaAteTurno: 0 });
 }
@@ -170,8 +170,24 @@ export function fazerPaz(w: WorldState, a: PlayerId, b: PlayerId): void {
 export function mandarParaCasa(w: WorldState, marchaId: number, tropa: Tropa): void {
   const m = w.marchas.find((item) => item.id === marchaId);
   if (!m) return;
-  juntar(getAi(w, m.ia).tropa, tropa);
   w.marchas = w.marchas.filter((item) => item !== m);
+  juntar(getAi(w, m.ia).tropa, voltarSocios(w, m, tropa));
+}
+
+/** Cada sócio da união leva para casa a parte dele dos sobreviventes. Devolve o que é do chefe da marcha. */
+export function voltarSocios(w: WorldState, m: Marcha, sobreviventes: Tropa): Tropa {
+  const socios = m.socios ?? [];
+  const doChefe: Tropa = {};
+  const dosSocios = socios.map((): Tropa => ({}));
+  for (const id of SPECIES_IDS) {
+    const partes = socios.map((s) => s.tropa[id] ?? 0);
+    const meus = (m.tropa[id] ?? 0) - partes.reduce((a, b) => a + b, 0);
+    const { meu, partes: volta } = repartir(sobreviventes[id] ?? 0, partes, meus);
+    if (meu > 0) doChefe[id] = meu;
+    volta.forEach((n, i) => { if (n > 0) dosSocios[i]![id] = n; });
+  }
+  socios.forEach((s, i) => juntar(getAi(w, s.ia).tropa, dosSocios[i]!));
+  return doChefe;
 }
 
 export type ObstaculoAlianca =

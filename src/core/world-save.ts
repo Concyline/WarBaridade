@@ -174,6 +174,7 @@ function ler(w: Obj): WorldState {
       nivel: int(t.nivel, 0, 5), terreno: um(t.terreno, ["campo", "floresta", "forte", "mel"]),
       dono: t.dono === null ? null : player(t.dono), guarnicao: tropa(t.guarnicao),
       bonus: recursos(t.bonus), saque: recursos(t.saque), vizinhos: t.vizinhos.map((v) => um(v, idsTerra)),
+      ...(t.passagem === true ? { passagem: true } : {}),
     };
     // Fora as terras do jogador e as capitais, sempre há alguém de guarda (a batalha exige).
     exige(lido.capital || lido.dono === "jogador" || !vazia(lido.guarnicao));
@@ -214,22 +215,26 @@ function ler(w: Obj): WorldState {
       const marcha: Marcha = {
         id: int(m.id), ia: iaId(m.ia), alvo: um(m.alvo, idsTerra), tropa: tropa(m.tropa),
         chegaNoTurno: int(m.chegaNoTurno), motivo: um(m.motivo, ["ambicao", "vinganca", "traicao"]),
+        ...(m.socios === undefined ? {} : { socios: lista(m.socios, (s) => ({ ia: iaId(s.ia), tropa: tropa(s.tropa) }), 20) }),
       };
       exige(!vazia(marcha.tropa) && !territorios.find((t) => t.id === marcha.alvo)!.capital);
       return marcha;
     }),
     propostas: lista(w.propostas, (p): Proposta => ({
-      id: int(p.id), ia: iaId(p.ia), tipo: um(p.tipo, ["alianca", "paz", "troca", "cobranca"]),
+      id: int(p.id), ia: iaId(p.ia), tipo: um(p.tipo, ["alianca", "paz", "troca", "cobranca", "divisao"]),
       oferece: recursos(p.oferece), pede: recursos(p.pede), expiraNoTurno: int(p.expiraNoTurno), texto: texto(p.texto),
+      ...(p.tipo === "divisao" ? { terra: um(p.terra, idsTerra) } : {}),
     })),
     noticias: lista(w.noticias, (n): Noticia => ({
       turno: int(n.turno),
       tipo: um(n.tipo, [
         "conquista", "ataqueFalhou", "marcha", "defesa", "perda", "alianca", "fimAlianca", "guerra", "paz",
         "traicao", "presente", "proposta", "troca", "amizade", "reforco",
+        "uniao", "acordo", "rotina",
       ]),
       texto: texto(n.texto), quem: player(n.quem), alvo: n.alvo === null ? null : player(n.alvo),
       territorio: n.territorio === null ? null : um(n.territorio, idsTerra),
+      ...(n.porque === undefined ? {} : { porque: texto(n.porque) }),
     })),
     vergonhaAte: numeros(w.vergonhaAte, players, 0, Number.MAX_SAFE_INTEGER),
     sossegoAteTurno: int(w.sossegoAteTurno), proximoId: int(w.proximoId),
@@ -245,8 +250,18 @@ function ler(w: Obj): WorldState {
         return [iaId(id), {
           mimos: int(a.mimos), mimoTurno: int(a.mimoTurno), recusaAteTurno: int(a.recusaAteTurno),
           trocaAteTurno: int(a.trocaAteTurno), ajudaAteTurno: int(a.ajudaAteTurno),
+          ...(a.conversaAteTurno === undefined ? {} : { conversaAteTurno: int(a.conversaAteTurno) }),
         }];
       })),
     }),
+    ...(w.temporada === undefined ? {} : (() => {
+      const t = obj(w.temporada);
+      return { temporada: { numero: int(t.numero, 1), vitorias: int(t.vitorias), derrotas: int(t.derrotas) } };
+    })()),
+    ...(w.uniao === undefined ? {} : (() => {
+      const u = obj(w.uniao);
+      exige(Array.isArray(u.membros) && u.membros.length <= 20);
+      return { uniao: { membros: u.membros.map(iaId), ateTurno: int(u.ateTurno) } };
+    })()),
   };
 }

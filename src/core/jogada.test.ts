@@ -5,7 +5,7 @@ import { isGoodMoment, isOver, powerStatus, readyTroops, step, triggerPower, typ
 import { hasWorld, type GameWithWorld } from "./diplomacy";
 import { createInitialGameState, parseGameState, SPECIES_IDS, type GameState } from "./game";
 import {
-  alvoDoTutorial, emDia, jogar, lutaPendente, passoAtual, preverRisco, repetirLuta, type Acao, type ComandoDeBatalha,
+  alvoDoTutorial, emDia, jogar, lutaPendente, passoAtual, presentePronto, preverRisco, repetirLuta, type Acao, type ComandoDeBatalha,
 } from "./jogada";
 import { setPact, territoriesOf } from "./world";
 
@@ -22,6 +22,11 @@ function fazer(g: GameState, acao: Acao, agora = T0): GameState {
   return r.state;
 }
 const vila = () => mundo(fazer(createInitialGameState(T0), { tipo: "renomear", nome: "Vila Pataca Feroz" }));
+/** A vila com um de cada forte, como quem já evoluiu o Quartel. */
+function comFortes(g: GameWithWorld): GameWithWorld {
+  const um = () => ({ count: 1, working: 0, standbyMode: "ready" as const });
+  return { ...g, troops: { ...g.troops, javali: um(), lobo: um(), urso: um() } };
+}
 const comTrabalho = (g: GameState, galinhas: number, ovelhas: number) =>
   ({ ...g.troops, galinha: { ...g.troops.galinha, working: galinhas }, ovelha: { ...g.troops.ovelha, working: ovelhas } });
 const atacar = (g: GameWithWorld) =>
@@ -42,7 +47,7 @@ function lutarNaTela(luta: BattleState, lado: Lado): ComandoDeBatalha[] {
 }
 
 describe("primeira sessão de ponta a ponta", () => {
-  test("nomear, trabalhar, construir, treinar, batalhar, saquear e conversar", () => {
+  test("nomear, trabalhar, construir, treinar, passar o turno, batalhar, saquear e conversar", () => {
     let g: GameState = vila();
     expect(passoAtual(g)).toBe("trabalhar");
     g = fazer(g, { tipo: "alocar", tropa: comTrabalho(g, 4, 2) });
@@ -52,13 +57,14 @@ describe("primeira sessão de ponta a ponta", () => {
 
     g = fazer(g, { tipo: "construir", predio: "farm" });
     expect(passoAtual(g)).toBe("treinar");
-    g = emDia(g, depois(0.2)).state;
-    expect(g.buildings.farm).toBe(2); // a primeira obra sai em segundos
-
     g = fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 1 }, depois(0.2));
+    expect(passoAtual(g)).toBe("turno");
+    expect([g.buildings.farm, g.troops.galinha.count]).toEqual([1, 8]);
+    const virou = jogar(g, { tipo: "passarTurno" }, depois(0.4));
+    expect(virou.mensagem).toBe("Turno 1, de dia. Ficou pronto: Fazenda no nível 2, 1 Galinha Guerreira.");
+    g = virou.state;
     expect(passoAtual(g)).toBe("batalhar");
-    g = emDia(g, depois(0.5)).state;
-    expect(g.troops.galinha.count).toBe(7);
+    expect([g.buildings.farm, g.troops.galinha.count]).toEqual([2, 9]);
 
     g = fazer(g, { tipo: "alocar", tropa: comTrabalho(g, 0, 0) }, depois(0.5));
     const alvo = alvoDoTutorial(mundo(g))!;
@@ -85,14 +91,13 @@ describe("primeira sessão de ponta a ponta", () => {
     g = fazer(g, { tipo: "construir", predio: "commandCenter" });
     fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 1 });
   });
-  test("refazer ensina, mas não apressa a obra nem dá recurso", () => {
+  test("refazer ensina, mas não dá recurso", () => {
     let g = fazer(vila(), { tipo: "tutorial", ir: "refazer" });
     g = fazer(g, { tipo: "tutorial", ir: "proximo" });
     expect(passoAtual(g)).toBe("construir");
     const patacas = g.resources.patacas;
     g = fazer(g, { tipo: "construir", predio: "farm" });
     expect(g.resources.patacas).toBeLessThan(patacas);
-    expect(emDia(g, depois(0.5)).state.buildings.farm).toBe(1);
   });
   test("pular libera tudo; save antigo, sem tutorial, não começa um", () => {
     expect(passoAtual(fazer(vila(), { tipo: "tutorial", ir: "pular" }))).toBe("fim");
@@ -119,13 +124,13 @@ describe("batalha gravada", () => {
     const g = atacar(vila());
     expect(parseGameState(JSON.parse(JSON.stringify(g)))).toEqual(g);
   });
-  test("o mundo espera; se ninguém volta, a tropa termina sozinha", () => {
+  test("a luta espera o tempo que for, e o turno não passa com ela aberta", () => {
     const g = atacar(vila());
-    expect(emDia(g, depois(BALANCE.batalhaEsperaMin - 1)).state.battle).toBeDefined();
-    const fim = emDia(g, depois(BALANCE.batalhaEsperaMin + 1));
-    expect(fim.mudou).toBe(true);
-    expect(fim.state.battle).toBeUndefined();
-    expect(jogar(fim.state, { tipo: "fecharBatalha", comandos: [] }, depois(12)).ok).toBe(false);
+    expect(emDia(g, depois(60 * 24 * 7))).toEqual({ state: g, mudou: false });
+    expect(jogar(g, { tipo: "passarTurno" }, depois(1))).toMatchObject({ ok: false, mensagem: expect.stringContaining("batalha") });
+    const fim = jogar(g, { tipo: "fecharBatalha", comandos: [], auto: true }, depois(60 * 24 * 7)).state;
+    expect(fim.battle).toBeUndefined();
+    expect(jogar(fim, { tipo: "fecharBatalha", comandos: [] }, depois(60 * 24 * 7)).ok).toBe(false);
   });
   test("no meio da luta não dá para conversar nem abrir outra", () => {
     const g = atacar(vila());
@@ -134,7 +139,7 @@ describe("batalha gravada", () => {
     }
   });
   test("defender uma marcha: vencer guarda a terra", () => {
-    const g = structuredClone(vila());
+    const g = structuredClone(comFortes(vila()));
     const t = alvoDoTutorial(g)!;
     t.dono = "jogador";
     t.guarnicao = {};
@@ -198,4 +203,19 @@ test("a previsão de risco acompanha a força e o alvo do tutorial é fácil", (
   const g = vila();
   expect(attackStatus(g, alvoDoTutorial(g)!.id)).toBeNull();
   expect(alvoDoTutorial(g)!.nivel).toBe(1);
+});
+
+describe("presente do dia", () => {
+  const { horas, recursos } = BALANCE.presenteDoDia;
+  test("um por dia de verdade, e passar turno não traz outro", () => {
+    const g = vila();
+    const pegou = fazer(g, { tipo: "presenteDoDia" });
+    expect(pegou.resources.patacas).toBe(g.resources.patacas + recursos.patacas);
+    expect(presentePronto(pegou, depois(1))).toBe(false);
+    const virou = fazer(pegou, { tipo: "passarTurno" });
+    expect(jogar(virou, { tipo: "presenteDoDia" }, depois(horas * 60 - 1)).ok).toBe(false);
+    expect(jogar(virou, { tipo: "presenteDoDia" }, depois(horas * 60)).ok).toBe(true);
+    expect(jogar(virou, { tipo: "presenteDoDia" }, depois(-600)).ok).toBe(false); // relógio para trás não engana
+    expect(parseGameState(JSON.parse(JSON.stringify(virou)))).toEqual(virou);
+  });
 });

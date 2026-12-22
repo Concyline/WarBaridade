@@ -79,7 +79,7 @@ export interface VillageQueues {
 }
 
 /** Passos do tutorial depois de nomear a vila (GDD §8.1), na ordem. */
-export const PASSOS_TUTORIAL = ["trabalhar", "construir", "treinar", "batalhar", "diplomacia", "fim"] as const;
+export const PASSOS_TUTORIAL = ["trabalhar", "construir", "treinar", "turno", "batalhar", "diplomacia", "fim"] as const;
 export type PassoTutorial = (typeof PASSOS_TUTORIAL)[number];
 
 export interface Tutorial {
@@ -104,7 +104,12 @@ export interface GameState {
   resources: Resources;
   troops: TroopMap;
   buildings: Buildings;
+  /** Hora da ilha (ISO). Só anda quando o turno passa: leia com relogio, de turno.ts. */
   lastTickAt: string;
+  /** Ausente = save de quando o tempo andava sozinho: aTurnos (turno.ts) converte. */
+  ritmo?: "turnos";
+  /** Quando pegou o último presente do dia, em hora de verdade (ISO). */
+  presenteEm?: string;
   /** Filas de construção e treino. Ausente (save antigo) = filas vazias; leia com getQueues. */
   queues?: VillageQueues;
   /** Mapa e players de IA. Saves antigos não têm: ensureWorld (ai.ts) cria. */
@@ -230,25 +235,25 @@ export const BUILDINGS: Array<{
     id: "barracks",
     name: "Quartel",
     description: "Onde bicho medroso entra e bárbaro medroso de elmo sai.",
-    effect: "Treina a tropa, mais rápido a cada nível",
+    effect: "+2 lugares de treino por turno a cada nível",
   },
   {
     id: "farm",
     name: "Fazenda",
     description: "Planta a comida que sustenta toda a tropa.",
-    effect: "+4 Comida/min por nível",
+    effect: "+40 Comida por turno a cada nível",
   },
   {
     id: "sawmill",
     name: "Serraria",
     description: "Madeira para construir, evoluir e aprontar a guerra.",
-    effect: "+3 Madeira/min por nível",
+    effect: "+30 Madeira por turno a cada nível",
   },
   {
     id: "mint",
     name: "Armazém da Pataca",
     description: "Guarda e multiplica a moeda carimbada com pata de pato.",
-    effect: "+2 Patacas/min por nível",
+    effect: "+20 Patacas por turno a cada nível",
   },
   {
     id: "housing",
@@ -263,15 +268,17 @@ export function createInitialGameState(now: Date = new Date()): GameState {
     villageName: null,
     resources: { patacas: 120, madeira: 60, comida: 80 },
     troops: {
-      galinha: { count: 6, working: 3, standbyMode: "ready" },
-      ovelha: { count: 4, working: 2, standbyMode: "ready" },
-      coruja: { count: 2, working: 1, standbyMode: "ready" },
-      javali: { count: 1, working: 0, standbyMode: "ready" },
-      lobo: { count: 1, working: 0, standbyMode: "ready" },
-      urso: { count: 1, working: 0, standbyMode: "ready" },
+      // Só os três primeiros: um poder novo por vez. Javali, Lobo e Urso vêm com o Quartel ou com a conquista.
+      galinha: { count: 8, working: 4, standbyMode: "ready" },
+      ovelha: { count: 5, working: 2, standbyMode: "ready" },
+      coruja: { count: 3, working: 1, standbyMode: "ready" },
+      javali: { count: 0, working: 0, standbyMode: "ready" },
+      lobo: { count: 0, working: 0, standbyMode: "ready" },
+      urso: { count: 0, working: 0, standbyMode: "ready" },
     },
     buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
     lastTickAt: now.toISOString(),
+    ritmo: "turnos",
     queues: emptyQueues(),
     tutorial: { passo: "trabalhar", revisao: false },
   };
@@ -370,11 +377,11 @@ function finishJob(state: GameState, job: BuildJob | TrainJob): GameState {
 }
 
 /**
- * Leva a vila até `now`. O intervalo é cortado em cada obra ou treino que termina no meio:
+ * Leva a vila até `now`, na hora da ilha. O intervalo é cortado em cada obra ou treino que termina no meio:
  * o prédio novo só produz, e o bicho novo só come, a partir da hora em que fica pronto.
  * Produção e fome contam no máximo MAX_TICK_MINUTES; as filas andam pelo relógio, sem esse teto.
  */
-export function applyProduction(state: GameState, now: Date = new Date()): GameState {
+export function applyProduction(state: GameState, now: Date): GameState {
   const last = Date.parse(state.lastTickAt);
   // Data estragada no save: recomeça a contar de agora, em vez de congelar a vila.
   if (!Number.isFinite(last)) return { ...state, lastTickAt: now.toISOString() };
@@ -642,7 +649,7 @@ export function parseGameState(raw: unknown): GameState | null {
   const tutorial = parseTutorial(state.tutorial);
   const folgas = parseFolgas(state.folgas);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
-  const { ultimaJogada } = state;
+  const { ultimaJogada, presenteEm } = state;
 
   return {
     villageName:
@@ -653,6 +660,8 @@ export function parseGameState(raw: unknown): GameState | null {
     troops,
     buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
     lastTickAt: state.lastTickAt,
+    ...(state.ritmo === "turnos" ? { ritmo: "turnos" as const } : {}),
+    ...(typeof presenteEm === "string" && Number.isFinite(Date.parse(presenteEm)) ? { presenteEm } : {}),
     queues: parseQueues(state.queues),
     ...(world ? { world } : {}),
     ...(battle ? { battle } : {}),

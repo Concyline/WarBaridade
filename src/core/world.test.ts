@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createWorld } from "./ai";
+import { createWorld, ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
 import { createInitialGameState, SPECIES_IDS } from "./game";
 import {
@@ -67,6 +67,65 @@ describe("geração do mapa", () => {
         expect(Math.abs(forca - BALANCE.mundo.forcaPorNivel[t.nivel]!)).toBeLessThanOrEqual(15);
       }
     }
+  });
+
+  test("em 150 seeds: 30 terras, todos os tipos, passagens livres e mais de um caminho até cada rival", () => {
+    const M = BALANCE.mundo.mapa;
+    for (const seed of SEEDS) {
+      const { territorios } = mundo(seed);
+      const comuns = territorios.filter((t) => !t.capital);
+      expect(comuns).toHaveLength(30);
+      const livres = comuns.filter((t) => t.dono === null);
+      for (const tipo of Object.keys(M.terrenos)) expect(livres.filter((t) => t.terreno === tipo).length).toBeGreaterThanOrEqual(2);
+      const passagens = territorios.filter((t) => t.passagem);
+      expect(passagens.length).toBeGreaterThanOrEqual(2);
+      expect(passagens.length).toBeLessThanOrEqual(M.passagens);
+      for (const t of passagens) expect([t.capital, t.dono]).toEqual([false, null]);
+      // Fechar qualquer terra, até uma passagem, não corta o caminho de ninguém.
+      const porId = new Map(territorios.map((t) => [t.id, t]));
+      for (const fora of comuns) {
+        const vistos = new Set(["capital"]);
+        for (const id of vistos) for (const v of porId.get(id)!.vizinhos) if (v !== fora.id) vistos.add(v);
+        expect(vistos.size).toBe(territorios.length - 1);
+      }
+      // Cada rival tem terra livre fácil por perto para crescer.
+      for (const vaga of territorios.filter((t) => t.capital && t.id !== "capital")) {
+        const minhas = territorios.filter((t) => t.dono === vaga.dono);
+        expect(livres.some((t) => t.nivel <= 3 && t.vizinhos.some((v) => minhas.some((m) => m.id === v)))).toBe(true);
+      }
+    }
+  });
+
+  test("dono de passagem fica sabendo da marcha antes", () => {
+    const espera = (comPassagem: boolean): number => {
+      for (let seed = 0; seed < 30; seed++) {
+        let g = ensureWorld(createInitialGameState(AGORA), { seed, now: AGORA });
+        g.world.turno = 20;
+        g.world.sossegoAteTurno = 0;
+        for (const id of SPECIES_IDS) g.troops[id] = { count: id === "galinha" ? 2 : 0, working: 0, standbyMode: "ready" };
+        for (const t of g.world.territorios) {
+          if (t.passagem === true && !comPassagem) delete t.passagem;
+          if (!t.capital && t.dono === null) { t.dono = JOGADOR; t.guarnicao = {}; }
+        }
+        for (const ia of g.world.ias) ia.agirNoTurno = 0;
+        g = runWorldTurn(g).state;
+        const m = g.world.marchas[0];
+        if (m) return m.chegaNoTurno - g.world.turno;
+      }
+      throw new Error("Nenhuma marcha.");
+    };
+    expect(espera(true) - espera(false)).toBe(BALANCE.mundo.mapa.passagemAvisa);
+  });
+
+  test("mapa de 12 terras, de um save antigo, continua abrindo", () => {
+    const w = mundo(3);
+    const sobra = new Set(w.territorios.filter((t) => !t.capital && t.dono === null).slice(0, 10).map((t) => t.id));
+    w.territorios = w.territorios.filter((t) => !sobra.has(t.id));
+    for (const t of w.territorios) {
+      delete t.passagem;
+      t.vizinhos = t.vizinhos.filter((v) => !sobra.has(v));
+    }
+    expect(parseWorld(JSON.parse(JSON.stringify(w)))).toEqual(w);
   });
 
   test("mapCells dá um pedaço da ilha para cada território, sem sobra", () => {

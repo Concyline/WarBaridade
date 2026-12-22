@@ -1,5 +1,5 @@
 import type { Resources } from "../core/game";
-import { costSummary, duracao, formatNumber } from "./textos";
+import { costSummary, emTurnos, formatNumber } from "./textos";
 
 export type NomeDoIcone = "patacas" | "madeira" | "comida" | "tempo" | "cama";
 
@@ -59,13 +59,13 @@ export function Icone({ nome }: { nome: NomeDoIcone }) {
 }
 
 /** Custo com ícones. O que falta no cofre aparece em vermelho e sublinhado. */
-export function Custo({ custo, ms, tem }: { custo: Resources; ms?: number; tem?: Resources }) {
+export function Custo({ custo, turnos, tem }: { custo: Resources; turnos?: number; tem?: Resources }) {
   return (
-    <span className="custo" role="img" aria-label={`${costSummary(custo)}${ms === undefined ? "" : `, ${duracao(ms)}`}`}>
+    <span className="custo" role="img" aria-label={`${costSummary(custo)}${turnos === undefined ? "" : `, ${emTurnos(turnos)}`}`}>
       {(["patacas", "madeira", "comida"] as const).filter((r) => custo[r] > 0).map((r) => (
         <span key={r} className={tem && tem[r] < custo[r] ? "falta" : undefined}><Icone nome={r} />{formatNumber(custo[r])}</span>
       ))}
-      {ms !== undefined && <span><Icone nome="tempo" />{duracao(ms)}</span>}
+      {turnos !== undefined && <span><Icone nome="tempo" />{emTurnos(turnos)}</span>}
     </span>
   );
 }

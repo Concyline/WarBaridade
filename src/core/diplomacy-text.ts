@@ -6,7 +6,7 @@ import type { Personalidade } from "./world";
 
 export type Momento =
   // Iniciativa da IA
-  | "ola" | "alianca" | "recusado" | "guerra" | "traido" | "traindo" | "paz" | "troca" | "cobranca" | "presente" | "fimAlianca"
+  | "ola" | "alianca" | "recusado" | "guerra" | "traido" | "traindo" | "paz" | "troca" | "cobranca" | "presente" | "fimAlianca" | "divisao" | "ajuda"
   // Resposta à proposta de aliança
   | "aliancaSim" | "naoGuerra" | "naoRaiva" | "naoFama" | "naoAmizade" | "naoLotado" | "naoForca"
   // Resposta a presente, troca, guerra, paz e despedida
@@ -28,6 +28,8 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     cobranca: "Me empresta um troquinho?",
     presente: "Fiz sopa demais, mandei um panelão para você!",
     fimAlianca: "Você nem me visita mais. Acabou a aliança!",
+    divisao: "Você tem tanta terra... Empresta uma para a minha horta?",
+    ajuda: "Mandei uns amigos. Eles já jantaram, tá?",
     aliancaSim: "ALIADOS! Vem cá, abraço coletivo!",
     naoGuerra: "Primeiro a gente para de brigar, né?",
     naoRaiva: "Ainda estou de mal. Muito de mal. Nem olho.",
@@ -65,6 +67,8 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     cobranca: "Uma ajudinha para o cofre?",
     presente: "Pega aí. Depois eu cobro.",
     fimAlianca: "Nossa aliança venceu, igual iogurte.",
+    divisao: "Sócio, essa terra ali ficaria ótima no meu nome.",
+    ajuda: "Toma uns bichos. Quando você ficar rico, lembra de mim.",
     aliancaSim: "Fechado! Você está por cima, eu estou do seu lado.",
     naoGuerra: "Aliança no meio da guerra? Nem eu sou tão enrolado.",
     naoRaiva: "Boa tentativa. Eu inventei esse golpe.",
@@ -102,6 +106,8 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     cobranca: "Passa umas Patacas e eu mordo outro. Que tal?",
     presente: "Hmpf. Achei no chão.",
     fimAlianca: "Aliança acabou. Vou rosnar sozinho.",
+    divisao: "Matilha DIVIDE o osso! Cadê a minha parte?",
+    ajuda: "Leva esses aí. Eles choram muito aqui.",
     aliancaSim: "Você luta bem. Vamos morder os outros juntos!",
     naoGuerra: "Aliança? A gente está no meio de uma BRIGA!",
     naoRaiva: "Você ME traiu! Eu ainda estou escolhendo onde morder.",
@@ -139,6 +145,8 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     cobranca: "Chegou o seu boleto.",
     presente: "Amostra grátis! A próxima é paga.",
     fimAlianca: "Contrato encerrado. Foi um prazer lucrar com você.",
+    divisao: "Cláusula 12: sócio que cresce demais divide o terreno.",
+    ajuda: "Funcionários em período de teste. Trate bem!",
     aliancaSim: "Assine aqui, aqui e aqui. Somos sócios!",
     naoGuerra: "Não abro sociedade durante a guerra. Regra da casa.",
     naoRaiva: "Seu cadastro está bloqueado por quebra de contrato.",

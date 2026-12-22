@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { BALANCE } from "./balance";
 import {
   applyResult, armyHealth, createBattle, drainEvents, isGoodMoment, isOver, powerStatus, readyTroops, result,
-  step, TICK_MS, triggerPower, unitPose,
+  step, TICK_MS, triggerPower, unitPose, vantagemDoFregues,
   type BattleState, type Lado, type OpcoesBatalha, type Tropa, type Unidade,
 } from "./battle";
 import { createInitialGameState, parseTroopMap, SPECIES, SPECIES_IDS, type SpeciesId } from "./game";
@@ -34,7 +34,7 @@ function ateAcabar(s: BattleState): BattleState {
 const total = (t: Tropa) => SPECIES_IDS.reduce((a, id) => a + (t[id] ?? 0), 0);
 
 describe("balance", () => {
-  test("mais forte = golpe mais lento, recarga maior, treino mais demorado e mais caro", () => {
+  test("mais forte = golpe mais lento, recarga maior, menos treino por turno e mais caro", () => {
     const preco = (id: SpeciesId) => {
       const c = BALANCE.especies[id].custo;
       return c.patacas + c.madeira + c.comida;
@@ -46,7 +46,7 @@ describe("balance", () => {
       const b = BALANCE.especies[forte];
       expect(b.intervaloAtaqueMs).toBeGreaterThan(a.intervaloAtaqueMs);
       expect(b.recargaPoderMs).toBeGreaterThan(a.recargaPoderMs);
-      expect(b.treinoMin).toBeGreaterThan(a.treinoMin);
+      expect(b.treinoLugares).toBeGreaterThanOrEqual(a.treinoLugares);
       expect(b.forca).toBeGreaterThan(a.forca);
       expect(preco(forte)).toBeGreaterThan(preco(fraco));
     }
@@ -597,7 +597,7 @@ describe("ponte com game.ts", () => {
   test("só vai para a luta quem está pronto", () => {
     const { troops } = createInitialGameState();
     troops.ovelha.standbyMode = "reserve";
-    expect(readyTroops(troops)).toEqual({ galinha: 3, ovelha: 0, coruja: 1, javali: 1, lobo: 1, urso: 1 });
+    expect(readyTroops(troops)).toEqual({ galinha: 4, ovelha: 0, coruja: 2, javali: 0, lobo: 0, urso: 0 });
   });
 
   test("aplicar o relatório gera uma tropa que o save aceita e não mexe na original", () => {
@@ -618,5 +618,49 @@ describe("ponte com game.ts", () => {
     for (const ruim of [{}, { galinha: -1 }, { galinha: 1.5 }, { galinha: 9_999 }]) {
       expect(() => lab(ruim, { galinha: 1 })).toThrow(RangeError);
     }
+  });
+});
+
+describe("fregueses", () => {
+  const { especies, batalha } = BALANCE;
+  /** Dano do primeiro golpe comum de um bicho parado em cima do outro. */
+  const golpe = (a: SpeciesId, d: SpeciesId) => {
+    const s = lab({ [a]: 1 }, { [d]: 1 });
+    por(um(s, "ataque"), 500, 200);
+    por(um(s, "defesa"), 520, 200);
+    const alvo = um(s, "defesa");
+    for (let i = 0; i < 200 && alvo.vida === alvo.vidaMax; i++) step(s, TICK_MS);
+    return alvo.vidaMax - alvo.vida;
+  };
+  test("ninguém é freguês de si mesmo, e os fortes ocupam 3, 3 e 4 vagas", () => {
+    for (const id of SPECIES_IDS) expect(especies[id].fregues).not.toBe(id);
+    expect([especies.javali.vagas, especies.lobo.vagas, especies.urso.vagas]).toEqual([3, 3, 4]);
+  });
+  test("contra o freguês o golpe vale mais", () => {
+    // o dano sorteia 10% para cada lado: comparar com a faixa do dano comum
+    const { dano } = especies.javali;
+    expect(golpe("javali", "ovelha")).toBeGreaterThan(dano * 1.1);
+    expect(golpe("javali", "ovelha")).toBeLessThanOrEqual(dano * 1.1 * batalha.freguesDano + 0.01);
+    expect(golpe("javali", "lobo")).toBeLessThanOrEqual(dano * 1.1 + 0.01);
+  });
+  test("a previsão pesa quanto da tropa encontra freguês", () => {
+    expect(vantagemDoFregues({ javali: 2 }, { ovelha: 5 })).toBeCloseTo(batalha.freguesDano);
+    expect(vantagemDoFregues({ javali: 2 }, { lobo: 5 })).toBe(1);
+    const meio = vantagemDoFregues({ javali: 2, galinha: 6 }, { ovelha: 5 });
+    expect(meio).toBeCloseTo(1 + (batalha.freguesDano - 1) / 2);
+  });
+  test("tropa misturada vence tropa de uma espécie só na maioria das vezes", () => {
+    const mista: Tropa = { galinha: 7, ovelha: 7, coruja: 6, javali: 2, lobo: 2, urso: 2 };
+    let vitorias = 0;
+    let lutas = 0;
+    for (const id of SPECIES_IDS) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const s = createBattle(mista, { [id]: Math.floor(40 / especies[id].vagas) }, { diaOuNoite: "dia", seed: seed * 31, ia: ["ataque", "defesa"] });
+        step(s, batalha.limiteMs + TICK_MS);
+        lutas++;
+        if (result(s)!.vencedor === "ataque") vitorias++;
+      }
+    }
+    expect(vitorias / lutas).toBeGreaterThan(0.65);
   });
 });

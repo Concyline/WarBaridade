@@ -1,30 +1,29 @@
 import { useEffect, useRef } from "react";
 import { criarCenaAldeia, type CenaAldeia } from "../canvas";
 import type { BuildingId, GameState, SpeciesId } from "../core/game";
+import { relogio } from "../core/turno";
 import "./cenas.css";
 
 interface Props {
   game: GameState;
-  /** Relógio de quem guarda o save, para as barras de obra. */
-  agora(): Date;
   onBuilding(id: BuildingId): void;
   onSpecies(id: SpeciesId): void;
 }
 
 /** A vila desenhada, com a tropa passeando. Os cartões da página continuam sendo o controle completo. */
-export function AldeiaViva({ game, agora, onBuilding, onSpecies }: Props) {
+export function AldeiaViva({ game, onBuilding, onSpecies }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const cena = useRef<CenaAldeia | null>(null);
-  const atual = useRef({ game, agora, onBuilding, onSpecies });
+  const atual = useRef({ game, onBuilding, onSpecies });
 
   useEffect(() => {
-    atual.current = { game, agora, onBuilding, onSpecies };
+    atual.current = { game, onBuilding, onSpecies };
     cena.current?.atualizar(game);
-  }, [game, agora, onBuilding, onSpecies]);
+  }, [game, onBuilding, onSpecies]);
 
   useEffect(() => {
     const nova = criarCenaAldeia(canvas.current!, atual.current.game, {
-      agora: () => atual.current.agora(),
+      agora: () => relogio(atual.current.game),
       aoTocarPredio: (id) => atual.current.onBuilding(id),
       aoTocarBicho: (id) => atual.current.onSpecies(id),
     });

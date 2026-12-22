@@ -2,7 +2,7 @@
  * Cena do mapa de territórios. Só lê o mundo; quem age é ai.ts e diplomacy.ts.
  *
  *   const cena = criarCenaMapa(canvas, state, { aoEscolher: (id) => abrirFicha(id) });
- *   cena.atualizar(novoState);   // depois de cada advanceWorld ou ação
+ *   cena.atualizar(novoState);   // depois de cada turno ou ação
  *
  * Toque escolhe; arrasto anda; pinça ou roda do mouse aproxima.
  */

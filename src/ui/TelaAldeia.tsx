@@ -1,15 +1,16 @@
 import { useState } from "react";
 import {
   BUILDINGS, calculateRates, SPECIES, SPECIES_IDS, villageNameError,
-  type BuildingId, type BuildJob, type PassoTutorial, type SpeciesId, type TrainJob,
+  type BuildingId, type BuildJob, type GameState, type PassoTutorial, type SpeciesId, type TrainJob,
 } from "../core/game";
 import { BALANCE } from "../core/balance";
-import { deFolga, prontosPara } from "../core/descanso";
-import type { Acao } from "../core/jogada";
+import { deFolga, prontosParaLutar } from "../core/descanso";
+import { presentePronto, type Acao } from "../core/jogada";
+import { relogio, turnosAte } from "../core/turno";
 import { jobProgress, trainCost, trainStatus, villageOverview } from "../core/village";
 import { AldeiaViva } from "./AldeiaViva";
 import type { RespostaDoJogo } from "./servico";
-import { costSummary, duracao, nomeDaEspecie } from "./textos";
+import { costSummary, emTurnos, nomeDaEspecie, nomeDoFregues } from "./textos";
 import { LICOES, mostrar } from "./Tutorial";
 import type { Jogo } from "./useJogo";
 import { COR_ESPECIE } from "../canvas/visual";
@@ -30,15 +31,14 @@ export function TelaAldeia({ jogo, jogada, passo }: {
   jogada(acao: Acao): Promise<RespostaDoJogo | null>;
   passo: PassoTutorial;
 }) {
-  const { vivo, ocupado, alocar } = jogo;
-  const agora = jogo.agora();
-  const resumo = villageOverview(vivo);
-  const rates = calculateRates(vivo);
+  const { game, ocupado, alocar } = jogo;
+  const resumo = villageOverview(game);
+  const rates = calculateRates(game);
   const alvo = passo === "fim" ? null : LICOES[passo].alvo;
   const aceso = (id: string) => (id === alvo ? " wb-alvo" : "");
   const camas = resumo.housing;
   const mudarTodos = (muda: (count: number) => { working: number; standbyMode?: "ready" }) =>
-    alocar(Object.fromEntries(SPECIES_IDS.map((id) => [id, muda(vivo.troops[id].count)])));
+    alocar(Object.fromEntries(SPECIES_IDS.map((id) => [id, muda(game.troops[id].count)])));
 
   return (
     <>
@@ -48,9 +48,15 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </p>
       )}
 
-      <section className="section-block vila-viva" aria-label="Sua vila ao vivo">
-        <Titulo nome={vivo.villageName ?? ""} ocupado={ocupado} jogada={jogada} />
-        <AldeiaViva game={vivo} agora={jogo.agora} onBuilding={irParaPredio} onSpecies={irParaBicho} />
+      <section className="section-block vila-viva" aria-label="Sua vila ao game">
+        {passo === "fim" && !game.battle && presentePronto(game, jogo.agora()) && (
+          <div className="wb-linha wb-presente">
+            <span>Presente do dia: <Custo custo={BALANCE.presenteDoDia.recursos} /></span>
+            <button type="button" className="wb-btn forte" disabled={ocupado} onClick={() => void jogada({ tipo: "presenteDoDia" })}>Pegar</button>
+          </div>
+        )}
+        <Titulo nome={game.villageName ?? ""} ocupado={ocupado} jogada={jogada} />
+        <AldeiaViva game={game} onBuilding={irParaPredio} onSpecies={irParaBicho} />
       </section>
 
       <section className="section-block" aria-labelledby="buildings-title">
@@ -62,8 +68,8 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </div>
         <Fila
           itens={resumo.buildQueue.jobs}
-          nome={(job) => `${BUILDINGS.find((b) => b.id === job.building)!.name} para o nível ${vivo.buildings[job.building] + 1}`}
-          agora={agora}
+          nome={(job) => `${BUILDINGS.find((b) => b.id === job.building)!.name} para o nível ${game.buildings[job.building] + 1}`}
+          game={game}
           ocupado={ocupado}
           onCancel={(id) => void jogada({ tipo: "cancelar", id })}
         />
@@ -86,7 +92,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                   disabled={item.blocked !== null || ocupado}
                   onClick={() => void jogada({ tipo: "construir", predio: building.id })}
                 >
-                  {item.cost ? <>Evoluir <Custo custo={item.cost} ms={item.minutes! * 60_000} tem={vivo.resources} /></> : "Nível máximo"}
+                  {item.cost ? <>Evoluir <Custo custo={item.cost} turnos={item.turns!} tem={game.resources} /></> : "Nível máximo"}
                 </button>
                 {item.blocked && <p className="wb-motivo">{item.blocked}</p>}
                 </div>
@@ -110,25 +116,25 @@ export function TelaAldeia({ jogo, jogada, passo }: {
           <button type="button" className="wb-btn" onClick={() => mudarTodos((count) => ({ working: count }))}>Todo mundo trabalhando</button>
           <button type="button" className="wb-btn" onClick={() => mudarTodos(() => ({ working: 0, standbyMode: "ready" }))}>Todo mundo pronto para lutar</button>
         </div>
-        <p className="wb-nota">Quem larga o trabalho demora {BALANCE.descanso.largarTrabalhoMin} min para achar o elmo. Voltar ao trabalho é na hora.</p>
+        <p className="wb-nota">Quem larga o trabalho só acha o elmo no próximo turno. Voltar ao trabalho é na hora. Todo treino fica pronto no próximo turno: {resumo.trainQueue.used} de {resumo.trainQueue.total} lugares do Quartel ocupados.</p>
         <Fila
           itens={resumo.trainQueue.jobs}
           nome={(job) => nomeDaEspecie(job.species)}
-          agora={agora}
+          game={game}
           ocupado={ocupado}
           onCancel={(id) => void jogada({ tipo: "cancelar", id })}
         />
 
         <div className="troop-grid">
           {SPECIES.map((species) => {
-            const group = vivo.troops[species.id];
+            const group = game.troops[species.id];
             const item = resumo.species.find((s) => s.id === species.id)!;
             const readyCount = group.count - group.working;
-            const paraAtacar = prontosPara(vivo, "ataque")[species.id];
+            const paraAtacar = prontosParaLutar(game)[species.id];
             const folgas = (["trocou", "lutou"] as const).flatMap((motivo) => {
-              const f = deFolga(vivo, species.id, motivo);
+              const f = deFolga(game, species.id, motivo);
               return f.ate === null || f.quantos === 0 ? []
-                : [`${f.quantos} ${motivo === "lutou" ? "descansando do último ataque" : "procurando o elmo"}: ${duracao(Date.parse(f.ate) - agora.getTime())}.`];
+                : [`${f.quantos} ${motivo === "lutou" ? "já lutaram neste turno" : "procurando o elmo até o próximo turno"}.`];
             });
             return (
               <article className="troop-card" id={`troop-${species.id}`} key={species.id}>
@@ -144,6 +150,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                   <p className="troop-role">{species.role} · {species.speedLabel}</p>
                   <p><strong>{species.power}:</strong> {species.powerDescription}</p>
                   <p className="weakness">{species.weakness}</p>
+                  <p className="troop-role">Freguês: {nomeDoFregues(species.id)}. Bate {Math.round((BALANCE.batalha.freguesDano - 1) * 100)}% mais forte nele.</p>
 
                   <label htmlFor={`work-${species.id}`}>
                     Trabalhando: <strong>{group.working}</strong> de {group.count}
@@ -163,7 +170,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                     <button type="button" onClick={() => alocar({ [species.id]: { working: 0, standbyMode: "reserve" } })}>Reserva</button>
                   </div>
                   <p className="standby-note">
-                    {readyCount === 0
+                    {group.count === 0 ? "Ainda não mora nenhum aqui." : readyCount === 0
                       ? "Ninguém de prontidão: todo mundo trabalhando."
                       : group.standbyMode === "ready"
                         ? `${paraAtacar} de ${readyCount} prontos para atacar.`
@@ -173,12 +180,13 @@ export function TelaAldeia({ jogo, jogada, passo }: {
 
                   <div className={`wb-treino${aceso(`treinar-${species.id}`)}`} id={`treinar-${species.id}`}>
                     <p>
-                      <Custo custo={item.cost} ms={item.minutes * 60_000} tem={vivo.resources} />{" "}
+                      <Custo custo={item.cost} tem={game.resources} />{" "}
                       <span className="custo"><span><Icone nome="cama" />{item.slots}<span className="wb-so-leitor"> {item.slots === 1 ? "cama" : "camas"} cada</span></span></span>
+                      {" "}<small>Ocupa {item.room} lugares no treino.</small>
                     </p>
                     <div className="wb-linha">
                       {LEVAS.map((n) => {
-                        const motivo = trainStatus(vivo, species.id, n);
+                        const motivo = trainStatus(game, species.id, n);
                         return (
                           <button
                             key={n}
@@ -205,10 +213,10 @@ export function TelaAldeia({ jogo, jogada, passo }: {
   );
 }
 
-function Fila<T extends BuildJob | TrainJob>({ itens, nome, agora, ocupado, onCancel }: {
+function Fila<T extends BuildJob | TrainJob>({ itens, nome, game, ocupado, onCancel }: {
   itens: T[];
   nome(item: T): string;
-  agora: Date;
+  game: GameState;
   ocupado: boolean;
   onCancel(id: number): void;
 }) {
@@ -216,12 +224,12 @@ function Fila<T extends BuildJob | TrainJob>({ itens, nome, agora, ocupado, onCa
   return (
     <ol className="wb-fila">
       {itens.map((job) => {
-        const p = jobProgress(job, agora);
+        const p = jobProgress(job, relogio(game));
         return (
           <li key={job.id}>
             <span>{nome(job)}</span>
             <progress max={1} value={p.progress} aria-label={`Andamento: ${nome(job)}`} />
-            <small>{p.waiting ? "esperando a vez" : duracao(p.remainingMs)}</small>
+            <small>{p.waiting ? "esperando a vez" : `pronto em ${emTurnos(turnosAte(game, job.endsAt))}`}</small>
             <button type="button" className="wb-btn" disabled={ocupado} aria-label={`Cancelar ${nome(job)}`} onClick={() => onCancel(job.id)}>Cancelar</button>
           </li>
         );

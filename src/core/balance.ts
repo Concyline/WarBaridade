@@ -6,9 +6,10 @@
  * Unidades:
  * - tempo de batalha em milissegundos (sufixo `Ms`);
  * - distância em unidades do campo (900 x 520);
- * - tempo de aldeia em minutos (sufixo `Min`), a mesma unidade de `calculateRates` em game.ts.
+ * - tempo de aldeia em turnos. A produção é contada por minuto da ilha, como `calculateRates` em game.ts, e um
+ *   turno tem `mundo.turnoMin` desses minutos.
  */
-import { SPECIES, type BuildingId, type Resources, type SpeciesId } from "./game";
+import { SPECIES, type Resources, type SpeciesId } from "./game";
 
 export interface EspecieBalance {
   /** Pontos de vida em combate. */
@@ -29,12 +30,14 @@ export interface EspecieBalance {
   recargaPoderMs: number;
   /** Preço do treino no Quartel. */
   custo: Resources;
-  /** Tempo de treino. */
-  treinoMin: number;
+  /** Lugares que ocupa no Quartel durante o turno de treino: quanto mais forte, menos cabem por turno. */
+  treinoLugares: number;
   /** Comida por minuto. Vem de game.ts, para existir um número só. */
   comidaPorMin: number;
   /** Camas no Alojamento e vagas na marcha. */
   vagas: number;
+  /** Quem ela mais assusta: contra o freguês, o golpe vale `batalha.freguesDano`. */
+  fregues: SpeciesId;
 }
 
 function comida(id: SpeciesId): number {
@@ -46,41 +49,37 @@ function comida(id: SpeciesId): number {
 /** Da mais fraca para a mais forte. Regra do GDD §3.1: mais forte = mais lento e mais caro. */
 const especies: Record<SpeciesId, EspecieBalance> = {
   galinha: {
-    vida: 170, dano: 6, intervaloAtaqueMs: 600, alcance: 0, velocidade: 78, raio: 17, forca: 20,
-    recargaPoderMs: 8_000, custo: { patacas: 60, madeira: 0, comida: 30 }, treinoMin: 3,
-    comidaPorMin: comida("galinha"), vagas: 1,
+    vida: 170, dano: 9, intervaloAtaqueMs: 600, alcance: 0, velocidade: 78, raio: 17, forca: 20,
+    recargaPoderMs: 8_000, custo: { patacas: 60, madeira: 0, comida: 30 }, treinoLugares: 2,
+    comidaPorMin: comida("galinha"), vagas: 1, fregues: "urso",
   },
   ovelha: {
     vida: 400, dano: 11, intervaloAtaqueMs: 900, alcance: 0, velocidade: 60, raio: 20, forca: 26,
-    recargaPoderMs: 10_000, custo: { patacas: 100, madeira: 0, comida: 45 }, treinoMin: 4,
-    comidaPorMin: comida("ovelha"), vagas: 1,
+    recargaPoderMs: 10_000, custo: { patacas: 100, madeira: 0, comida: 45 }, treinoLugares: 2,
+    comidaPorMin: comida("ovelha"), vagas: 1, fregues: "lobo",
   },
   coruja: {
-    vida: 165, dano: 11, intervaloAtaqueMs: 1_300, alcance: 200, velocidade: 62, raio: 18, forca: 27,
-    recargaPoderMs: 12_000, custo: { patacas: 125, madeira: 50, comida: 40 }, treinoMin: 6,
-    comidaPorMin: comida("coruja"), vagas: 1,
+    vida: 160, dano: 10, intervaloAtaqueMs: 1_300, alcance: 200, velocidade: 62, raio: 18, forca: 27,
+    recargaPoderMs: 12_000, custo: { patacas: 125, madeira: 50, comida: 40 }, treinoLugares: 3,
+    comidaPorMin: comida("coruja"), vagas: 1, fregues: "javali",
   },
   javali: {
     vida: 780, dano: 29, intervaloAtaqueMs: 1_800, alcance: 0, velocidade: 46, raio: 26, forca: 60,
-    recargaPoderMs: 15_000, custo: { patacas: 340, madeira: 90, comida: 150 }, treinoMin: 10,
-    comidaPorMin: comida("javali"), vagas: 2,
+    recargaPoderMs: 15_000, custo: { patacas: 340, madeira: 90, comida: 150 }, treinoLugares: 5,
+    comidaPorMin: comida("javali"), vagas: 3, fregues: "ovelha",
   },
   lobo: {
-    vida: 660, dano: 38, intervaloAtaqueMs: 2_000, alcance: 0, velocidade: 92, raio: 24, forca: 62,
-    recargaPoderMs: 16_000, custo: { patacas: 370, madeira: 60, comida: 160 }, treinoMin: 11,
-    comidaPorMin: comida("lobo"), vagas: 2,
+    vida: 760, dano: 46, intervaloAtaqueMs: 2_000, alcance: 0, velocidade: 92, raio: 24, forca: 62,
+    recargaPoderMs: 16_000, custo: { patacas: 370, madeira: 60, comida: 160 }, treinoLugares: 5,
+    comidaPorMin: comida("lobo"), vagas: 3, fregues: "coruja",
   },
   urso: {
     vida: 1_450, dano: 76, intervaloAtaqueMs: 3_200, alcance: 0, velocidade: 34, raio: 31, forca: 86,
-    recargaPoderMs: 21_000, custo: { patacas: 640, madeira: 130, comida: 300 }, treinoMin: 16,
-    comidaPorMin: comida("urso"), vagas: 3,
+    recargaPoderMs: 21_000, custo: { patacas: 640, madeira: 130, comida: 300 }, treinoLugares: 8,
+    comidaPorMin: comida("urso"), vagas: 4, fregues: "ovelha",
   },
 };
 
-/** Minutos da obra que leva o prédio do nível 1 ao 2. */
-const obraMin: Record<BuildingId, number> = {
-  commandCenter: 5, barracks: 3, farm: 2, sawmill: 2, mint: 2, housing: 3,
-};
 /** Nível do Quartel que libera cada espécie. */
 const quartelMinimo: Record<SpeciesId, number> = {
   galinha: 1, ovelha: 1, coruja: 1, javali: 2, lobo: 2, urso: 3,
@@ -91,16 +90,13 @@ export const BALANCE = {
 
   /** Filas, tempos e camas da vila do jogador (village.ts). */
   aldeia: {
-    obraMin,
-    /** Cada nível multiplica o tempo da obra por isto. */
-    obraCresce: 1.6,
+    /** Turnos da obra que tira o prédio do nível 1, 2, 3... O último número vale daí em diante. */
+    obraTurnos: [1, 1, 1, 2, 2, 2, 3],
     /** Obras na fila, contando a que está em andamento. */
     filaDeObras: 3,
-    /** Vagas na fila de treino = base + nível do Quartel. */
-    filaDeTreino: 3,
+    /** Lugares de treino por turno = base + porNivel x nível do Quartel. */
+    treinoBase: 6, treinoPorNivel: 2,
     quartelMinimo,
-    /** Cada nível do Quartel acima do 1 corta esta fração do tempo de treino. */
-    quartelRapidez: 0.07,
     /** Vagas de tropa = base + porNivel x nível do Alojamento. */
     vagasBase: 16, vagasPorNivel: 8,
   },
@@ -123,9 +119,9 @@ export const BALANCE = {
     },
     coruja: {
       vooMs: 5_000, danoVoo: 1.9, velocidadeVoo: 3.2, alcanceVoo: 70, reveladoAtordoaMs: 2_500,
-      danoNoite: 1.15,
+      danoNoite: 1.05,
       // fraqueza: sono de dia
-      lentidaoDia: 1.3, recargaDia: 1.2, cochiloChancePorSegundo: 0.12, cochiloMs: 1_300,
+      lentidaoDia: 1.15, recargaDia: 1.1, cochiloChancePorSegundo: 0.12, cochiloMs: 1_300,
     },
     javali: {
       velocidade: 430, faixa: 44, dano: 95, atordoaMs: 1_500, desvia: 34,
@@ -146,6 +142,8 @@ export const BALANCE = {
   },
 
   batalha: {
+    /** Dano contra o freguês (ver `especies`). Vale para golpe comum e para superpoder. */
+    freguesDano: 1.5,
     /** Fração da recarga já contando no início: ninguém abre a luta com o poder pronto. */
     recargaInicial: 0.5,
     /** A IA recarrega um pouco mais devagar e pensa a cada `iaPensaMs`. */
@@ -179,10 +177,10 @@ export const BALANCE = {
 
   /** Trabalhar ou lutar é uma escolha (descanso.ts). */
   descanso: {
-    /** Quem atacou só ataca de novo depois disto. Enquanto isso, pode trabalhar e defender. */
-    depoisDoAtaqueMin: 30,
-    /** Tempo entre largar o trabalho e estar pronto para a luta. */
-    largarTrabalhoMin: 5,
+    /** Turnos até quem lutou poder lutar de novo, no ataque ou na defesa (1 = uma luta por turno). */
+    depoisDaLuta: 1,
+    /** Turnos entre largar o trabalho e estar pronto para a luta. */
+    largarTrabalho: 1,
     /** Força (vida e dano) da tropa que luta com a comida zerada. */
     fomeForca: 0.8,
   },
@@ -191,32 +189,49 @@ export const BALANCE = {
   relogioDaLuta: { velocidadeMaxima: 2, folgaMs: 3_000 },
 
   /** Tela de preparação: nossa força dividida pela deles. Abaixo de `apertado` é perigoso; de `facil` em diante, fácil. */
-  previsao: { apertado: 0.9, facil: 1.2 },
+  previsao: { apertado: 0.9, facil: 1.35 },
 
-  /** Batalha aberta e abandonada: depois deste tempo, a tropa termina a luta sozinha. */
-  batalhaEsperaMin: 10,
+  /** Um agrado por voltar ao jogo, igual para todos e sem venda. `horas` = espera entre um e outro, em hora de verdade. */
+  presenteDoDia: { horas: 20, recursos: { patacas: 80, madeira: 50, comida: 80 } satisfies Resources },
 
   /** Empurrõezinhos da primeira sessão (jogada.ts). Não valem quando o tutorial é refeito. */
   tutorial: {
-    /** Bichos trabalhando para completar o passo (a vila começa com 6; pôr todas as galinhas já resolve). */
+    /** Bichos trabalhando para completar o passo (a vila começa com 7; pôr mais duas galinhas já resolve). */
     trabalhando: 9,
-    /** A primeira obra e o primeiro treino saem rapidinho. */
-    prontoEmSegundos: 10,
+  },
+
+  /** Temporada (temporada.ts): dura `dias` dias da ilha e termina em festa. */
+  temporada: {
+    dias: 7,
+    /** false = a temporada nova repete o desenho do mapa. Trocar o mapa depende de Áureo. */
+    mapaNovo: true,
+    /** Quanto da opinião e da reputação passa para a temporada nova (0 = esquecem tudo, 1 = lembram de tudo). */
+    memoria: 0.5,
+    /** Patacas por posição no placar, mais um tanto por terra. Madeira e comida são frações disso. */
+    premio: { porPosicao: [500, 350, 250, 200, 150], porTerra: 15, madeira: 0.6, comida: 0.8 },
+    /** Dificuldade a mais nas terras por temporada, até o teto. Acima de 1 as vizinhas passam da força de uma marcha. */
+    nivelAMais: 1, nivelAMaisMaximo: 1,
+    /** Da segunda em diante o rival estuda a tropa do jogador: parte da marcha feita de quem bate mais nela. */
+    estuda: 0.5,
   },
 
   /** Mapa de territórios e turnos do mundo (world.ts). Força = a mesma de troopStrength. */
   mundo: {
-    /** Um turno de mundo a cada tantos minutos. Ausência longa simula no máximo `maxTurnosDeUmaVez`. */
-    turnoMin: 10, maxTurnosDeUmaVez: 48,
+    /** Minutos da ilha em cada turno. O turno só passa quando o jogador manda (turno.ts). */
+    turnoMin: 10,
     /** Um dia do mundo; a primeira metade é dia, a segunda é noite. */
-    turnosPorDia: 24,
+    turnosPorDia: 6,
     mapa: {
-      territorios: 12, territoriosPorIa: 2, sorteiosPorPonto: 30, tentativas: 60,
+      territorios: 30, territoriosPorIa: 3, sorteiosPorPonto: 30, tentativas: 80, folgaDaCapital: 0.7,
+      /** Terras de cada tipo espalhadas pelas livres; as que sobram viram campo. */
+      terrenos: { floresta: 5, mel: 4, forte: 3 },
+      /** Passagens: quantas, e quantos turnos antes o dono fica sabendo de uma marcha. */
+      passagens: 4, passagemAvisa: 1,
       /** Fronteira menor que isto é só uma quina: não conta como vizinho. */
       fronteiraMin: 22,
     },
     /** Índice = nível do território (o 0 é a capital). */
-    forcaPorNivel: [0, 180, 380, 650, 950, 1_300],
+    forcaPorNivel: [0, 120, 400, 700, 1_000, 1_350],
     saquePorNivel: [0, 180, 320, 520, 850, 1_300],
     saqueMadeira: 0.7, saqueComida: 0.6,
     /** Soma do bônus de produção por minuto, repartida conforme o terreno. */
@@ -228,11 +243,11 @@ export const BALANCE = {
       mel: { patacas: 0.4, madeira: 0, comida: 0.6 },
     },
     /** A cada tantos turnos, guarnição de terra sem dono ganha um bicho até voltar à força do nível. */
-    guarnicaoCresceCada: 6,
+    guarnicaoCresceCada: 3,
     /** Peso extra da paliçada quando a IA calcula o risco. */
     forteVale: 1.25,
     reputacaoInicial: 60, reputacaoVoltaCada: 4,
-    noticiasGuardadas: 30,
+    noticiasGuardadas: 60,
   },
 
   /** Ações do jogador e regras de acordo (diplomacy.ts). Durações em turnos de mundo. */
@@ -278,12 +293,14 @@ export const BALANCE = {
       fracaoDaBatalha: 0.5, fracaoDaTropa: 0.4, vagas: 10, descanso: 6,
     },
     /** IA com IA: trocam sobras e ficam mais amigas. */
-    convivio: { opiniao: 20, fracao: 0.15, maximo: 100 },
+    convivio: { opiniao: 8, fracao: 0.15, maximo: 100 },
+    /** Acordo com o jogador que dura: a cada tantos turnos sem ninguém quebrar, os dois ganham confiança. */
+    acordoCumprido: { cada: 6, opiniao: 3, reputacao: 1 },
   },
 
   /** Players de IA (ai.ts). Durações em turnos de mundo. */
   ia: {
-    camasBase: 24, camasPorCentro: 6, treinosPorTurno: 2,
+    camasBase: 32, camasPorCentro: 10, treinosPorTurno: 4,
     /** Obra para sair do nível N ocupa a vila da IA por N vezes este número de turnos. */
     obraTurnosPorNivel: 2,
     /** Guarda desejada em cada terra: força do nível, mais esta fração por nível do Centro do Chefe. */
@@ -292,7 +309,11 @@ export const BALANCE = {
      * Quem tem terra demais fica mais cauteloso: soma no `risco` por território além de
      * `terrasTranquilas`. Não vale contra o jogador.
      */
-    terrasTranquilas: 2, cautelaPorTerra: 0.25,
+    terrasTranquilas: 5, cautelaPorTerra: 0.05,
+    /** Contra terra sem dono o chefe arrisca mais: multiplica o `risco` da personalidade. */
+    riscoTerraLivre: 0.55,
+    /** Com este tanto de Patacas guardado, o chefe tira esta parte da tropa do trabalho e põe de elmo. */
+    cofreCheio: 1_000, cofreCheioLarga: 0.6,
     /** Nível do Centro do Chefe exigido para treinar os fortes (a espécie favorita não precisa). */
     centroMinimo: { galinha: 1, ovelha: 1, coruja: 1, javali: 2, lobo: 2, urso: 3 },
     /** Fração da tropa a mais no trabalho quando falta comida. */
@@ -312,16 +333,20 @@ export const BALANCE = {
     traidoTrabalha: 0.2,
     opiniaoAtacado: -30, opiniaoAlianca: 10, opiniaoRecusa: -4, opiniaoTroca: 5, opiniaoPresente: 3,
     traicao: { reputacao: -40, vitima: -100, outros: -25 },
-    propostaVale: 6, maxPropostas: 3,
+    propostaVale: 4, maxPropostas: 3,
+    /** Turnos entre uma conversa (proposta ou presente) e outra do mesmo chefe com o jogador. */
+    conversaCada: 4,
+    /** Vontade de ficar em casa. Quem fica treina mais este tanto de bichos. */
+    ficarEmCasa: 0.45, treinosEmCasa: 1,
     cobranca: { patacas: 120, opiniaoPaga: 8, opiniaoRecusa: -15 },
     troca: { minimo: 60, passo: 30, passos: 4 },
     /** `aliado` = vontade extra de presentear quem é aliado, para qualquer personalidade. */
     presente: { fracao: 0.2, maximo: 120, aliado: 0.8 },
     contraJogador: {
       /** Turnos entre o aviso e a chegada da marcha. */
-      aviso: 3,
+      aviso: 2,
       /** Sossego no começo do jogo e entre um ataque e outro. */
-      primeiroAtaque: 24, intervalo: 12,
+      primeiroAtaque: 5, intervalo: 4,
       /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
       forcaMinima: 120,
       /** Quem está trabalhando também conta, por esta fração: esconder a tropa na roça não encolhe a marcha. */
@@ -329,35 +354,62 @@ export const BALANCE = {
       forcaVinganca: 1, forcaTraido: 1.15,
     },
     /**
+     * O que os rivais fazem quando o jogador cresce demais. `n` = terras do jogador além de `terrasLivres`.
+     * Presente, trégua e aliança tiram o chefe da briga: é a saída de quem quer crescer em paz.
+     */
+    reage: {
+      terrasLivres: 2,
+      /** Por terra a mais: sobe a força da marcha, cai o medo de atacar e encurta o sossego (em turnos). */
+      /** `larga` = parte de quem trabalha que troca a enxada pelo elmo, por terra a mais. */
+      larga: 0.15, largaMaximo: 0.7,
+      forca: 0.08, forcaMaxima: 1.7, risco: 0.08, riscoMinimo: 0.55, sossego: 1, sossegoMinimo: 3,
+      /** Quem não é do jogador reforça a guarda: fração a mais por terra, até o teto, a cada tantos turnos. */
+      guarda: 0.12, guardaMaxima: 1.8, guardaCada: 2,
+      /** União: a partir de quantas terras a mais, quanto dura, descanso até a próxima e marchas ao mesmo tempo. */
+      uniao: { aPartir: 1, dura: 8, pausa: 5, marchas: 3, parteDosSocios: 0.5 },
+      /** Aliado que pede uma terra: espera entre pedidos e o que muda ao aceitar ou recusar. */
+      divisao: { vontade: 2, espera: 8, aceita: 15, recusa: -12, reputacao: 2, guarda: 0.6 },
+    },
+    /** Jogador fraco: força total abaixo desta fração da média dos rivais. Exposto: pouca gente de elmo. */
+    ajuda: {
+      fracoAbaixoDe: 0.6, expostoAbaixoDe: 0.4, vontade: 3, vontadeDeAtacar: 1.4, bichos: 2,
+      /** Fome no jogador: a comida acaba em até tantos turnos. `rende` = comida por 1 de outro recurso. */
+      fomeEmTurnos: 2, rende: { amistoso: 1.6, comerciante: 0.6 },
+    },
+    /** Vontade a mais de atacar quem está em guerra com um aliado. */
+    guerraDoAliado: 1.4,
+    /**
      * Pesos de cada decisão (maior = mais vontade). `risco` = quantas vezes mais forte que a defesa
      * a IA precisa estar para atacar. `trair` só conta se o aliado estiver mais fraco que `traiSeRazao`.
+     * Todo chefe joga em todo turno; `folgaDoAtaque` = turnos entre dois ataques dele. `reage` = vontade extra de
+     * atacar o jogador por terra a mais (BALANCE.ia.reage).
      */
     personalidades: {
       amistoso: {
-        trabalha: 0.6, agir: [6, 11], opiniaoBase: 15,
+        trabalha: 0.6, folgaDoAtaque: [3, 5], reage: 0, opiniaoBase: 15,
         predios: { commandCenter: 1, farm: 1.5, sawmill: 1, mint: 1 },
-        atacarLivre: 0.35, atacarDono: 0, emGuerra: 0.5, risco: 1.5, forcaJogador: 0.6,
+        atacarLivre: 1, atacarDono: 0, emGuerra: 0.5, risco: 1.5, forcaJogador: 0.9,
         alianca: 1, aliancaOpiniao: 30, exigeForca: false,
         convivio: 0.5, troca: 0.3, presente: 1.1, cobrar: 0, paz: 2, trair: 0, traiSeRazao: 0,
       },
       oportunista: {
-        trabalha: 0.5, agir: [5, 10], opiniaoBase: 0,
-        predios: { commandCenter: 1.2, farm: 1, sawmill: 1, mint: 1.2 },
-        atacarLivre: 0.8, atacarDono: 0.7, emGuerra: 0.8, risco: 1.8, forcaJogador: 0.75,
+        trabalha: 0.5, folgaDoAtaque: [2, 4], reage: 0.3, opiniaoBase: 0,
+        predios: { commandCenter: 1.2, farm: 1.5, sawmill: 1, mint: 1.1 },
+        atacarLivre: 1.2, atacarDono: 0.7, emGuerra: 0.8, risco: 1.8, forcaJogador: 1.05,
         alianca: 0.9, aliancaOpiniao: 30, exigeForca: true,
         convivio: 0.35, troca: 0.4, presente: 0, cobrar: 0, paz: 0.9, trair: 1.6, traiSeRazao: 0.7,
       },
       agressivo: {
-        trabalha: 0.45, agir: [5, 10], opiniaoBase: -20,
-        predios: { commandCenter: 1.5, farm: 1.3, sawmill: 0.8, mint: 1 },
-        atacarLivre: 1, atacarDono: 1.3, emGuerra: 1.6, risco: 1.05, forcaJogador: 0.85,
+        trabalha: 0.45, folgaDoAtaque: [2, 3], reage: 0.4, opiniaoBase: -20,
+        predios: { commandCenter: 1.5, farm: 1.8, sawmill: 0.8, mint: 1 },
+        atacarLivre: 1.3, atacarDono: 1.3, emGuerra: 1.6, risco: 1.05, forcaJogador: 1.15,
         alianca: 0.3, aliancaOpiniao: 40, exigeForca: true,
         convivio: 0.1, troca: 0, presente: 0, cobrar: 0.6, paz: 0.2, trair: 0.6, traiSeRazao: 0.5,
       },
       comerciante: {
-        trabalha: 0.7, agir: [6, 11], opiniaoBase: 8,
+        trabalha: 0.8, folgaDoAtaque: [3, 5], reage: 0.12, opiniaoBase: 8,
         predios: { commandCenter: 1, farm: 1, sawmill: 1.2, mint: 1.8 },
-        atacarLivre: 0.4, atacarDono: 0.12, emGuerra: 0.6, risco: 1.6, forcaJogador: 0.6,
+        atacarLivre: 1, atacarDono: 0.12, emGuerra: 0.6, risco: 1.6, forcaJogador: 0.9,
         alianca: 0.7, aliancaOpiniao: 30, exigeForca: false,
         convivio: 0.6, troca: 1.5, presente: 0.1, cobrar: 0, paz: 1.6, trair: 0.1, traiSeRazao: 0.4,
       },

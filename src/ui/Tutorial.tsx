@@ -16,18 +16,23 @@ interface Licao {
 export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   trabalhar: {
     titulo: "Bota esse povo para trabalhar!",
-    texto: `Bicho trabalhando gera Patacas. Deixe ${BALANCE.tutorial.trabalhando} no batente e olhe o número lá em cima.`,
+    texto: `Bicho trabalhando gera Patacas a cada turno. Deixe ${BALANCE.tutorial.trabalhando} no batente e olhe o número lá em cima.`,
     aba: "aldeia", alvo: "trabalhar-galinha",
   },
   construir: {
     titulo: "Hora da obra!",
-    texto: "Gaste o que entrou: evolua a Fazenda. Exército anda com a barriga.",
+    texto: "Gaste as Patacas: evolua a Fazenda. Exército anda com a barriga.",
     aba: "aldeia", alvo: "building-farm",
   },
   treinar: {
     titulo: "Mais uma recruta!",
     texto: "Treine uma Galinha Guerreira no Quartel. É barata, brava e barulhenta.",
     aba: "aldeia", alvo: "treinar-galinha",
+  },
+  turno: {
+    titulo: "Passe o turno!",
+    texto: "Aqui ninguém espera relógio. Quando terminar suas ordens, passe o turno: a vila produz, a obra anda e os rivais jogam.",
+    aba: "aldeia", alvo: "passar-turno",
   },
   batalhar: {
     titulo: "Sua primeira batalha!",
@@ -62,7 +67,7 @@ export function GuiaDoTutorial({ game, aba, ocupado, onAba, onTutorial }: {
   const n = PASSOS.indexOf(passo) + 2; // o passo 1 foi dar nome à vila
   const trabalhando = SPECIES_IDS.reduce((soma, id) => soma + game.troops[id].working, 0);
   const andamento = passo === "trabalhar" ? ` Agora: ${trabalhando} de ${BALANCE.tutorial.trabalhando}.`
-    : passo === "batalhar" && getQueues(game).train.length > 0 ? " A recruta já está experimentando o elmo." : "";
+    : passo === "batalhar" && getQueues(game).train.length > 0 ? " A recruta fica pronta no próximo turno." : "";
 
   return (
     <aside className="wb-guia" aria-label="Tutorial" aria-live="polite">

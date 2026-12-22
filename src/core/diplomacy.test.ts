@@ -413,6 +413,7 @@ describe("reforço dos aliados", () => {
   test("ataque conjunto: cada lado leva só as próprias perdas, o jogador fica com a terra e o aliado compra a briga", () => {
     const g = aliadoFiel("cafune");
     tropaDe(g, { lobo: 6, galinha: 4 });
+    g.buildings.housing = 5; // cama para os capturados
     const id = alvoLivre(g);
     getTerritory(g.world, id).dono = "encrenca";
     const enviados: Tropa = { lobo: 6, galinha: 4 };

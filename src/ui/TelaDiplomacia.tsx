@@ -6,8 +6,9 @@ import {
 } from "../core/diplomacy";
 import { answerProposal } from "../core/ai";
 import type { Resources } from "../core/game";
+import { naUniao, terrasAMais } from "../core/leitura";
 import type { Acao } from "../core/jogada";
-import { getAi, JOGADOR, playerName } from "../core/world";
+import { getAi, getTerritory, JOGADOR, playerName, territoriesOf, type Noticia } from "../core/world";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, formatNumber, PERSONALIDADES, RELACOES } from "./textos";
 import type { Jogo } from "./useJogo";
@@ -17,13 +18,15 @@ import "./jogo.css";
 type Jogada = (acao: Acao) => Promise<RespostaDoJogo | null>;
 
 const ACORDOS: Acao["tipo"][] = ["alianca", "paz", "trocar", "presentear", "responder"];
-const PROPOSTAS = { alianca: "Quer aliança", paz: "Quer paz", troca: "Quer trocar", cobranca: "Quer Patacas para não atacar" } as const;
+const PROPOSTAS = { alianca: "Quer aliança", paz: "Quer paz", troca: "Quer trocar", cobranca: "Quer Patacas para não atacar", divisao: "Quer uma terra sua" } as const;
 
 export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada }) {
-  // Recursos andando a cada segundo, mundo do último estado confirmado.
-  const mundo: GameWithWorld = { ...(jogo.game as GameWithWorld), resources: jogo.vivo.resources };
+  const mundo = jogo.game as GameWithWorld;
   const w = mundo.world;
   const reputacao = Math.round(w.reputacao[JOGADOR] ?? 0);
+
+  const aMais = terrasAMais(w);
+  const unidos = w.ias.filter((ia) => naUniao(w, ia.id)).map((ia) => ia.id);
 
   const falar: Jogada = async (acao) => {
     const r = await jogada(acao);
@@ -41,6 +44,14 @@ export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada })
       <div className="wb-cartao">
         <Medida nome="Sua reputação com todo mundo" valor={reputacao} min={0} />
         <p className="wb-nota">Cumprir acordos sobe. Atacar de surpresa desce. Trair despenca.</p>
+        {aMais > 0 && (
+          <p>
+            <strong>Você tem {territoriesOf(w, JOGADOR).length} terras, e os rivais estão assustados.</strong>{" "}
+            {unidos.length > 0
+              ? `Estão unidos contra você: ${unidos.map((id) => playerName(w, id)).join(", ")}. Amizade ou trégua tira um chefe da união.`
+              : "Quem não tem acordo com você está largando a enxada e pegando o elmo."}
+          </p>
+        )}
       </div>
 
       {w.propostas.length > 0 && (
@@ -53,7 +64,7 @@ export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada })
               <article className="wb-cartao wb-proposta" key={p.id}>
                 <p><strong>{chefe.chefe}, de {chefe.vila}:</strong> “{p.texto}”</p>
                 <p>
-                  {PROPOSTAS[p.tipo]}
+                  {PROPOSTAS[p.tipo]}{p.terra && `: ${getTerritory(w, p.terra).nome}`}
                   {costSummary(p.oferece) !== "Grátis" && `. Dá ${costSummary(p.oferece)}`}
                   {costSummary(p.pede) !== "Grátis" && `. Pede ${costSummary(p.pede)}`}.
                 </p>
@@ -74,11 +85,25 @@ export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada })
       <section className="wb-cartao" aria-labelledby="jornal-title">
         <h3 id="jornal-title">Jornal do Reino</h3>
         {w.noticias.length === 0 ? <p>Nada aconteceu ainda. Até as galinhas estranharam.</p> : (
-          <ul className="wb-jornal">{w.noticias.slice(0, 12).map((n, i) => <li key={i}>{n.texto}</li>)}</ul>
+          turnosDoJornal(w.noticias).map(({ turno, noticias }) => (
+            <section key={turno} aria-label={`Turno ${turno}`}>
+              <h4>Turno {turno}</h4>
+              <ul className="wb-jornal">
+                {noticias.map((n, i) => <li key={i}>{n.texto}{n.porque && <span className="wb-nota"> {n.porque}</span>}</li>)}
+              </ul>
+            </section>
+          ))
         )}
       </section>
     </section>
   );
+}
+
+/** Os últimos turnos, do mais novo ao mais velho. Em cada um, o que mexe com o jogador vem primeiro e a rotina por último. */
+function turnosDoJornal(noticias: readonly Noticia[]): Array<{ turno: number; noticias: Noticia[] }> {
+  const peso = (n: Noticia) => (n.tipo === "rotina" ? 2 : n.quem === JOGADOR || n.alvo === JOGADOR ? 0 : 1);
+  return [...new Set(noticias.map((n) => n.turno))].slice(0, 4)
+    .map((turno) => ({ turno, noticias: noticias.filter((n) => n.turno === turno).sort((a, b) => peso(a) - peso(b)) }));
 }
 
 function Medida({ nome, valor, min }: { nome: string; valor: number; min: number }) {
@@ -109,6 +134,7 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
   };
   const emGuerra = c.relacao === "guerra";
   const aliado = c.relacao === "alianca";
+  const jogada = w.noticias.find((n) => n.quem === c.ia && n.porque && n.tipo !== "acordo" && n.tipo !== "uniao");
   const paz = emGuerra ? peacePrice(mundo, c.ia) : 0;
   const nomes = (ids: string[]) => ids.map((id) => playerName(w, id)).join(", ");
 
@@ -123,6 +149,7 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
         <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span>
       </header>
       <blockquote>“{c.fala}”</blockquote>
+      {jogada && <p><strong>Última jogada:</strong> {jogada.texto} {jogada.porque}</p>}
       <Medida nome="O que acha de você" valor={c.opiniao} min={-100} />
       <p className="wb-nota">
         {[

@@ -275,6 +275,17 @@ export function troopStrength(tropa: Tropa, diaOuNoite: DiaOuNoite): number {
   return Math.round(total);
 }
 
+/**
+ * Quanto a tropa rende a mais por encontrar fregueses do outro lado: 1 = nenhum, `freguesDano` = só fregueses.
+ * Pesa a parte de cada espécie na força das duas tropas.
+ */
+export function vantagemDoFregues(tropa: Tropa, rival: Tropa): number {
+  const peso = (t: Tropa, id: SpeciesId) => (t[id] ?? 0) * BALANCE.especies[id].forca;
+  const total = (t: Tropa) => Math.max(1, SPECIES_IDS.reduce((soma, id) => soma + peso(t, id), 0));
+  const encontro = SPECIES_IDS.reduce((soma, id) => soma + peso(tropa, id) * peso(rival, BALANCE.especies[id].fregues), 0);
+  return 1 + (BALANCE.batalha.freguesDano - 1) * (encontro / total(tropa) / total(rival));
+}
+
 /** Vagas que a tropa ocupa na marcha (compare com BALANCE.batalha.vagasDaMarcha). */
 export function troopSlots(tropa: Tropa): number {
   return SPECIES_IDS.reduce((soma, id) => soma + (tropa[id] ?? 0) * BALANCE.especies[id].vagas, 0);
@@ -421,7 +432,7 @@ function ferir(s: BattleState, autor: Unidade, alvo: Unidade, danoBase: number, 
     }
   }
 
-  let dano = danoBase;
+  let dano = danoBase * (BALANCE.especies[autor.especie].fregues === alvo.especie ? BALANCE.batalha.freguesDano : 1);
   if (alvo.lado === "defesa" && s.palicada > 0 && !golpe.aereo && !golpe.quebra) {
     const absorvido = dano * BALANCE.batalha.palicadaReduz;
     dano -= absorvido;

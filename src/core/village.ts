@@ -3,20 +3,21 @@
  *
  * Quem faz o quê:
  * - game.ts guarda as filas no save e, em applyProduction, entrega o que ficou pronto na hora certa;
- * - este arquivo decide o que pode ENTRAR na fila, quanto custa, quanto demora e o que volta ao cancelar.
+ * - este arquivo decide o que pode ENTRAR na fila, quanto custa, quantos turnos demora e o que volta ao cancelar.
  *
- * Todas as ações já chamam applyProduction(state, now), não alteram o state recebido e recebem os
- * pedidos do cliente sem confiar neles. Mesmo com ok = false, o state devolvido está em dia com `now`.
+ * O tempo é o da ilha (turno.ts): nada aqui fica pronto antes de o turno passar. As ações não alteram o state
+ * recebido e recebem os pedidos do cliente sem confiar neles.
  *
- * Ordem de imports: game < balance < battle < village.
+ * Ordem de imports: game < balance < (battle, turno) < village.
  */
 import { BALANCE } from "./balance";
 import { troopSlots } from "./battle";
 import {
-  applyProduction, BUILDING_IDS, buildingCost, BUILDINGS, canAfford, getQueues, MAX_BUILDING_LEVEL,
+  BUILDING_IDS, buildingCost, BUILDINGS, canAfford, getQueues, MAX_BUILDING_LEVEL,
   MAX_RESOURCE, MAX_TROOP_COUNT, SPECIES, SPECIES_IDS,
   type BuildingId, type BuildJob, type GameState, type Resources, type SpeciesId, type TrainJob,
 } from "./game";
+import { relogio, TURNO_MS } from "./turno";
 
 export interface VillageResult {
   state: GameState;
@@ -24,7 +25,6 @@ export interface VillageResult {
   mensagem: string;
 }
 
-const MIN = 60_000;
 const A = BALANCE.aldeia;
 
 const buildingName = (id: BuildingId) => BUILDINGS.find((item) => item.id === id)!.name;
@@ -58,14 +58,9 @@ export function housing(state: GameState): Housing {
 
 // ───────────────────────────── Custos e tempos ─────────────────────────────
 
-/** Minutos da obra que tira o prédio de `level` e leva ao nível seguinte. */
-export function buildMinutes(id: BuildingId, level: number): number {
-  return A.obraMin[id] * A.obraCresce ** (Math.max(1, level) - 1);
-}
-
-/** Minutos para treinar um bicho com o Quartel no nível dado. */
-export function trainMinutes(id: SpeciesId, barracksLevel: number): number {
-  return BALANCE.especies[id].treinoMin * (1 - A.quartelRapidez * (Math.max(1, barracksLevel) - 1));
+/** Turnos da obra que tira o prédio de `level` e leva ao nível seguinte. */
+export function buildTurns(level: number): number {
+  return A.obraTurnos[Math.min(Math.max(1, level), A.obraTurnos.length) - 1]!;
 }
 
 export function trainCost(id: SpeciesId, quantity = 1): Resources {
@@ -73,8 +68,17 @@ export function trainCost(id: SpeciesId, quantity = 1): Resources {
   return { patacas: patacas * quantity, madeira: madeira * quantity, comida: comida * quantity };
 }
 
-export function trainQueueLimit(state: GameState): number {
-  return A.filaDeTreino + state.buildings.barracks;
+export interface TrainingRoom {
+  used: number;
+  total: number;
+}
+
+/** Lugares do Quartel neste turno. Todo treino fica pronto no turno seguinte; o Quartel limita quantos cabem. */
+export function trainingRoom(state: GameState): TrainingRoom {
+  return {
+    used: getQueues(state).train.reduce((sum, job) => sum + BALANCE.especies[job.species].treinoLugares, 0),
+    total: A.treinoBase + A.treinoPorNivel * state.buildings.barracks,
+  };
 }
 
 function addResources(base: Resources, extra: Resources, sign: 1 | -1): Resources {
@@ -116,8 +120,10 @@ export function trainStatus(state: GameState, id: SpeciesId, quantity = 1): stri
   const { train } = getQueues(state);
   const needed = A.quartelMinimo[id];
   if (state.buildings.barracks < needed) return `Precisa do Quartel nível ${needed}.`;
-  const limit = trainQueueLimit(state);
-  if (train.length + quantity > limit) return `A fila do Quartel só aguenta ${limit}. Um de cada vez, sem empurrar!`;
+  const room = trainingRoom(state);
+  if (room.used + BALANCE.especies[id].treinoLugares * quantity > room.total) {
+    return "Não cabe mais treino neste turno. Passe o turno ou evolua o Quartel.";
+  }
   const queued = train.filter((job) => job.species === id).length;
   if (state.troops[id].count + queued + quantity > MAX_TROOP_COUNT) return "Já tem bicho demais dessa espécie.";
   if (BALANCE.especies[id].vagas * quantity > housing(state).free) return "Sem cama livre! Evolua o Alojamento.";
@@ -127,26 +133,25 @@ export function trainStatus(state: GameState, id: SpeciesId, quantity = 1): stri
 
 // ───────────────────────────── Ações ─────────────────────────────
 
-/** A fila anda em série: o próximo começa agora ou quando o último da fila acabar. */
-function nextSlot(jobs: Array<BuildJob | TrainJob>, now: Date, minutes: number) {
+/** As obras andam em série: a próxima começa agora ou quando a última da fila acabar. */
+function nextSlot(jobs: BuildJob[], now: Date, durationMs: number) {
   const last = jobs[jobs.length - 1];
   const start = Math.max(now.getTime(), last ? Date.parse(last.endsAt) : 0);
-  return { startsAt: new Date(start).toISOString(), endsAt: new Date(start + Math.round(minutes * MIN)).toISOString() };
+  return { startsAt: new Date(start).toISOString(), endsAt: new Date(start + durationMs).toISOString() };
 }
 
-export function startBuilding(state: GameState, id: unknown, now: Date = new Date()): VillageResult {
-  const next = applyProduction(state, now);
-  if (!isBuildingId(id)) return { state: next, ok: false, mensagem: "Esse prédio não existe nem em sonho de urso." };
-  const reason = buildStatus(next, id);
-  if (reason) return { state: next, ok: false, mensagem: reason };
+export function startBuilding(state: GameState, id: unknown): VillageResult {
+  if (!isBuildingId(id)) return { state, ok: false, mensagem: "Esse prédio não existe nem em sonho de urso." };
+  const reason = buildStatus(state, id);
+  if (reason) return { state, ok: false, mensagem: reason };
 
-  const level = next.buildings[id];
-  const queues = getQueues(next);
-  const job: BuildJob = { id: queues.nextId, building: id, ...nextSlot(queues.build, now, buildMinutes(id, level)) };
+  const level = state.buildings[id];
+  const queues = getQueues(state);
+  const job: BuildJob = { id: queues.nextId, building: id, ...nextSlot(queues.build, relogio(state), buildTurns(level) * TURNO_MS) };
   return {
     state: {
-      ...next,
-      resources: addResources(next.resources, buildingCost(id, level), -1),
+      ...state,
+      resources: addResources(state.resources, buildingCost(id, level), -1),
       queues: { ...queues, nextId: queues.nextId + 1, build: [...queues.build, job] },
     },
     ok: true,
@@ -154,25 +159,21 @@ export function startBuilding(state: GameState, id: unknown, now: Date = new Dat
   };
 }
 
-export function startTraining(
-  state: GameState, id: unknown, quantity: unknown = 1, now: Date = new Date(),
-): VillageResult {
-  const next = applyProduction(state, now);
-  if (!isSpeciesId(id)) return { state: next, ok: false, mensagem: "Esse bicho não se alistou." };
+export function startTraining(state: GameState, id: unknown, quantity: unknown = 1): VillageResult {
+  if (!isSpeciesId(id)) return { state, ok: false, mensagem: "Esse bicho não se alistou." };
   const amount = typeof quantity === "number" ? quantity : Number.NaN;
-  const reason = trainStatus(next, id, amount);
-  if (reason) return { state: next, ok: false, mensagem: reason };
+  const reason = trainStatus(state, id, amount);
+  if (reason) return { state, ok: false, mensagem: reason };
 
-  const queues = getQueues(next);
+  const queues = getQueues(state);
+  const now = relogio(state);
+  const slot = { startsAt: now.toISOString(), endsAt: new Date(now.getTime() + TURNO_MS).toISOString() };
   const train = [...queues.train];
-  const minutes = trainMinutes(id, next.buildings.barracks);
-  for (let i = 0; i < amount; i++) {
-    train.push({ id: queues.nextId + i, species: id, ...nextSlot(train, now, minutes) });
-  }
+  for (let i = 0; i < amount; i++) train.push({ id: queues.nextId + i, species: id, ...slot });
   return {
     state: {
-      ...next,
-      resources: addResources(next.resources, trainCost(id, amount), -1),
+      ...state,
+      resources: addResources(state.resources, trainCost(id, amount), -1),
       queues: { ...queues, nextId: queues.nextId + amount, train },
     },
     ok: true,
@@ -180,12 +181,12 @@ export function startTraining(
   };
 }
 
-/** Tira um item e adianta quem vem depois. A duração de cada um não muda. */
-function removeJob<T extends BuildJob | TrainJob>(jobs: T[], id: number, now: Date): T[] {
+/** Tira uma obra e adianta quem vem depois. A duração de cada uma não muda. */
+function removeBuild(jobs: BuildJob[], id: number, now: Date): BuildJob[] {
   const index = jobs.findIndex((job) => job.id === id);
   const kept = jobs.slice(0, index);
   for (const job of jobs.slice(index + 1)) {
-    kept.push({ ...job, ...nextSlot(kept, now, (Date.parse(job.endsAt) - Date.parse(job.startsAt)) / MIN) });
+    kept.push({ ...job, ...nextSlot(kept, now, Date.parse(job.endsAt) - Date.parse(job.startsAt)) });
   }
   return kept;
 }
@@ -203,18 +204,18 @@ function refund(job: BuildJob | TrainJob, cost: Resources, now: Date): Resources
 }
 
 /** Cancela uma obra ou um treino pelo id. As duas filas dividem a mesma contagem de ids. */
-export function cancelJob(state: GameState, jobId: unknown, now: Date = new Date()): VillageResult {
-  const next = applyProduction(state, now);
-  const queues = getQueues(next);
+export function cancelJob(state: GameState, jobId: unknown): VillageResult {
+  const now = relogio(state);
+  const queues = getQueues(state);
   const obra = queues.build.find((job) => job.id === jobId);
   const treino = queues.train.find((job) => job.id === jobId);
   if (obra) {
-    const cost = buildingCost(obra.building, next.buildings[obra.building]);
+    const cost = buildingCost(obra.building, state.buildings[obra.building]);
     return {
       state: {
-        ...next,
-        resources: addResources(next.resources, refund(obra, cost, now), 1),
-        queues: { ...queues, build: removeJob(queues.build, obra.id, now) },
+        ...state,
+        resources: addResources(state.resources, refund(obra, cost, now), 1),
+        queues: { ...queues, build: removeBuild(queues.build, obra.id, now) },
       },
       ok: true,
       mensagem: `Obra cancelada: ${buildingName(obra.building)}. Os pedreiros foram tirar uma soneca.`,
@@ -223,15 +224,15 @@ export function cancelJob(state: GameState, jobId: unknown, now: Date = new Date
   if (treino) {
     return {
       state: {
-        ...next,
-        resources: addResources(next.resources, refund(treino, trainCost(treino.species), now), 1),
-        queues: { ...queues, train: removeJob(queues.train, treino.id, now) },
+        ...state,
+        resources: addResources(state.resources, refund(treino, trainCost(treino.species), now), 1),
+        queues: { ...queues, train: queues.train.filter((job) => job.id !== treino.id) },
       },
       ok: true,
       mensagem: `Treino cancelado: ${speciesName(treino.species)} devolveu o elmo.`,
     };
   }
-  return { state: next, ok: false, mensagem: "Isso já ficou pronto ou não está na fila." };
+  return { state, ok: false, mensagem: "Isso já ficou pronto ou não está na fila." };
 }
 
 // ───────────────────────────── Para a tela ─────────────────────────────
@@ -243,32 +244,31 @@ export function jobProgress(job: BuildJob | TrainJob, now: Date) {
   const time = now.getTime();
   return {
     waiting: time < start,
-    remainingMs: Math.max(0, end - time),
     progress: end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : 1,
   };
 }
 
-/** Tudo que a tela da aldeia precisa. Chame depois de applyProduction. */
+/** Tudo que a tela da aldeia precisa. */
 export function villageOverview(state: GameState) {
   const queues = getQueues(state);
   return {
     housing: housing(state),
     buildQueue: { jobs: queues.build, limit: A.filaDeObras },
-    trainQueue: { jobs: queues.train, limit: trainQueueLimit(state) },
+    trainQueue: { jobs: queues.train, ...trainingRoom(state) },
     buildings: BUILDING_IDS.map((id) => {
       const level = state.buildings[id];
       const max = level >= MAX_BUILDING_LEVEL;
       return {
         id, level,
         cost: max ? null : buildingCost(id, level),
-        minutes: max ? null : buildMinutes(id, level),
+        turns: max ? null : buildTurns(level),
         blocked: buildStatus(state, id),
       };
     }),
     species: SPECIES_IDS.map((id) => ({
       id,
       cost: trainCost(id),
-      minutes: trainMinutes(id, state.buildings.barracks),
+      room: BALANCE.especies[id].treinoLugares,
       slots: BALANCE.especies[id].vagas,
       blocked: trainStatus(state, id),
     })),

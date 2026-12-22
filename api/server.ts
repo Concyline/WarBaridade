@@ -30,8 +30,8 @@ import {
   type UserRow,
 } from "./db.ts";
 import { handleGameRequest, type GameDeps } from "./jogo.ts";
+import { aTurnos } from "../src/core/turno.ts";
 import {
-  applyProduction,
   calculateRates,
   validateVillageName,
   villageNameError,
@@ -225,19 +225,18 @@ function publicUser(user: Pick<UserRow, "id" | "nickname" | "createdAt">) {
   return { id: user.id, nickname: user.nickname, createdAt: user.createdAt };
 }
 
-// ---------- Mutação otimista do estado (tick + escrita na mesma versão) ----------
+// ---------- Mutação otimista do estado (leitura + escrita na mesma versão) ----------
 type MutationOutcome<T> =
   | { state: GameState; value: T }
   | { error: string; status: number; fields?: FieldErrors };
 
 async function mutateGame<T>(
   userId: number,
-  mutator: (ticked: GameState) => MutationOutcome<T>,
+  mutator: (state: GameState) => MutationOutcome<T>,
 ): Promise<MutationOutcome<T>> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const row = await readVersionedGameState(userId);
-    const ticked = applyProduction(row.state);
-    const outcome = mutator(ticked);
+    const outcome = mutator(aTurnos(row.state, new Date()));
     if ("error" in outcome) return outcome;
     if (JSON.stringify(outcome.state) === JSON.stringify(row.state)) return outcome;
     if (await saveGameStateVersioned(userId, outcome.state, row.version)) return outcome;
@@ -245,23 +244,9 @@ async function mutateGame<T>(
   return { error: "A vila mudou enquanto salvávamos. Tente de novo.", status: 409 };
 }
 
-async function tickedState(userId: number): Promise<GameState> {
-  // Leitura atualiza a produção na resposta, mas só persiste o tick a cada 5 min
-  // (mutações sempre persistem tick+escrita juntas via mutateGame). Isso evita
-  // 1 UPDATE no Turso a cada poll de 15s por jogador online.
-  let lastTicked: GameState | null = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const row = await readVersionedGameState(userId);
-    const now = Date.now();
-    const lastTick = new Date(row.state.lastTickAt).getTime();
-    const elapsedMinutes = Number.isFinite(lastTick) ? Math.max(0, (now - lastTick) / 60_000) : 999;
-    lastTicked = applyProduction(row.state, new Date(now));
-    if (elapsedMinutes < 5 || JSON.stringify(lastTicked) === JSON.stringify(row.state)) {
-      return lastTicked;
-    }
-    if (await saveGameStateVersioned(userId, lastTicked, row.version)) return lastTicked;
-  }
-  return lastTicked ?? getGameState(userId);
+/** A vila como está. O tempo só anda quando o jogador passa o turno (/api/jogo/acoes), então ler não grava nada. */
+async function savedState(userId: number): Promise<GameState> {
+  return aTurnos((await readVersionedGameState(userId)).state, new Date());
 }
 
 function gamePayload(state: GameState) {
@@ -293,7 +278,7 @@ function withApiHeaders(request: Request, response: Response): Response {
 
 async function startSession(request: Request, user: UserRow): Promise<Response> {
   // Lê a vila antes: se ela estiver ilegível, não sobra sessão sem cookie no banco.
-  const state = await tickedState(user.id);
+  const state = await savedState(user.id);
   const token = createSessionToken();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString();
   await createSession(user.id, await hashSessionToken(token), expiresAt);
@@ -425,7 +410,7 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
   if (method === "GET" && pathname === "/api/auth/me") {
     const user = await sessionUser(request);
     if (!user) return json(request, { user: null, error: "Não autenticado." }, 401);
-    return json(request, { user: publicUser(user), ...gamePayload(await tickedState(user.id)) });
+    return json(request, { user: publicUser(user), ...gamePayload(await savedState(user.id)) });
   }
 
   const gameResponse = await handleGameRequest(request, gameDeps);
@@ -435,7 +420,7 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
   if (!user) return errorResponse(request, 401, "Não autenticado.");
 
   if (method === "GET" && pathname === "/api/game") {
-    return json(request, gamePayload(await tickedState(user.id)));
+    return json(request, gamePayload(await savedState(user.id)));
   }
 
   if (method === "PUT" && pathname === "/api/game/village") {
