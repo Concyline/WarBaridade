@@ -1,5 +1,6 @@
+import type { BatalhaPendente } from "./jogada";
 import type { WorldState } from "./world";
-import { parseWorld } from "./world-save";
+import { parseBatalha, parseWorld } from "./world-save";
 
 export const SPECIES_IDS = [
   "galinha",
@@ -77,6 +78,16 @@ export interface VillageQueues {
   train: TrainJob[];
 }
 
+/** Passos do tutorial depois de nomear a vila (GDD §8.1), na ordem. */
+export const PASSOS_TUTORIAL = ["trabalhar", "construir", "treinar", "batalhar", "diplomacia", "fim"] as const;
+export type PassoTutorial = (typeof PASSOS_TUTORIAL)[number];
+
+export interface Tutorial {
+  passo: PassoTutorial;
+  /** Refeito pelo menu: ensina igual, mas sem os empurrõezinhos da primeira vez. */
+  revisao: boolean;
+}
+
 export interface GameState {
   villageName: string | null;
   resources: Resources;
@@ -87,6 +98,10 @@ export interface GameState {
   queues?: VillageQueues;
   /** Mapa e players de IA. Saves antigos não têm: ensureWorld (ai.ts) cria. */
   world?: WorldState;
+  /** Batalha que começou e ainda não teve o fim gravado (jogada.ts). O mundo espera por ela. */
+  battle?: BatalhaPendente;
+  /** Ausente (save antigo) = tutorial já feito. */
+  tutorial?: Tutorial;
 }
 
 export interface Rates extends Resources {
@@ -241,6 +256,7 @@ export function createInitialGameState(now: Date = new Date()): GameState {
     buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
     lastTickAt: now.toISOString(),
     queues: emptyQueues(),
+    tutorial: { passo: "trabalhar", revisao: false },
   };
 }
 
@@ -551,6 +567,13 @@ export function parseQueues(raw: unknown): VillageQueues {
   return { nextId: Math.max(saved, 1, ...[...build, ...train].map((job) => job.id + 1)), build, train };
 }
 
+function parseTutorial(raw: unknown): Tutorial | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { passo, revisao } = raw as Partial<Tutorial>;
+  if (!PASSOS_TUTORIAL.includes(passo as PassoTutorial)) return null;
+  return { passo: passo as PassoTutorial, revisao: revisao === true };
+}
+
 export function parseGameState(raw: unknown): GameState | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const state = raw as Partial<GameState>;
@@ -594,6 +617,8 @@ export function parseGameState(raw: unknown): GameState | null {
 
   // Mapa ausente ou estragado não derruba a vila: o campo some e ensureWorld gera outro.
   const world = state.world === undefined ? null : parseWorld(state.world);
+  const battle = world && state.battle ? parseBatalha(state.battle, world) : null;
+  const tutorial = parseTutorial(state.tutorial);
 
   return {
     villageName:
@@ -606,5 +631,7 @@ export function parseGameState(raw: unknown): GameState | null {
     lastTickAt: state.lastTickAt,
     queues: parseQueues(state.queues),
     ...(world ? { world } : {}),
+    ...(battle ? { battle } : {}),
+    ...(tutorial ? { tutorial } : {}),
   };
 }

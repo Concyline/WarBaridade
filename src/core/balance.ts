@@ -177,6 +177,20 @@ export const BALANCE = {
     eventosNoRelatorio: 12,
   },
 
+  /** Tela de preparação: nossa força dividida pela deles. Abaixo de `apertado` é perigoso; de `facil` em diante, fácil. */
+  previsao: { apertado: 0.9, facil: 1.2 },
+
+  /** Batalha aberta e abandonada: depois deste tempo, a tropa termina a luta sozinha. */
+  batalhaEsperaMin: 10,
+
+  /** Empurrõezinhos da primeira sessão (jogada.ts). Não valem quando o tutorial é refeito. */
+  tutorial: {
+    /** Bichos trabalhando para completar o passo (a vila começa com 6; pôr todas as galinhas já resolve). */
+    trabalhando: 9,
+    /** A primeira obra e o primeiro treino saem rapidinho. */
+    prontoEmSegundos: 10,
+  },
+
   /** Mapa de territórios e turnos do mundo (world.ts). Força = a mesma de troopStrength. */
   mundo: {
     /** Um turno de mundo a cada tantos minutos. Ausência longa simula no máximo `maxTurnosDeUmaVez`. */

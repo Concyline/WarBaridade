@@ -92,3 +92,16 @@
 - Contratos/tipos novos que outras threads devem usar: <AldeiaViva game onBuilding onSpecies>; <MapaDeGuerra game contaId>; <BatalhaAoVivo luta onEnd onQuit>; comMapa, marchaSugerida, maximoNaMarcha, ajustarMarcha e criarTreino em src/ui/treino.ts. GameState não mudou.
 - Valores provisórios: altura das cenas; marcha sugerida; mapa fixo por conta, sempre de dia, enquanto o save não tiver mapa.
 - Pendente / próximo passo: receber api/server.ts; gravar mapa e batalhas no servidor (prepareAttack + applyPlayerAttack); ligar api/aldeia.ts (filas); tela de diplomacia; testar em celular real.
+
+### PASSAGEM — Thread 6 (Telas, tutorial e integração) — 22/12/2026
+- Entregue: fluxo completo em React, tutorial, batalha que vale (saque, perdas, conquista), defesa de marchas, diplomacia e rotas do jogo. 231 testes no total.
+- Arquivos: novos src/core/jogada.ts, api/jogo.ts, src/ui/{Jogo,Entrada,MenuInicial,TelaAldeia,TelaDiplomacia,Relatorio,Tutorial}.tsx, src/ui/{useJogo,servico,textos}.ts, src/ui/jogo.css e testes. Alterados: src/App.tsx, src/ui/{AldeiaViva,BatalhaAoVivo,MapaDeGuerra}.tsx, src/ui/treino.ts, src/core/{game,balance,battle,world-save}.ts, src/canvas/batalha.ts, api/aldeia.ts.
+- Contratos/tipos novos que outras threads devem usar:
+  - emDia(state, agora) e jogar(state, acao, agora): toda ação do jogador passa por aqui (tipo Acao).
+  - GameState.battle? e GameState.tutorial? (opcionais; save antigo = tutorial já feito).
+  - Batalha: "atacar"/"defender" guarda state.battle; lutaPendente(state) cria a luta; "fecharBatalha" recebe os poderes usados, e a luta é refeita para dar o resultado.
+  - preverRisco(preparo, lado) e alvoDoTutorial(state).
+  - Servidor: handleGameRequest(request, deps) em api/jogo.ts, com as mesmas deps de api/aldeia.ts. GET /api/jogo e POST /api/jogo/acoes { version, acao }.
+  - criarCenaBatalha ganhou aoMandarPoder(especie, tempoMs).
+- Valores provisórios: BALANCE.previsao, BALANCE.batalhaEsperaMin, BALANCE.tutorial.
+- Pendente / próximo passo: receber api/server.ts, package.json e o CSS global para ligar o save à conta e ajustar o visual; testar em celular real e ouvir os sons.

@@ -1151,7 +1151,7 @@ const FRASES: Record<TipoComico, readonly [string, string]> = {
   mel: ["viu um pote de mel e esqueceu que estava na guerra.", "viram um pote de mel e esqueceram que estavam na guerra."],
   abracoVazio: ["abriu os braços para o abraço e só abraçou o vento.", "abriram os braços para o abraço e só abraçaram o vento."],
   surpresa: ["pulou da moita gritando SURPRESA! O primeiro golpe doeu em triplo.", "pularam da moita gritando SURPRESA! O primeiro golpe doeu em triplo."],
-  cercado: ["foi cercado pelos pequenos e não sabia em quem bater.", "foram cercados pelos pequenos e não sabiam em quem bater."],
+  cercado: ["ficou no meio da roda dos pequenos e não sabia em quem bater.", "ficaram no meio da roda dos pequenos e não sabiam em quem bater."],
 };
 
 function escreverEventos(s: BattleState): string[] {

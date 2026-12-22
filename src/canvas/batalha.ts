@@ -37,6 +37,8 @@ export interface OpcoesCenaBatalha {
   aoTerminar?(relatorio: RelatorioBatalha): void;
   /** Chamado quando um poder dispara, dos dois lados. */
   aoUsarPoder?(lado: Lado, especie: SpeciesId): void;
+  /** Um poder do jogador foi aceito. `tempoMs` é o relógio da luta: com ele dá para repetir a batalha igualzinha. */
+  aoMandarPoder?(especie: SpeciesId, tempoMs: number): void;
   /** Tocar num bicho seu dispara o poder da espécie dele. Padrão: true. */
   toqueDispara?: boolean;
   /** Tempo entre o fim da luta e aoTerminar, em ms. */
@@ -504,7 +506,11 @@ export function criarCenaBatalha(canvas: HTMLCanvasElement, luta: BattleState, o
     }
   }
 
-  const usarPoder = (especie: SpeciesId): boolean => !pausada && triggerPower(luta, meu, especie);
+  const usarPoder = (especie: SpeciesId): boolean => {
+    if (pausada || !triggerPower(luta, meu, especie)) return false;
+    o.aoMandarPoder?.(especie, luta.tempoMs);
+    return true;
+  };
 
   /** Bicho seu embaixo do dedo. A área é maior que o desenho, para dedo de gente. */
   function bichoEm(px: number, py: number): Unidade | null {

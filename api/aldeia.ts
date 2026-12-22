@@ -30,7 +30,7 @@ export interface VillageDeps {
   now?(): Date;
 }
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 type Action = (state: GameState, body: Body, now: Date) => VillageResult;
 
 const ACTIONS = new Map<string, Action>([
@@ -39,20 +39,20 @@ const ACTIONS = new Map<string, Action>([
   ["/api/aldeia/filas/cancelar", (state, body, now) => cancelJob(state, body.id, now)],
 ]);
 
-const MAX_BODY = 2_000;
+export const MAX_BODY = 2_000;
 
-const json = (status: number, data: unknown, headers: Record<string, string> = {}) =>
+export const json = (status: number, data: unknown, headers: Record<string, string> = {}) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
 const view = (state: GameState, version: number) => ({ state, version, aldeia: villageOverview(state) });
 
-async function readBody(request: Request): Promise<Body | Response> {
+export async function readBody(request: Request, max = MAX_BODY): Promise<Body | Response> {
   // Exigir JSON também impede que um formulário de outro site use o cookie do jogador.
   const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/json") return json(415, { error: "Envie o pedido em JSON." });
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return json(413, { error: "Pedido grande demais." });
+  if (Number(request.headers.get("content-length") ?? 0) > max) return json(413, { error: "Pedido grande demais." });
   const text = await request.text();
-  if (text.length > MAX_BODY) return json(413, { error: "Pedido grande demais." });
+  if (text.length > max) return json(413, { error: "Pedido grande demais." });
   try {
     const body: unknown = JSON.parse(text);
     if (body && typeof body === "object" && !Array.isArray(body)) return body as Body;

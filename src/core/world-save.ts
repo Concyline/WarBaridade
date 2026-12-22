@@ -8,6 +8,7 @@ import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
 import type { Tropa } from "./battle";
+import type { BatalhaPendente } from "./jogada";
 
 type Obj = Record<string, unknown>;
 
@@ -62,6 +63,26 @@ const vazia = (t: Tropa) => SPECIES_IDS.every((id) => !t[id]);
 export function parseWorld(raw: unknown): WorldState | null {
   try {
     return ler(obj(raw));
+  } catch (erro) {
+    if (erro instanceof SaveInvalido) return null;
+    throw erro;
+  }
+}
+
+/** Batalha em andamento. Estragada ou de um lugar que não existe mais: some, e a tropa fica em casa. */
+export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | null {
+  try {
+    const b = obj(raw);
+    const desde = texto(b.desde);
+    exige(Number.isFinite(Date.parse(desde)));
+    const marcha = b.marcha === null ? null : int(b.marcha);
+    exige(marcha === null || w.marchas.some((m) => m.id === marcha));
+    const enviados = tropa(b.enviados);
+    exige(!vazia(enviados));
+    return {
+      territorio: um(b.territorio, w.territorios.map((t) => t.id)), marcha, enviados, desde,
+      reforcos: lista(b.reforcos, (r) => ({ ia: um(r.ia, w.ias.map((ia) => ia.id)), tropa: tropa(r.tropa) }), 20),
+    };
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;
     throw erro;
