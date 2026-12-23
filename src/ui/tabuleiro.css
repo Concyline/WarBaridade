@@ -9,7 +9,6 @@
 
 /* ── Arrumação: ocupa a tela toda, como a luta ── */
 .wb-tela-cheia, .wb-tela-cheia body { overflow: hidden; }
-.wb-jogo:has(.wb-arrumar) .wb-guia, .wb-jogo:has(.wb-arrumar) .wb-aviso { display: none; }
 .wb-arrumar { position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(#0003, #0006), var(--madeira); color: var(--tinta); }
 .wb-arrumar-topo { display: flex; align-items: center; gap: 14px; color: #ffeec6; }
 .wb-arrumar-topo h2 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: clamp(1.25rem, 3vw, 1.8rem); line-height: 1.1; color: #ffe08a; text-shadow: 0 3px 0 var(--traco); }
@@ -31,7 +30,7 @@
 .wb-carta.escolhida { border-color: var(--traco); background: #fff3a0; }
 .wb-carta:hover { filter: brightness(1.04); }
 .wb-arrumar .wb-carta:not(.vai) .wb-rosto { filter: grayscale(.9); opacity: .75; }
-.wb-carta:focus-visible, .wb-plano:focus-visible, .wb-quem:focus-visible, .wb-paineis button:focus-visible { outline: 3px solid #1f5fae; outline-offset: 2px; }
+.wb-carta:focus-visible, .wb-plano:focus-visible, .wb-quem:focus-visible { outline: 3px solid #1f5fae; outline-offset: 2px; }
 .wb-detalhe { display: grid; gap: 8px; min-height: 48px; }
 .wb-detalhe .wb-linha { flex-wrap: nowrap; justify-content: space-between; margin: 0; }
 .wb-detalhe .wb-nota { margin: 0; text-align: left; }
@@ -97,10 +96,6 @@
 .wb-turma q { font-style: italic; }
 
 /* ── Vila ── */
-.wb-paineis { display: flex; justify-content: center; gap: 8px; max-width: 1256px; margin: 14px auto 0; padding: 0 12px; }
-.wb-paineis button { min-height: 46px; padding: 6px 24px; border: 3px solid var(--traco); border-radius: 23px; background: #fff6df; color: var(--tinta); font-family: var(--titulo); font-size: 1.1rem; cursor: pointer; }
-.wb-paineis button[aria-selected="true"] { background: linear-gradient(180deg, #ffe08a, #f7b92f); }
-.wb-painel-da-vila { box-sizing: border-box; max-width: 1256px; margin: 0 auto; padding: 12px clamp(12px, 3vw, 32px) 40px; }
 .wb-intro { margin: 0 0 10px; color: #ffeec6; font-weight: 700; text-align: center; }
 .wb-cartas.seis { grid-template-columns: repeat(6, 1fr); }
 .wb-ficha { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px 22px; margin-top: 14px; padding: 18px; border: 6px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 18px #0007; }
@@ -169,7 +164,6 @@
   .wb-ficha { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .wb-classes, .wb-vida-do-heroi { grid-template-columns: minmax(0, 1fr); }
   .wb-sonho-feito.dupla { flex-wrap: wrap; }
-  .wb-paineis button { flex: 1; padding: 6px 4px; }
   .wb-rosto { width: 50px; height: 50px; }
   .wb-arrumar .wb-cartas .wb-rosto { width: 40px; height: 40px; }
   .wb-arrumar .wb-carta { padding: 4px 2px; }

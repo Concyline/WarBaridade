@@ -22,6 +22,16 @@ export default function App() {
   // Navegador só libera som depois de um toque ou tecla.
   useEffect(() => audio.ligarNoPrimeiroToque(), []);
 
+  // Todo botão responde com um clique. Na luta, quem faz barulho são os bichos.
+  useEffect(() => {
+    const clicou = (e: MouseEvent) => {
+      const botao = (e.target as HTMLElement).closest?.("button");
+      if (botao && !botao.closest(".wb-luta")) audio.efeito("clique");
+    };
+    document.addEventListener("click", clicou, true);
+    return () => document.removeEventListener("click", clicou, true);
+  }, []);
+
   // Save antigo chega sem Quartel, Alojamento e filas: parseGameState completa.
   const entrar = (user: PublicUser, game: GameState) => {
     const lido = parseGameState(game);

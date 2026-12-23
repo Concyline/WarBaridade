@@ -32,6 +32,7 @@
 - **[GDD — Game Design Document](docs/GDD.md)** — pitch, tema, pilares, sistemas, economia, progressão/jornada ao trono, MVP, roadmap e questões abertas.
 - **[Pesquisa de similares e diferencial](docs/PESQUISA-SIMILARES.md)** — Clash of Clans, Rise of Kingdoms, Tribal Wars, Forge of Empires e The Battle Cats; o que cada um tem e onde mora o diferencial do WarBaridade.
 - **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) e sprite sheets de movimento dos 6 bichos.
+- **[Trilha sonora](docs/TRILHA-SONORA.md)** — conceito "Ópera de Brinquedo" (ópera de guerra que vira desenho animado), faixas por tela, batalha adaptativa, motivos dos heróis e plano de integração; maquete para ouvir em [docs/trilha-maquete.html](docs/trilha-maquete.html).
 - **[Tecnologia](docs/TECNOLOGIA.md)** — decisão da branch `TEC`: só browser (HTML5/Canvas 2D + DOM, React + TypeScript + Vite), sem engine nativa; aplicação na Vercel, API em Bun e dados no Turso (multiplayer real na fase 2+).
 
 ## ▶️ Rodando o starter

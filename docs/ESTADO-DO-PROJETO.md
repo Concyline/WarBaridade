@@ -329,3 +329,33 @@
   - Tela aberta desde antes da mudança: o primeiro pedido de mapa é recusado com um aviso, porque falava de uma terra do mapa velho.
 - Valores provisórios: nenhum número novo. As terras do mapa novo têm a dificuldade e a produção do lugar onde estão, então a produção por turno pode mudar um pouco para quem tinha terras longe.
 - Pendente / próximo passo: passo 2, modelo clicável de vila, mapa e diplomacia para aprovar antes de mudar as telas.
+
+### PASSAGEM — Telas com cara de jogo, passo 2 (modelo) — 22/12/2026
+- Entregue: página clicável com vila, mapa e diplomacia no estilo novo, em computador, celular em pé e celular deitado. Nenhuma tela do jogo mudou. Falta o ok antes do passo 3.
+- Arquivos: só este. O modelo fica em https://claude.ai/artifact/FDjwQADxepegVmfYyKxebW e a fonte dele em telas-de-jogo/passo-2, nos arquivos do projeto.
+- Contratos/tipos novos que outras threads devem usar: nenhum. O modelo usa as regras de verdade (jogar()) numa vila de exemplo que não é salva.
+- Valores provisórios: onde cada ajudante trabalha (galinha na Fazenda; coruja, javali e urso na Serraria; ovelha e lobo no Armazém da Pataca), até 3 de cada bicho desenhados trabalhando e 4 descansando, tamanho do ajudante perto de metade do herói, atalhos V, M, D, T, B e Esc.
+- Pendente / próximo passo: ouvir o que mudar no modelo; com o ok, passo 3 (tela cheia, barra fixa, janelas, atalhos e transições no jogo).
+
+### PASSAGEM — Trilha sonora: conceito e maquete — 22/12/2026
+- Commit sugerido: `Trilha sonora: Ópera de Brinquedo aprovada` / `docs/TRILHA-SONORA.md (conceito, faixas, batalha em camadas, motivos dos heróis, partitura do tema, prompts de produção e plano de integração), docs/trilha-maquete.html tocável e referências no GDD §9, TECNOLOGIA e README.`
+- Entregue: conceito "Ópera de Brinquedo" aprovado. A trilha começa como abertura de ópera de guerra e tropeça para o desenho animado. Maquete tocável no navegador com 6 faixas (tema, aldeia, mapa, diplomacia, batalha em 4 camadas, tutorial), vitória e derrota, os motivos dos 6 heróis e os toques de acordo, traição e obra pronta. Tudo sintetizado em Web Audio. Nenhuma tela do jogo mudou ainda.
+- Arquivos: novos docs/TRILHA-SONORA.md e docs/trilha-maquete.html; alterados docs/GDD.md (§9), docs/TECNOLOGIA.md, README.md e este arquivo. Branch `trilha-sonora`.
+- Contratos/tipos novos que outras threads devem usar: nenhum no código. O plano da API de música (`audio.musica`, `intensidade`, `fimDeLuta`, `motivo`, `toque` e mudo de música separado) e onde cada faixa toca estão em TRILHA-SONORA.md §10.
+- Valores provisórios: os volumes das partes na maquete; música uns 50% abaixo dos efeitos; ducking para ~60% por 0,4 s quando toca som de bicho.
+- Pendente / próximo passo: ligar a trilha no jogo (TRILHA-SONORA.md §10: musica.ts, instrumentos.ts, tocador em audio.ts, dois botões de som). O prompt da thread está em TRILHA-SONORA.md §13. Abertas para Áureo: tipo de coro, letra em latim de bicho, caminho de produção das faixas finais e tema próprio das vilas rivais (§12).
+
+
+### PASSAGEM — Telas com cara de jogo, passo 3: estrutura — 22/12/2026
+- Entregue: o jogo inteiro numa tela só, sem rolar a página. Vila e mapa ocupam a janela toda. Em cima ficam dia, turno, recursos e menu; os botões de Vila, Mapa, Diplomacia e Passar o turno ficam sempre no mesmo lugar. Tudo abre em janela por cima, com Esc para fechar. Atalhos V, M, D (ou 1, 2, 3), T e B. Som em todo botão, dica ao passar o mouse, faixa ao virar o turno e respeito a quem pede menos movimento.
+- Arquivos:
+  - Novos: src/ui/{BarraDoJogo,Janela}.tsx, src/ui/formato.ts e src/ui/estrutura.css.
+  - Alterados: src/App.tsx, src/styles.css, src/canvas/{aldeia,mapa,vista,index,canvas.test}.ts, src/ui/{Jogo,TelaAldeia,AldeiaViva,MapaDeGuerra,TelaDiplomacia,Tutorial,Relatorio,BotaoSom,Entrada}.tsx, src/ui/{jogo,cenas,tabuleiro}.css e este arquivo.
+  - Regras (src/core) e api não mudaram. 376 testes.
+- Contratos/tipos novos que outras threads devem usar:
+  - Janela aberta é um estado só, JanelaAberta, em src/ui/Janela.tsx. Tela nova que abre por cima usa o componente Janela (título, figura, lado, pé fixo) e entra nesse tipo.
+  - formatoDe(largura, altura), em canvas/vista.ts, diz se a tela é "largo", "pe" ou "baixo". Cenas e CSS usam a mesma conta; não criar media query por fora em estrutura.css.
+  - LICOES, em Tutorial.tsx, agora diz também qual janela abrir. Mudou o id de um alvo ou a janela dele, mudar lá.
+  - O clique dos botões toca em App.tsx. Botão novo não precisa chamar o som.
+- Valores provisórios: tamanho e lugar de prédios e heróis nas três formas de tela, quanto tempo duram a faixa do turno (2,6 s) e os avisos (4,5 s, ou 7 s com dica), tudo 22% maior em telas a partir de 1600x800.
+- Pendente / próximo passo: o miolo das janelas de heróis e ajudantes ainda é o antigo. Passo 4: prédios e heróis com a janela nova, ajudantes novos e só dois estados.

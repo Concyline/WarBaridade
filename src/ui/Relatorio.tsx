@@ -7,7 +7,7 @@ import { estrelasDaLuta } from "../core/invasao";
 import { resumoDaLuta, type Desfecho } from "../core/jogada";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
 import type { Territorio } from "../core/world";
-import type { Aba } from "./Jogo";
+import type { Aba } from "./Janela";
 import { Custo } from "./Icone";
 import { BarraDoSonho } from "./HeroisDaVila";
 import { emTurnos, listarTropa } from "./textos";

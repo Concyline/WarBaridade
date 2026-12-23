@@ -243,7 +243,7 @@ export function NameVillageScreen({ user, onName, onLogout }: {
       <FundoVivo />
       <div className="auth-shade" />
       <section className="naming-card">
-        <p className="eyebrow">Passo 1 de 6 · Conta pronta, {user.nickname}</p>
+        <p className="eyebrow">Passo 1 de 7 · Conta pronta, {user.nickname}</p>
         <h1>Nomeie sua vila fraquinha</h1>
         <p className="muted">
           O nome é a sua identidade no mundo: aparece no mapa, na diplomacia e nos placares — e

@@ -126,6 +126,7 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 .ghost-button:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
 .ghost-button.light { background: linear-gradient(180deg, #9a6a3f, #74492b); }
 .link-button {
+  min-height: 44px;
   border: 0;
   background: transparent;
   color: var(--gold-2);
@@ -205,7 +206,7 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 }
 .auth-card label, .naming-card label { color: var(--tinta); }
 .auth-card .muted, .naming-card .muted, .auth-card .field-hint, .naming-card .field-hint, .auth-footnote { color: var(--tinta-2) !important; }
-.auth-card input, .naming-card input, .rename-row input { border: 2px solid #8a5a2c; background: #fffdf4; color: var(--tinta); }
+.auth-card input, .naming-card input { border: 2px solid #8a5a2c; background: #fffdf4; color: var(--tinta); }
 .auth-card .field-error, .naming-card .field-error, .auth-card .form-error { color: #8c1f14; }
 .auth-card .form-error { background: #ffe0d6; }
 .auth-card .link-button, .naming-card .link-button, .naming-card .eyebrow { color: #8a4a10; }
@@ -240,6 +241,7 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 .naming-page { grid-template-columns: minmax(22rem, 32rem); justify-content: center; }
 .suggestion-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
 .chip {
+  min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--papel-2);
@@ -249,82 +251,10 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
   font-weight: 700;
 }
 
-.game-page { min-height: 100vh; padding-bottom: 3rem; }
-.topbar {
-  z-index: 21;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem 1rem;
-  flex-wrap: wrap;
-  padding: 0.6rem max(clamp(0.8rem, 3vw, 2rem), calc((100vw - 1320px) / 2));
-}
-.resource-bar { display: flex; gap: 0.7rem; flex-wrap: wrap; }
-.resource-pill {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 8.6rem;
-  border: 2px solid var(--traco);
-  border-radius: 0.8rem;
-  background: var(--pergaminho);
-  color: var(--tinta);
-  padding: 0.16rem 0.8rem 0.16rem 0.3rem;
-  box-shadow: inset 0 -3px 0 #d9b878, 0 3px 0 #0006;
-}
-.resource-pill > .icone { width: 2.3rem; height: 2.3rem; margin: -0.3rem 0 -0.2rem -0.2rem; flex: none; }
-.resource-pill > span { display: flex; flex-direction: column; line-height: 1.1; }
-.resource-pill strong { font-family: var(--titulo); font-weight: 400; font-size: 1.16rem; font-variant-numeric: tabular-nums; }
-.resource-pill small { color: var(--tinta-2); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
-.resource-pill.danger { background: #ffd3c4; box-shadow: inset 0 -3px 0 #e07a5f, 0 3px 0 #0006; }
-.resource-pill.danger small { color: #8c1f14; }
-.user-box { display: flex; align-items: center; gap: 0.7rem; font-weight: 800; color: var(--gold-2); }
-
-.hunger-alert {
-  max-width: 1320px;
-  margin: 1rem auto 0;
-  padding: 0.8rem 1rem;
-  border: 2px solid var(--traco);
-  border-radius: 0.9rem;
-  background: #ffd3c4;
-  color: #5e140c;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
 /* O nome da vila é uma placa pendurada na própria cena. */
-.vila-viva { position: relative; }
-.village-title { position: absolute; z-index: 2; top: 0; left: clamp(0.8rem, 3vw, 2rem); max-width: calc(100% - 1.6rem); padding-top: 14px; }
-.village-title::before {
-  content: "";
-  position: absolute;
-  inset: 0 18% auto;
-  height: 16px;
-  border-inline: 4px solid #d9b878;
-  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
-}
-.rename-title, .village-title .rename-row {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  flex-wrap: wrap;
-  padding: 0.35rem 0.5rem 0.4rem 1rem;
-  border: 3px solid var(--traco);
-  border-radius: 0.7rem;
-  background: linear-gradient(#ffffff14, #0000002e), var(--madeira);
-  box-shadow: inset 0 0 0 2px #a8703a, 0 6px 14px #0006;
-}
-.village-title h1 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: clamp(1.4rem, 3vw, 2.1rem); line-height: 1.1; color: #ffe08a; text-shadow: 0 2px 0 var(--traco), 0 0 6px #0008; }
-.village-title .ghost-button, .village-title .primary-button { padding: 0.35rem 0.7rem; min-height: 40px; font-size: 0.92rem; }
-.rename-row input { max-width: 16rem; padding: 0.5rem 0.7rem; }
 
-.section-block { max-width: 1320px; margin: 0 auto; padding: 1.7rem clamp(0.8rem, 3vw, 2rem) 0; box-sizing: border-box; }
-.section-heading { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem; margin-bottom: 1rem; }
-.section-heading h2 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: clamp(1.5rem, 3vw, 2.1rem); color: #ffe08a; text-shadow: 0 3px 0 var(--traco); }
-.section-heading > p { max-width: 27rem; margin: 0; color: #f0d9ae; line-height: 1.4; }
-
-.building-grid, .troop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1.2rem; }
-.building-card, .troop-card {
+.troop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1.2rem; }
+.troop-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -335,29 +265,10 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
   box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 18px #0007;
   overflow: hidden;
 }
-.predio-vitrine, .troop-vitrine { position: relative; display: grid; place-items: end center; height: 9.4rem; border-bottom: 3px solid var(--traco); overflow: hidden; }
-.predio-vitrine { background: radial-gradient(70% 34% at 50% 100%, #5f9438, transparent 100%), linear-gradient(180deg, #8fd0ee, #d9efe0 62%, #8cc152 63%, #6fa03f); }
-.predio-vitrine img { height: 8.9rem; margin-bottom: 0.15rem; filter: drop-shadow(4px 3px 0 #2314203d); transition: transform 0.18s cubic-bezier(0.3, 1.8, 0.6, 1); transform-origin: 50% 100%; }
-.building-card:hover .predio-vitrine img { transform: scale(1.05, 1.07); }
-.predio-corpo, .troop-body { display: flex; flex: 1; flex-direction: column; padding: 0.7rem 0.95rem 1.05rem; }
-.predio-corpo p, .troop-body p { margin: 0.28rem 0; line-height: 1.35; }
-.building-card .effect { color: #2f6b1f; font-weight: 800; }
-.building-card .primary-button { margin-top: auto; }
-.building-card .effect + * { margin-top: 0.8rem; }
-.building-top h3, .troop-heading h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.32rem; line-height: 1.1; }
-.level-badge {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  border: 2px solid var(--traco);
-  border-radius: 0.6rem;
-  background: linear-gradient(180deg, #ffe08a, #f2b63d);
-  color: #351806;
-  padding: 0.1rem 0.55rem;
-  font-family: var(--titulo);
-  font-size: 0.95rem;
-  box-shadow: 0 2px 0 var(--traco);
-}
+.troop-vitrine { position: relative; display: grid; place-items: end center; height: 9.4rem; border-bottom: 3px solid var(--traco); overflow: hidden; }
+.troop-body { display: flex; flex: 1; flex-direction: column; padding: 0.7rem 0.95rem 1.05rem; }
+.troop-body p { margin: 0.28rem 0; line-height: 1.35; }
+.troop-heading h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.32rem; line-height: 1.1; }
 
 .troop-vitrine { background: radial-gradient(75% 90% at 50% 100%, color-mix(in srgb, var(--especie) 30%, #fffbe9), var(--especie)); }
 .troop-vitrine::before { content: ""; position: absolute; inset: -60% -20%; background: repeating-conic-gradient(from 0deg at 50% 62%, #ffffff2e 0 9deg, transparent 9deg 18deg); }
@@ -370,7 +281,7 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 .troop-body label { color: var(--tinta); margin: 0.6rem 0 0.2rem; }
 .quick-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 .quick-row button {
-  min-height: 40px;
+  min-height: 44px;
   border: 2px solid #8a5a2c;
   border-radius: 0.65rem;
   background: var(--papel-2);
@@ -400,21 +311,20 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
   .auth-page { grid-template-columns: 1fr; gap: 1.4rem; padding-top: 1.4rem; }
   .auth-hero h1 { margin-top: 1.3rem; }
   .auth-hero > p, .hero-list { display: none; }
-  .section-heading { align-items: start; flex-direction: column; }
 }
 
 @media (max-width: 560px) {
   .naming-page, .auth-page { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
-  .topbar { align-items: center; }
-  .resource-bar { order: 3; width: 100%; gap: 0.4rem; }
-  .resource-pill { flex: 1; min-width: 0; padding-right: 0.3rem; gap: 0.1rem; }
-  .resource-pill > .icone { width: 1.8rem; height: 1.8rem; }
-  .resource-pill strong { font-size: 1.02rem; }
-  .resource-pill small { font-size: 0.8rem; }
-  .recurso-nome { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .user-box { margin-left: auto; }
   .password-row { flex-direction: column; }
   .password-row .ghost-button { align-self: flex-start; }
 }
 
 @media (prefers-reduced-motion: reduce) { .retrato { animation: none; } }
+
+/* Celular deitado: dar nome à vila cabe na tela sem rolar. */
+@media (max-height: 540px) {
+  .naming-page { grid-template-columns: minmax(0, 44rem); padding: 8px 14px; }
+  .naming-card { padding: 10px 20px; }
+  .naming-card .muted { display: none; }
+  .naming-card h1 { margin: 0 0 4px; font-size: 1.5rem; }
+}

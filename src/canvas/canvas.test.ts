@@ -3,10 +3,10 @@ import { ensureWorld } from "../core/ai";
 import { applyProduction, createInitialGameState, SPECIES_IDS, type SpeciesId } from "../core/game";
 import { mapCells } from "../core/world";
 import { startBuilding, startTraining } from "../core/village";
-import { LOTES_DEITADO, LOTES_EM_PE, moradores, mudancas } from "./aldeia";
+import { LOTES, moradores, mudancas } from "./aldeia";
 import { duasLinhas, origemDaMarcha, retrato } from "./mapa";
 import { SPRITES } from "./sprites";
-import { aplicarCamera, dentro, encaixar, paraMundo, paraTela, prenderCamera, zoomNoPonto } from "./vista";
+import { aplicarCamera, dentro, encaixar, formatoDe, paraMundo, paraTela, prenderCamera, zoomNoPonto } from "./vista";
 
 const campo = { largura: 900, altura: 520 };
 
@@ -61,14 +61,24 @@ describe("escala adaptativa", () => {
     expect(paraTela(v, 100, 260).y).toBeGreaterThan(paraTela(v, 800, 260).y);
   });
 
+  test("cada aparelho cai no arranjo de tela certo", () => {
+    expect([[1280, 720], [1920, 1080], [390, 844], [844, 390], [768, 1024]].map(([w, h]) => formatoDe(w!, h!)))
+      .toEqual(["largo", "largo", "pe", "baixo", "pe"]);
+  });
+
   test("zoom segura o ponto sob o dedo e a câmera não sai do mapa", () => {
     const base = encaixar(1_000, 700, { mundo: { largura: 1_000, altura: 700 } });
-    const c = zoomNoPonto(base, { zoom: 1, x: 500, y: 350 }, 2, 620, 300, 1_000, 700, 3);
-    const sob = paraMundo(aplicarCamera(base, c, 1_000, 700), 620, 300);
+    const q = { largura: 1_000, altura: 700, meioX: 500, meioY: 350 };
+    const c = zoomNoPonto(base, { zoom: 1, x: 500, y: 350 }, 2, 620, 300, q, 3);
+    const sob = paraMundo(aplicarCamera(base, c, q), 620, 300);
     expect(sob.x).toBeCloseTo(620, 6);
     expect(sob.y).toBeCloseTo(300, 6);
-    expect(prenderCamera(base, { zoom: 9, x: -500, y: 9_999 }, 1_000, 700, 2)).toEqual({ zoom: 2, x: 250, y: 525 });
-    expect(prenderCamera(base, { zoom: 0.2, x: 0, y: 0 }, 1_000, 700, 2)).toEqual({ zoom: 1, x: 500, y: 350 });
+    expect(prenderCamera(base, { zoom: 9, x: -500, y: 9_999 }, q, 2)).toEqual({ zoom: 2, x: 250, y: 525 });
+    expect(prenderCamera(base, { zoom: 0.2, x: 0, y: 0 }, q, 2)).toEqual({ zoom: 1, x: 500, y: 350 });
+    // Com um painel de lado, a vila escolhida fica no meio do pedaço que sobrou.
+    const deLado = { ...q, meioX: 300 };
+    const v = aplicarCamera(base, prenderCamera(base, { zoom: 2, x: 500, y: 350 }, deLado, 3, 50), deLado);
+    expect(paraTela(v, 500, 350)).toEqual({ x: 300, y: 350 });
   });
 });
 
@@ -125,7 +135,7 @@ describe("aldeia", () => {
   });
 
   test("os seis prédios têm lote nas duas orientações, dentro da tela", () => {
-    for (const lotes of [LOTES_DEITADO, LOTES_EM_PE]) {
+    for (const lotes of Object.values(LOTES)) {
       expect(Object.keys(lotes)).toHaveLength(6);
       for (const [x, y] of Object.values(lotes)) expect(x > 0.05 && x < 0.95 && y > 0.3 && y < 0.95).toBe(true);
     }

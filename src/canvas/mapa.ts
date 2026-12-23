@@ -54,10 +54,15 @@ import {
   zoomNoPonto,
   type Camera,
   type Ponto,
+  type Quadro,
   type Vista,
 } from "./vista";
 
+export interface FolgaDaTela { cima: number; baixo: number; esq: number; dir: number }
 export interface OpcoesCenaMapa {
+  /** Pedaço da tela coberto por barras e painel: o mapa se centra no que sobra. */
+  folga?(): FolgaDaTela;
+  aoPassar?(territorioId: string | null, x: number, y: number): void;
   /** null = tocou no mar: feche a ficha. */
   aoEscolher?(territorioId: string | null): void;
 }
@@ -326,7 +331,6 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
   let camera: Camera | null = null;
   let base: Vista = encaixar(1, 1, { mundo: mapa });
   let vista = base;
-  let tela = { w: 1, h: 1 };
 
   function atualizar(novo: GameWithWorld): void {
     state = novo;
@@ -947,7 +951,7 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     const mundo = state.world;
     const s = vista.escala;
     const p = paraTela(vista, t.x, t.y);
-    if (p.x < -120 || p.y < -120 || p.x > tela.w + 120 || p.y > tela.h + 120) return;
+    if (p.x < -120 || p.y < -120 || p.x > quadro.largura + 120 || p.y > quadro.altura + 120) return;
     const letra = Math.min(16, Math.max(10.5, 15 * s));
     if (t.capital) {
       const eu = t.dono === JOGADOR;
@@ -997,7 +1001,7 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     if (t.capital) return; // a plaquinha já sai junto com o castelo
     const s = vista.escala;
     const p = paraTela(vista, t.x, t.y);
-    if (p.x < -120 || p.y < -120 || p.x > tela.w + 120 || p.y > tela.h + 120) return;
+    if (p.x < -120 || p.y < -120 || p.x > quadro.largura + 120 || p.y > quadro.altura + 120) return;
     const letra = Math.min(16, Math.max(10.5, 15 * s));
     const linhas = duasLinhas(t.nome);
     linhas.forEach((l, i) => letreiro(ctx, l, p.x, p.y + 14 * s + letra * (0.8 + i), letra, "#fff6d8", false));
@@ -1069,10 +1073,23 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     );
   }
 
+  let folga: FolgaDaTela | null = null;
+  let quadro: Quadro = { largura: 0, altura: 0, meioX: 0, meioY: 0 };
+  let emCima: string | null = null;
+
   function desenhar(q: Tique): void {
     const { ctx, largura, altura } = q;
-    tela = { w: largura, h: altura };
-    base = encaixar(largura, altura, { mundo: mapa, folga: { cima: 16, baixo: 16, lados: 16 } });
+    const quer = o.folga?.() ?? { cima: 0, baixo: 0, esq: 0, dir: 0 };
+    const k = folga && !q.calmo ? Math.min(1, q.dt / 110) : 1;
+    folga ??= quer;
+    folga = { cima: folga.cima + (quer.cima - folga.cima) * k, baixo: folga.baixo + (quer.baixo - folga.baixo) * k, esq: folga.esq + (quer.esq - folga.esq) * k, dir: folga.dir + (quer.dir - folga.dir) * k };
+    quadro = {
+      largura, altura,
+      meioX: folga.esq + (largura - folga.esq - folga.dir) / 2,
+      meioY: folga.cima + (altura - folga.cima - folga.baixo) / 2,
+    };
+    // A escala do mapa inteiro não muda quando o painel abre: só o centro anda.
+    base = encaixar(largura, altura - 70, { mundo: mapa, folga: { cima: 6, baixo: 6, lados: 6 } });
     if (!camera) {
       // Celular: abre perto da vila, com letra legível, em vez da ilha inteira miudinha.
       const vila = state.world.territorios.find((t) => t.capital && t.dono === JOGADOR);
@@ -1080,8 +1097,8 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       camera = zoom > 1.05 && vila ? { zoom, x: vila.x + 90, y: vila.y } : { zoom: 1, x: mapa.largura / 2, y: mapa.altura / 2 };
     }
     const zoomMax = Math.max(VISUAL.mapa.zoomMax, (VISUAL.mapa.escalaLegivel / base.escala) * 1.6);
-    camera = prenderCamera(base, camera, largura, altura, zoomMax);
-    vista = aplicarCamera(base, camera, largura, altura);
+    camera = prenderCamera(base, camera, quadro, zoomMax, SOBRA);
+    vista = aplicarCamera(base, camera, quadro);
 
     const mundo = state.world;
     const donos = mundo.territorios.map((t) => t.dono ?? "-").join(",");
@@ -1120,6 +1137,14 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
         ctx.lineWidth = Math.max(l * 0.6, l * vista.escala) + (q.calmo ? 0 : 0.8 + Math.sin(q.t / 380) * 0.8);
         ctx.stroke();
       }
+    }
+    if (emCima && emCima !== escolhido && celulas[emCima]) {
+      caminho(ctx, contornos[emCima]!);
+      ctx.fillStyle = "#ffffff26";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffffaa";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
     }
     if (escolhido && celulas[escolhido]) {
       caminho(ctx, contornos[escolhido]!);
@@ -1172,11 +1197,18 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     aoAproximar(fator, x, y) {
       if (!camera) return;
       const zoomMax = Math.max(VISUAL.mapa.zoomMax, (VISUAL.mapa.escalaLegivel / base.escala) * 1.6);
-      camera = zoomNoPonto(base, camera, fator, x, y, tela.w, tela.h, zoomMax);
+      camera = zoomNoPonto(base, camera, fator, x, y, quadro, zoomMax, SOBRA);
     },
-    temAlgo: (x, y) => territorioEm(x, y) !== null,
+    temAlgo: (x, y) => {
+      const id = territorioEm(x, y);
+      if (id !== emCima) emCima = id;
+      o.aoPassar?.(id, x, y);
+      return id !== null;
+    },
   });
 
+  const saiu = () => { emCima = null; o.aoPassar?.(null, 0, 0); };
+  canvas.addEventListener("pointerleave", saiu);
   return {
     atualizar,
     escolher: (id) => void (escolhido = id),
@@ -1185,6 +1217,6 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       escolhido = id;
       camera = { zoom: Math.max(camera?.zoom ?? 1, 0.9 / base.escala), x: t.x, y: t.y };
     },
-    destruir: () => palco.destruir(),
+    destruir: () => { canvas.removeEventListener("pointerleave", saiu); palco.destruir(); },
   };
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { audio } from "../audio/audio";
 import {
   betrayalLoot, diplomacyContacts, giftEffect, nada, NOME_RECURSO, peacePrice, RECURSOS, tradePrice,
@@ -10,6 +10,7 @@ import type { Resources } from "../core/game";
 import { naUniao, terrasAMais } from "../core/leitura";
 import type { Acao } from "../core/jogada";
 import { getAi, getTerritory, JOGADOR, playerName, territoriesOf, type Noticia } from "../core/world";
+import { Janela, type Janelas, type Lado } from "./Janela";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, formatNumber, PERSONALIDADES, RELACOES } from "./textos";
 import type { Jogo } from "./useJogo";
@@ -21,7 +22,12 @@ type Jogada = (acao: Acao) => Promise<RespostaDoJogo | null>;
 const ACORDOS: Acao["tipo"][] = ["alianca", "paz", "trocar", "presentear", "responder"];
 const PROPOSTAS = { alianca: "Quer aliança", paz: "Quer paz", troca: "Quer trocar", cobranca: "Quer Patacas para não atacar", divisao: "Quer uma terra sua" } as const;
 
-export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada }) {
+export function TelaDiplomacia({ jogo, jogada, avisos, janela, abrir }: Janelas & {
+  jogo: Jogo;
+  jogada: Jogada;
+  /** Avisos que valem para qualquer tela, como marcha a caminho. */
+  avisos: ReactNode;
+}) {
   const mundo = jogo.game as GameWithWorld;
   const w = mundo.world;
   const reputacao = Math.round(w.reputacao[JOGADOR] ?? 0);
@@ -39,65 +45,92 @@ export function TelaDiplomacia({ jogo, jogada }: { jogo: Jogo; jogada: Jogada })
     return r;
   };
 
-  return (
-    <section className="wb-tela" aria-labelledby="dip-title">
-      <h2 id="dip-title">Diplomacia</h2>
-      <div className="wb-cartao">
-        <Medida nome="Sua reputação com todo mundo" valor={reputacao} min={0} />
-        <p className="wb-nota">Cumprir acordos sobe. Atacar de surpresa desce. Trair despenca.</p>
-        {aMais > 0 && (
-          <p>
-            <strong>Você tem {territoriesOf(w, JOGADOR).length} terras, e os rivais estão assustados.</strong>{" "}
-            {unidos.length > 0
-              ? `Estão unidos contra você: ${unidos.map((id) => playerName(w, id)).join(", ")}. Amizade ou trégua tira um chefe da união.`
-              : "Quem não tem acordo com você está largando a enxada e pegando o elmo."}
-          </p>
-        )}
-      </div>
+  const fechar = () => abrir(null);
+  const contatos = diplomacyContacts(mundo);
+  const aberto = janela?.tipo === "chefe" ? contatos.findIndex((c) => c.ia === janela.id) : -1;
 
-      {w.propostas.length > 0 && (
-        <section aria-labelledby="propostas-title">
-          <h3 id="propostas-title">Na sua porta</h3>
-          {w.propostas.map((p) => {
-            const chefe = getAi(w, p.ia);
-            const semRecurso = !answerProposal(mundo, p.id, true).ok;
+  return (
+    <>
+      <div className="wb-cena wb-clareira" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) fechar(); }}>
+        <div className="wb-roda">
+          {contatos.map((c) => {
+            const ia = getAi(w, c.ia);
+            const quer = w.propostas.some((p) => p.ia === c.ia);
             return (
-              <article className="wb-cartao wb-proposta" key={p.id}>
-                <p><strong>{chefe.chefe}, de {chefe.vila}:</strong> “{p.texto}”</p>
-                <p>
-                  {PROPOSTAS[p.tipo]}{p.terra && `: ${getTerritory(w, p.terra).nome}`}
-                  {costSummary(p.oferece) !== "Grátis" && `. Dá ${costSummary(p.oferece)}`}
-                  {costSummary(p.pede) !== "Grátis" && `. Pede ${costSummary(p.pede)}`}.
-                </p>
-                <div className="wb-linha">
-                  <button type="button" className="wb-btn forte" disabled={jogo.ocupado || semRecurso} onClick={() => void falar({ tipo: "responder", proposta: p.id, aceita: true })}>Aceitar</button>
-                  <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void falar({ tipo: "responder", proposta: p.id, aceita: false })}>Recusar</button>
-                </div>
-              </article>
+              <button key={c.ia} type="button" className="wb-convidado" aria-pressed={janela?.tipo === "chefe" && janela.id === c.ia} style={{ "--dono": ia.cor } as React.CSSProperties} onClick={() => abrir({ tipo: "chefe", id: c.ia })}>
+                {quer && <span className="wb-quer">Quer falar!</span>}
+                <RetratoDoBicho id={ia.especieFavorita} altura={150} pose={poseDoChefe(c)} />
+                <strong>{ia.chefe}</strong>
+                <small>{ia.vila}</small>
+                <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span>
+              </button>
             );
           })}
-        </section>
-      )}
-
-      <div className="wb-contatos">
-        {diplomacyContacts(mundo).map((c) => <Contato key={c.ia} mundo={mundo} contato={c} ocupado={jogo.ocupado} falar={falar} />)}
+        </div>
       </div>
 
-      <section className="wb-cartao" aria-labelledby="jornal-title">
-        <h3 id="jornal-title">Jornal do Reino</h3>
-        {w.noticias.length === 0 ? <p>Nada aconteceu ainda. Até as galinhas estranharam.</p> : (
-          turnosDoJornal(w.noticias).map(({ turno, noticias }) => (
-            <section key={turno} aria-label={`Turno ${turno}`}>
-              <h4>Turno {turno}</h4>
-              <ul className="wb-jornal">
-                {noticias.map((n, i) => <li key={i}>{n.texto}{n.porque && <span className="wb-nota"> {n.porque}</span>}</li>)}
-              </ul>
-            </section>
-          ))
-        )}
-      </section>
-    </section>
+      {!janela && (
+        <div className="wb-faixas">
+          {avisos}
+          <h2 id="dip-title" className="wb-placa fixa">Fale com um chefe</h2>
+          <button type="button" className="wb-placa" onClick={() => abrir({ tipo: "jornal" })}>Jornal do Reino</button>
+        </div>
+      )}
+
+      {aberto >= 0 && (
+        <Contato key={contatos[aberto]!.ia} mundo={mundo} contato={contatos[aberto]!} lado={aberto > 1 ? "esq" : "dir"} ocupado={jogo.ocupado} falar={falar} onFechar={fechar} />
+      )}
+
+      {janela?.tipo === "jornal" && (
+        <Janela titulo="Jornal do Reino" lado="dir" onFechar={fechar}>
+          <Medida nome="Sua reputação com todo mundo" valor={reputacao} min={0} />
+          <p className="wb-nota">Cumprir acordos sobe. Atacar de surpresa desce. Trair despenca.</p>
+          {aMais > 0 && (
+            <p>
+              <strong>Você tem {territoriesOf(w, JOGADOR).length} terras, e os rivais estão assustados.</strong>{" "}
+              {unidos.length > 0
+                ? `Estão unidos contra você: ${unidos.map((id) => playerName(w, id)).join(", ")}. Amizade ou trégua tira um chefe da união.`
+                : "Quem não tem acordo com você está largando a enxada e pegando o elmo."}
+            </p>
+          )}
+          {w.noticias.length === 0 ? <p>Nada aconteceu ainda. Até as galinhas estranharam.</p> : (
+            turnosDoJornal(w.noticias).map(({ turno, noticias }) => (
+              <section key={turno} aria-label={`Turno ${turno}`}>
+                <h3>Turno {turno}</h3>
+                <ul className="wb-jornal">
+                  {noticias.map((n, i) => <li key={i}>{n.texto}{n.porque && <span className="wb-nota"> {n.porque}</span>}</li>)}
+                </ul>
+              </section>
+            ))
+          )}
+        </Janela>
+      )}
+    </>
   );
+}
+
+const poseDoChefe = (c: ContatoDiplomatico) => (c.relacao === "guerra" ? "golpe2" : c.relacao === "alianca" ? "festa" : "parado");
+
+/** O que o chefe veio pedir, com aceitar e recusar. */
+function Proposta({ mundo, ia, ocupado, falar }: { mundo: GameWithWorld; ia: string; ocupado: boolean; falar: Jogada }) {
+  const w = mundo.world;
+  return w.propostas.filter((p) => p.ia === ia).map((p) => {
+    const semRecurso = !answerProposal(mundo, p.id, true).ok;
+    return (
+      <section className="wb-painel wb-proposta" key={p.id} aria-label="Proposta">
+        <p><strong>Na sua porta:</strong> “{p.texto}”</p>
+        <p>
+          {PROPOSTAS[p.tipo]}{p.terra && `: ${getTerritory(w, p.terra).nome}`}
+          {costSummary(p.oferece) !== "Grátis" && `. Dá ${costSummary(p.oferece)}`}
+          {costSummary(p.pede) !== "Grátis" && `. Pede ${costSummary(p.pede)}`}.
+        </p>
+        <div className="wb-linha">
+          <button type="button" className="wb-btn forte" disabled={ocupado || semRecurso} onClick={() => void falar({ tipo: "responder", proposta: p.id, aceita: true })}>Aceitar</button>
+          <button type="button" className="wb-btn" disabled={ocupado} onClick={() => void falar({ tipo: "responder", proposta: p.id, aceita: false })}>Recusar</button>
+        </div>
+      </section>
+    );
+  });
 }
 
 /** Os últimos turnos, do mais novo ao mais velho. Em cada um, o que mexe com o jogador vem primeiro e a rotina por último. */
@@ -120,11 +153,13 @@ function Medida({ nome, valor, min }: { nome: string; valor: number; min: number
 
 type Painel = "presentear" | "trocar" | "guerra" | "trair" | "romper";
 
-function Contato({ mundo, contato: c, ocupado, falar }: {
+function Contato({ mundo, contato: c, lado, ocupado, falar, onFechar }: {
   mundo: GameWithWorld;
   contato: ContatoDiplomatico;
+  lado: Lado;
   ocupado: boolean;
   falar: Jogada;
+  onFechar(): void;
 }) {
   const w = mundo.world;
   const ia = getAi(w, c.ia);
@@ -140,15 +175,14 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
   const nomes = (ids: string[]) => ids.map((id) => playerName(w, id)).join(", ");
 
   return (
-    <article className="wb-cartao wb-contato" style={{ "--dono": ia.cor } as React.CSSProperties}>
-      <header className="wb-chefe">
-        <RetratoDoBicho id={ia.especieFavorita} altura={92} pose={emGuerra ? "golpe2" : aliado ? "festa" : "parado"} />
-        <div>
-          <h3>{ia.vila}</h3>
-          <p>{ia.chefe} · {PERSONALIDADES[ia.personalidade]}</p>
-        </div>
-        <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span>
-      </header>
+    <Janela
+      titulo={ia.chefe}
+      sub={<>{ia.vila}, {PERSONALIDADES[ia.personalidade].toLowerCase()} <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span></>}
+      figura={<RetratoDoBicho id={ia.especieFavorita} altura={122} pose={poseDoChefe(c)} />}
+      lado={lado}
+      onFechar={onFechar}
+    >
+      <Proposta mundo={mundo} ia={c.ia} ocupado={ocupado} falar={falar} />
       <blockquote>“{c.fala}”</blockquote>
       {jogada && <p><strong>Última jogada:</strong> {jogada.texto} {jogada.porque}</p>}
       <Medida nome="O que acha de você" valor={c.opiniao} min={-100} />
@@ -203,7 +237,7 @@ function Contato({ mundo, contato: c, ocupado, falar }: {
           Você leva {costSummary(betrayalLoot(mundo, c.ia))}. Em troca, sua reputação despenca com todos e {ia.chefe} vem se vingar.
         </Certeza>
       )}
-    </article>
+    </Janela>
   );
 }
 
