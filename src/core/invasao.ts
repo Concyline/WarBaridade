@@ -18,6 +18,7 @@ import {
   avancarLuta, casaDoJogador, casaEm, criarLuta, distancia, problemaDaArrumacao, TODAS_AS_CASAS,
   type GritoDado, type HeroiNoTabuleiro, type Luta, type MotivoDoFim, type OpcoesDaLuta, type Plano, type TerraDeLuta,
 } from "./tabuleiro";
+import { contarFeitos, type Novidades } from "./sonhos";
 import { tabuleiroDaTerra } from "./terras";
 import { housing } from "./village";
 import {
@@ -66,6 +67,8 @@ export interface Desfecho {
   guarda?: Tropa;
   /** A marcha chegou e o bando se defendeu sem o chefe. */
   sozinho?: true;
+  /** Sonhos e duplas que andaram. Ausente = relatório de antes deles. */
+  novidades?: Novidades;
   /** Quando terminou (ISO). */
   quando: string;
 }
@@ -269,6 +272,8 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
   // A conta do prêmio vem antes: a guerra que começa agora não tira a ajuda que valeu na luta.
   const premio = premioDaLuta(g, { saque: t.saque, dono: contra }, venceu);
   g.resources = somar(g.resources, premio);
+  const { feitos, novidades } = contarFeitos(g, luta);
+  g.feitos = feitos;
   let ganhos: Pick<Desfecho, "chegaram" | "guarda"> = {};
 
   if (onde.marcha === null) {
@@ -296,7 +301,7 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
   return {
     lado: onde.marcha === null ? "ataque" : "defesa", territorio: t.id, contra, venceu, motivo, rodadas: luta.rodada,
     bando: luta.pecas.filter((p) => p.time === "jogador").map((p) => ({ heroi: p.especie, caiu: p.vida <= 0 })),
-    premio, quando, ...ganhos,
+    premio, novidades, quando, ...ganhos,
   };
 }
 

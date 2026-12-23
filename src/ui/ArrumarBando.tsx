@@ -3,10 +3,11 @@ import { criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
 import { atributosDoHeroi, comHerois, nivelDoHeroi, premioDaLuta } from "../core/base";
 import type { GameWithWorld } from "../core/diplomacy";
 import { SPECIES_IDS, type SpeciesId } from "../core/game";
-import { HEROIS } from "../core/herois";
+import { DUPLAS, HEROIS, parceiroDe } from "../core/herois";
 import { bandoSugerido, inimigoEm, preparoEm, terraDaLuta, type LugarDoHeroi, type OndeLutar } from "../core/invasao";
 import type { Acao } from "../core/jogada";
 import { casaDoJogador, casasAoAlcance, criarLuta, emPe, escolherJogada, pecaEm, PLANOS, TODAS_AS_CASAS, type Plano } from "../core/tabuleiro";
+import { amizadeDe, sonhoDe } from "../core/sonhos";
 import { getAi, getTerritory, JOGADOR, pactBetween } from "../core/world";
 import { Custo } from "./Icone";
 import { Rosto } from "./Rosto";
@@ -53,6 +54,8 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
   const alvoDele = inimigo && escolherJogada(luta, inimigo)?.alvo;
   const surpresa = onde.marcha === null && chefe && pactBetween(mundo.world, chefe.id, JOGADOR)?.tipo !== "guerra";
   const cheio = bando.length >= preparo.vagas;
+  const vaiJunto = (id: SpeciesId) => bando.some((m) => m.heroi === id);
+  const duplas = Object.values(DUPLAS).filter((d) => d.herois.every(vaiJunto));
 
   const escolher = (heroi: SpeciesId | null) => {
     setEscolhido(heroi);
@@ -159,6 +162,7 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
                   aria-pressed={id === escolhido} onClick={() => escolher(id === escolhido ? null : id)}
                 >
                   <Rosto id={id} />
+                  {vai && vaiJunto(parceiroDe(id)) && <span className="wb-coracao" role="img" aria-label="vai com a dupla">♥</span>}
                   <strong>{HEROIS[id].nome}</strong>
                   <small>Nv {nivelDoHeroi(herois[id])} · {vai ? NOME_DO_PLANO[vai.plano].nome : "na vila"}</small>
                 </button>
@@ -174,7 +178,8 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
               </p>
             ) : escolhido ? (
               <>
-                <p><strong>{HEROIS[escolhido].papel}.</strong> Vida {atributosDoHeroi(escolhido, herois[escolhido]).vida}, força {atributosDoHeroi(escolhido, herois[escolhido]).forca}.</p>
+                <p><strong>{HEROIS[escolhido].papel}.</strong> Vida {atributosDoHeroi(escolhido, herois[escolhido]).vida}, força {atributosDoHeroi(escolhido, herois[escolhido]).forca}.
+                  {sonhoDe(mundo, escolhido).realizado && ` ★ Com o sonho realizado, ${HEROIS[escolhido].premio}.`}</p>
                 {meu ? (
                   <>
                     <div className="wb-linha">
@@ -192,6 +197,9 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
             ) : <p>As setas mostram o primeiro alvo de cada inimigo. Toque num herói para trocar o lugar ou o plano, ou num inimigo para espiar.</p>}
           </div>
 
+          {duplas.map((d) => (
+            <p key={d.id} className="wb-dupla-vai"><span aria-hidden="true">♥</span> <strong>{d.nome}:</strong> se {d.herois.map((h) => HEROIS[h].nome).join(" e ")} baterem no mesmo inimigo na mesma rodada, o segundo golpe sai {Math.round((amizadeDe(mundo, d.id).golpe - 1) * 100)}% mais forte.</p>
+          ))}
           {preparo.avisos.length > 0 && <ul className="wb-avisos-da-luta">{preparo.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
           {surpresa && (
             <p className="wb-cuidado">Atacar sem declarar guerra a {chefe.vila} derruba sua reputação. Se preferir, declare guerra antes, na Diplomacia.</p>

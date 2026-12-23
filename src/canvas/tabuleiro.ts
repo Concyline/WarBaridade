@@ -11,7 +11,7 @@
 import type { Terreno } from "../core/battle";
 import { HEROIS } from "../core/herois";
 import {
-  casaDoJogador, RODADAS, TODAS_AS_CASAS,
+  casaDoJogador, distancia, RODADAS, TODAS_AS_CASAS,
   type EventoDoTabuleiro, type Luta, type MotivoDoGolpe, type Pausa, type Peca, type TerraDeLuta,
 } from "../core/tabuleiro";
 import { arDoCampo, bandeirasDosLados, casaNoPonto, CENARIO, centroDaCasa, enfeitesDoCampo, hexagono, peao, pintarCampo, RAIO } from "./campo";
@@ -63,10 +63,12 @@ export interface OpcoesDaCena {
 const NOME_DA_PAUSA: Record<Pausa | "mel", string> = { tonto: "tonto!", sono: "zzz…", medo: "socorro!", mel: "mel!" };
 const PERDEU_A_VEZ: Record<Pausa | "mel", string> = { tonto: "perdeu a vez: tonto", sono: "cochilou…", medo: "em pânico!", mel: "parou para comer mel" };
 const NOME_DO_MOTIVO: Partial<Record<MotivoDoGolpe, string>> = {
-  fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata",
+  dupla: "em dupla", fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata",
 };
 /** Golpe que treme a tela e mostra o número grande. */
 const PANCADA = 30;
+/** Quanto demora andar uma casa. */
+const PASSO_MS = 350;
 
 /** O que a tela sabe de cada peça. A luta já está um lance à frente da animação. */
 interface Boneco {
@@ -253,7 +255,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         return 170;
       case "anda":
         chegar(b);
-        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, viagem: e.voando ? 780 : 60 + e.caminho.length * 350, voa: e.voando });
+        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, viagem: e.voando ? 780 : 60 + e.caminho.length * PASSO_MS, voa: e.voando });
         comecarMovimento(b, "andar");
         return b.viagem + 60;
       case "caiu":
@@ -275,6 +277,22 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         Object.assign(b, { de: { x: b.x, y: b.y }, caminho: [e.casa], partiu: relogio, viagem: 220, voa: false });
         comecarMovimento(b, "apanhar");
         return 280;
+      case "quebrou":
+        // Cada pedra cai quando ele chega nela, correndo.
+        for (const casa of e.casas) daqui((distancia(casaNoPonto(b, terra) ?? casa, casa) - 0.6) * PASSO_MS, () => {
+          const { x, y } = lugar(casa);
+          terra = { ...terra, pedra: terra.pedra.filter((c) => c !== casa) };
+          estouros.push({ x, y: y - 24, desde: relogio, tamanho: 1.7 });
+          textos.push({ texto: "crac!", x, y: y - 70, tamanho: 30, cor: "#e9dcc2", desde: relogio });
+          treme = relogio + 200;
+        });
+        return 0;
+      case "comeu":
+        mel = mel.filter((casa) => casa !== e.casa);
+        flutuar(b, "nota dez!", 130, 24, "#ffd34d");
+        comecarMovimento(b, "festa");
+        daqui(700, () => { if (b.faz === "festa") descansar(b); });
+        return 720;
       case "efeito":
         if (e.efeito === "casulo") b.casulo = true;
         else if (e.efeito === "uivo") b.uivo = true;

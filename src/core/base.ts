@@ -8,7 +8,7 @@
  *   const p = preparoDaLuta(estado, terra.dono);
  *   criarLuta(tabuleiroDaTerra(mundo, terra.id), bando.map((m) => ({ ...m, reforco: p.reforcos[m.heroi] })), p.opcoes);
  *
- * Ordem de imports: game < balance < herois < tabuleiro, village, world < diplomacy < base. As ações não alteram o
+ * Ordem de imports: game < balance < herois < tabuleiro < sonhos, village, world < diplomacy < base. As ações não alteram o
  * state recebido e recebem os pedidos do cliente sem confiar neles.
  */
 import { BALANCE } from "./balance";
@@ -18,6 +18,7 @@ import {
   type Atributo, type ClasseId, type GameState, type Herois, type Resources, type SpeciesId, type TreinoDoHeroi,
 } from "./game";
 import { CLASSES, HEROIS } from "./herois";
+import { golpeDaDupla, sonhoDe } from "./sonhos";
 import type { OpcoesDaLuta, Peso, Reforco } from "./tabuleiro";
 import { addResources, isSpeciesId, missingText, type VillageResult } from "./village";
 import { alliesOf, getAi, JOGADOR, pactBetween, type Personalidade, type PlayerId, type Territorio, type WorldState } from "./world";
@@ -172,12 +173,12 @@ export function treinoDosRivais(w: WorldState): number {
   const desde = w.heroisDesde ?? { temporada: 1, turno: 0 };
   const temporadas = Math.max(0, agora - desde.temporada);
   const turnos = temporadas > 0 ? w.turno : w.turno - desde.turno;
-  return Math.min(R.maximo, 1 + Math.max(0, turnos - R.sossego) * R.porTurno + temporadas * R.porTemporada);
+  return Math.min(R.maximo, 1 + Math.max(0, turnos - R.sossego) * R.porTurno + Math.max(0, turnos - R.reta) * R.porTurnoNaReta + temporadas * R.porTemporada);
 }
 
 export interface Preparo {
   vagas: number;
-  /** Treino, classe e ajudas de cada herói. */
+  /** Treino, classe, sonho, dupla e ajudas de cada herói. */
   reforcos: Record<SpeciesId, Reforco>;
   /** Passe direto para criarLuta e repetirLuta. */
   opcoes: Required<OpcoesDaLuta>;
@@ -215,6 +216,7 @@ export function preparoDaLuta(state: GameWithWorld, contra: PlayerId | null): Pr
     const h = herois[id];
     return [id, {
       vida: (1 + vida * h.vida) * bando.vida, forca: (1 + forca * h.forca) * bando.forca, guarda: guarda * h.guarda, classe: h.classe,
+      sonho: sonhoDe(state, id).realizado, dupla: golpeDaDupla(state, id),
     }];
   })) as Record<SpeciesId, Reforco>;
   const gritos = BALANCE.tabuleiro.gritos + (aliados.includes("agressivo") ? B.ajuda.gritos : 0);

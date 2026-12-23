@@ -268,3 +268,28 @@
 - Escolhas feitas: as três estrelas são só orgulho, sem prêmio (vencer, ninguém desmaiar, vencer em até 5 rodadas). Na vila os heróis usam os desenhos antigos, mais leves; os movimentos novos só baixam na luta e no resultado.
 - Valores provisórios: `BALANCE.tabuleiro.rodadasDaEstrela` 5.
 - Pendente / próximo passo: passo 7, heróis vivos (objetivos, prêmios e duplas, com o progresso salvo). As estrelas podem virar parte dos objetivos. A luta antiga sai no passo 8, junto com o GDD.
+
+### PASSAGEM — Tabuleiro com heróis, passo 7: heróis vivos — 22/12/2026
+- Entregue: cada herói tem um sonho que anda a cada luta, um prêmio ao realizar e um amigo de dupla. O progresso fica no save, continua de uma temporada para outra e não se compra.
+  - Sonhos e prêmios:
+    - Dona Crista: 12 ovos (1 por vitória com ela no bando). O cacarejo alcança uma casa a mais.
+    - Lãzinha: 35 metros de cachecol (1 por golpe que ela leva ou segura no casulo). O casulo segura um golpe a mais.
+    - Sargento Pestana: 45 suspeitos (1 por golpe que acerta). Não cochila mais depois do voo; a Assombração bate mais.
+    - Tião Cabeçada: 18 paredes (1 por investida que acerta e 1 por inimigo derrubado). A investida atravessa e quebra pedra, também o muro do forte.
+    - Uivaldo: 18 vozes (1 por amigo que ouve o uivo). O uivo também cura 12.
+    - Barão Melado: 15 potes (1 por vitória com ele no bando e 1 por pote comido na luta). Come sem perder a vez e cura 35.
+  - Duplas: Cinco da Manhã (Crista e Pestana), Lobo e Cordeira (Uivaldo e Lãzinha) e Trator de Mel (Tião e Barão). Se os dois batem no mesmo inimigo na mesma rodada, o segundo golpe sai 15% mais forte. A amizade sobe com 6 e 18 lutas juntos, para 25% e 35%, e cada nível tem uma cena nova.
+  - Telas: sonho e dupla na ficha da vila; coração e aviso da dupla na preparação; estrela no herói e "em dupla!" na luta; barras, sonho realizado e amizade nova no resultado.
+- Arquivos:
+  - Novos: src/core/sonhos.ts e src/core/sonhos.test.ts (18 testes).
+  - Alterados: src/core/{balance,base,game,herois,invasao,tabuleiro,world-save}.ts, src/canvas/tabuleiro.ts, src/ui/{ArrumarBando,HeroisDaVila,LutaNoTabuleiro,Relatorio}.tsx, src/ui/tabuleiro.css.
+- Contratos/tipos novos que outras threads devem usar:
+  - GameState.feitos? ({ sonhos, duplas }). Ausente = ninguém começou: leia com feitosDe, sonhoDe(state, heroi) e amizadeDe(state, dupla), de sonhos.ts.
+  - Desfecho.novidades? diz o que andou na luta. Reforco ganhou `sonho?` e `dupla?`, já preenchidos por preparoDaLuta.
+  - Eventos novos da luta: `quebrou` (pedras da investida) e `comeu` (pote sem perder a vez). Motivo novo de golpe: `dupla`.
+  - duplaDe(heroi), parceiroDe(heroi) e DUPLAS em herois.ts. Ordem de imports: tabuleiro < sonhos < base.
+- Saves antigos: abrem iguais, com os sonhos e as duplas no zero.
+- Dificuldade: os inimigos treinam mais depois do turno 20 e de uma temporada para outra, para compensar os prêmios.
+- Valores provisórios: `BALANCE.tabuleiro.sonhos` (metas e prêmios acima), `BALANCE.tabuleiro.duplas` (lutas 0, 6 e 18; golpe 1,15, 1,25 e 1,35) e `BALANCE.base.rivaisTreinam` (reta 20, porTurnoNaReta 0,012, porTemporada 0,45, maximo 2,2).
+- Medido (temporadas inteiras, casas sorteadas), vitórias no começo, meio e fim. 1ª temporada: sem gastar, 64%, 20% e 7%; só treinando, 83%, 55% e 28%; com tudo, 87%, 94% e 68%. Com tudo, 2ª temporada: 98%, 97% e 88%; 3ª: 94%, 69% e 64%. Quem só treina e ignora a diplomacia sofre na 3ª: 41%, 9% e 15%. Com tudo, o sonho típico se realiza entre o turno 17 e o começo da 2ª temporada.
+- Pendente / próximo passo: passo 8, limpeza (tirar a luta antiga, atualizar GDD, tutorial e este arquivo). O herói Barão Melado e o chefe do Porto Pataquinha ainda têm o mesmo nome.

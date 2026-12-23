@@ -1,13 +1,15 @@
 import { useEffect, useRef } from "react";
 import { criarCenaDoResultado } from "../canvas";
 import { BALANCE } from "../core/balance";
-import type { GameState } from "../core/game";
-import { HEROIS } from "../core/herois";
+import type { GameState, SpeciesId } from "../core/game";
+import { DUPLAS, HEROIS } from "../core/herois";
 import { estrelasDaLuta } from "../core/invasao";
 import { resumoDaLuta, type Desfecho } from "../core/jogada";
+import { amizadeDe, sonhoDe } from "../core/sonhos";
 import type { Territorio } from "../core/world";
 import type { Aba } from "./Jogo";
 import { Custo } from "./Icone";
+import { BarraDoSonho } from "./HeroisDaVila";
 import { emTurnos, listarTropa } from "./textos";
 import { Rosto } from "./Rosto";
 import "./jogo.css";
@@ -41,6 +43,22 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
         </ul>
       ) : <p>Ninguém se machucou de verdade e nenhum prédio foi rebaixado.</p>}
 
+      {d.novidades?.realizados.map((id) => (
+        <div key={id} className="wb-sonho-feito">
+          <Rosto id={id} />
+          <p><strong>★ {HEROIS[id].nome} realizou o sonho!</strong>{HEROIS[id].final} <b>Daqui para a frente, {HEROIS[id].premio}.</b></p>
+        </div>
+      ))}
+      {d.novidades?.duplas.map((id) => {
+        const { nivel, golpe } = amizadeDe(game, id);
+        return (
+          <div key={id} className="wb-sonho-feito dupla">
+            {DUPLAS[id].herois.map((h) => <Rosto key={h} id={h} />)}
+            <p><strong>♥ {DUPLAS[id].nome}: amizade nível {nivel}!</strong>{DUPLAS[id].cenas[nivel - 1]} <b>O golpe em dupla agora bate {Math.round((golpe - 1) * 100)}% mais.</b></p>
+          </div>
+        );
+      })}
+
       <div className="wb-ganhos">
         <p><strong>{venceu ? "Saque" : "Consolo que veio no bolso"}</strong><Custo custo={d.premio} /></p>
         {venceu && d.lado === "ataque" && <p><strong>Terra nova</strong>{lugar} agora produz para você.</p>}
@@ -59,7 +77,11 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
         {d.bando.map((m) => (
           <li key={m.heroi} className={m.caiu ? "caiu" : ""}>
             <Rosto id={m.heroi} />
-            <span><strong>{HEROIS[m.heroi].nome}</strong><small>{m.caiu ? "Voltou de carona, vendo estrelas" : "Voltou andando"}</small><q>{HEROIS[m.heroi].frase}</q></span>
+            <span>
+              <strong>{HEROIS[m.heroi].nome}</strong><small>{m.caiu ? "Voltou de carona, vendo estrelas" : "Voltou andando"}</small>
+              <q>{HEROIS[m.heroi].frase}</q>
+              {d.novidades && <Andou game={game} heroi={m.heroi} ganhou={d.novidades.sonhos[m.heroi] ?? 0} />}
+            </span>
           </li>
         ))}
       </ul>
@@ -71,4 +93,10 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
       </div>
     </article>
   );
+}
+
+/** O sonho de quem lutou. Sonho já realizado em outra luta não aparece de novo. */
+function Andou({ game, heroi, ganhou }: { game: GameState; heroi: SpeciesId; ganhou: number }) {
+  const { feito, meta, realizado } = sonhoDe(game, heroi);
+  return realizado && !ganhou ? null : <BarraDoSonho heroi={heroi} feito={feito} meta={meta} ganhou={ganhou} />;
 }

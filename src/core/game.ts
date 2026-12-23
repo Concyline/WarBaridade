@@ -119,6 +119,15 @@ export type ClasseId = (typeof CLASSES_DO_HEROI)[SpeciesId][number];
 export type TreinoDoHeroi = Record<Atributo, number> & { classe: ClasseId | null };
 export type Herois = Record<SpeciesId, TreinoDoHeroi>;
 
+/** Amizades de dois heróis. Quem são e as frases ficam em herois.ts. */
+export const DUPLA_IDS = ["cincoDaManha", "loboECordeira", "tratorDeMel"] as const;
+export type DuplaId = (typeof DUPLA_IDS)[number];
+/** O que os heróis já viveram: quanto o sonho de cada um andou e quantas lutas cada dupla fez junta. Regras em sonhos.ts. */
+export interface Feitos {
+  sonhos: Record<SpeciesId, number>;
+  duplas: Record<DuplaId, number>;
+}
+
 export interface GameState {
   villageName: string | null;
   resources: Resources;
@@ -126,6 +135,8 @@ export interface GameState {
   buildings: Buildings;
   /** Os seis heróis do tabuleiro. Ausente = save de antes deles: comHerois (base.ts) cria a partir da tropa. */
   herois?: Herois;
+  /** Sonhos e duplas. Ausente = ninguém começou: leia com feitosDe (sonhos.ts). */
+  feitos?: Feitos;
   /** Hora da ilha (ISO). Só anda quando o turno passa: leia com relogio, de turno.ts. */
   lastTickAt: string;
   /** Ausente = save de quando o tempo andava sozinho: aTurnos (turno.ts) converte. */
@@ -640,6 +651,17 @@ function parseHerois(raw: unknown): Herois | null {
   return lidos;
 }
 
+/** Sonhos e duplas. Um número estragado volta a zero, e o resto fica. */
+function parseFeitos(raw: unknown): Feitos | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { sonhos, duplas } = raw as Partial<Record<keyof Feitos, unknown>>;
+  const contas = <K extends string>(de: unknown, ids: readonly K[]) => Object.fromEntries(ids.map((id) => {
+    const n = de && typeof de === "object" ? (de as Record<string, unknown>)[id] : 0;
+    return [id, Number.isInteger(n) ? Math.min(99_999, Math.max(0, n as number)) : 0];
+  })) as Record<K, number>;
+  return { sonhos: contas(sonhos, SPECIES_IDS), duplas: contas(duplas, DUPLA_IDS) };
+}
+
 function parseTutorial(raw: unknown): Tutorial | null {
   if (!raw || typeof raw !== "object") return null;
   const { passo, revisao } = raw as Partial<Tutorial>;
@@ -693,6 +715,7 @@ export function parseGameState(raw: unknown): GameState | null {
   const battle = world && state.battle ? parseBatalha(state.battle, world) : null;
   const tutorial = parseTutorial(state.tutorial);
   const herois = parseHerois(state.herois);
+  const feitos = parseFeitos(state.feitos);
   const folgas = parseFolgas(state.folgas);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
   const { ultimaJogada, presenteEm } = state;
@@ -706,6 +729,7 @@ export function parseGameState(raw: unknown): GameState | null {
     troops,
     buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
     ...(herois ? { herois } : {}),
+    ...(feitos ? { feitos } : {}),
     lastTickAt: state.lastTickAt,
     ...(state.ritmo === "turnos" ? { ritmo: "turnos" as const } : {}),
     ...(typeof presenteEm === "string" && Number.isFinite(Date.parse(presenteEm)) ? { presenteEm } : {}),

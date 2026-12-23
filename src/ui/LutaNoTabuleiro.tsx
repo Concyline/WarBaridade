@@ -36,6 +36,8 @@ function somDe(e: EventoDoTabuleiro): EfeitoId | null {
     case "golpe": return e.motivos.includes("casulo") ? "boing" : e.deLonge ? "flecha" : e.motivos.includes("abraco") ? "abraco" : "golpe";
     case "caiu": return "caiu";
     case "empurrado": return "boing";
+    case "quebrou": return "golpe";
+    case "comeu": return "comendo";
     case "perdeuVez": return e.motivo === "medo" ? "panico" : e.motivo === "sono" ? "sono" : e.motivo === "mel" ? "comendo" : null;
     case "fim": return e.fim.venceu ? "vitoria" : "derrota";
     default: return null;
@@ -169,7 +171,10 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
         )}
         {escolhido && (
           <div className="wb-grito-aberto">
-            <p><strong>{HEROIS[escolhido.especie].poder}:</strong> {HEROIS[escolhido.especie].poderFaz}. <em>{HEROIS[escolhido.especie].fraqueza}.</em></p>
+            <p>
+              <strong>{HEROIS[escolhido.especie].poder}:</strong> {HEROIS[escolhido.especie].poderFaz}.
+              {" "}{escolhido.sonho ? <b>★ Sonho realizado: {HEROIS[escolhido.especie].premio}.</b> : <em>{HEROIS[escolhido.especie].fraqueza}.</em>}
+            </p>
             <Planos
               atual={escolhido.plano}
               problema={(plano) => problemaDoGrito(luta, { tipo: "plano", heroi: escolhido.especie, plano })}
@@ -198,6 +203,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
             <div key={p.id} className={`wb-lutador${vida > 0 ? "" : " fora"}${aberto === p.especie ? " aberto" : ""}`}>
               <button type="button" className="wb-quem" disabled={vida <= 0 || luta.fim !== null} aria-expanded={aberto === p.especie} onClick={() => setAberto(aberto === p.especie ? null : p.especie)}>
                 <Rosto id={p.especie} />
+                {p.sonho && <span className="wb-estrela" role="img" aria-label="sonho realizado">★</span>}
                 <span><strong>{nome}</strong><small>{vida > 0 ? NOME_DO_PLANO[p.plano].nome : "vendo estrelas"}</small></span>
               </button>
               <span className="wb-vidinha"><i style={{ width: `${(vida / p.vidaMax) * 100}%` }} /></span>

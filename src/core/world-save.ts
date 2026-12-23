@@ -3,12 +3,13 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, CLASSES_DO_HEROI, SPECIES_IDS, type Folga, type Resources } from "./game";
+import { parseGameState, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Folga, type Resources } from "./game";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
 import type { Tropa } from "./battle";
 import type { BatalhaPendente, Desfecho } from "./invasao";
+import type { Novidades } from "./sonhos";
 import type { GritoDado, HeroiNoTabuleiro, Peso, Plano } from "./tabuleiro";
 
 type Obj = Record<string, unknown>;
@@ -94,7 +95,8 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
       const r = obj(m.reforco);
       return {
         heroi, casa: casa(m.casa), plano: um(m.plano, NOMES_DOS_PLANOS),
-        reforco: { ...peso(r), guarda: num(r.guarda, 0, 1), classe: r.classe === null ? null : um(r.classe, CLASSES_DO_HEROI[heroi]) },
+        reforco: { ...peso(r), guarda: num(r.guarda, 0, 1), classe: r.classe === null ? null : um(r.classe, CLASSES_DO_HEROI[heroi]),
+          ...(typeof r.sonho === "boolean" ? { sonho: r.sonho } : {}), ...(r.dupla === undefined ? {} : { dupla: num(r.dupla, 1, 3) }) },
       };
     }, SPECIES_IDS.length);
     exige(bando.length > 0);
@@ -130,6 +132,15 @@ export function parseFolgas(raw: unknown): Folga[] | null {
   }
 }
 
+function novidades(v: unknown): Novidades {
+  const n = obj(v);
+  const ids = <T extends string>(l: unknown, opcoes: readonly T[]): T[] => {
+    exige(Array.isArray(l) && l.length <= opcoes.length);
+    return l.map((id) => um(id, opcoes));
+  };
+  return { sonhos: numeros(n.sonhos, SPECIES_IDS, 0, 99_999), realizados: ids(n.realizados, SPECIES_IDS), duplas: ids(n.duplas, DUPLA_IDS) };
+}
+
 /** Resultado guardado. É só leitura para a pessoa: estragado ou de antes do tabuleiro, some sem mexer em mais nada. */
 export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
   try {
@@ -143,6 +154,7 @@ export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
       premio: recursos(d.premio),
       ...(d.chegaram === undefined ? {} : { chegaram: tropa(d.chegaram) }),
       ...(d.guarda === undefined ? {} : { guarda: tropa(d.guarda) }),
+      ...(d.novidades === undefined ? {} : { novidades: novidades(d.novidades) }),
       ...(d.sozinho === true ? { sozinho: true as const } : {}),
     };
   } catch (erro) {

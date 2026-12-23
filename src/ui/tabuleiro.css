@@ -129,6 +129,30 @@
 .wb-classes .wb-comprar { margin-top: auto; }
 .wb-classes .wb-selo { align-self: flex-start; margin-top: auto; }
 
+/* ── Sonhos e duplas ── */
+.wb-sonho, .wb-dupla { border: 3px solid #b9975a; }
+.wb-vida-do-heroi { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wb-vida-do-heroi > section { padding: 12px 14px; border-radius: 14px; background: #fff6df; }
+.wb-vida-do-heroi p { margin: 6px 0 0; }
+.wb-sonho.realizado { border-color: #d98a0b; background: #fff3a0; }
+.wb-barra-do-sonho { display: grid; gap: 4px; margin-top: 6px; font-weight: 700; }
+.wb-barra-do-sonho em { color: #2f6b2b; font-style: normal; }
+.wb-barra-do-sonho .wb-vidinha { display: flex; height: 13px; }
+.wb-barra-do-sonho .wb-vidinha i { flex: none; background: #f2ab27; }
+.wb-barra-do-sonho .wb-vidinha i.novo { background: #6fb63a; }
+.wb-dupla .wb-quem { flex-direction: row; gap: 8px; min-height: 48px; margin-top: 6px; text-align: left; }
+.wb-dupla .wb-quem strong { font-size: 1.02rem; }
+.wb-lutador { position: relative; }
+.wb-estrela { position: absolute; top: 2px; right: 8px; color: #d98a0b; font-size: 1.2rem; line-height: 1; }
+.wb-coracoes, .wb-coracao, .wb-dupla-vai > span { color: #c2272d; }
+.wb-carta { position: relative; }
+.wb-coracao { position: absolute; top: 2px; right: 8px; font-size: 1.15rem; line-height: 1; }
+.wb-dupla-vai { padding: 7px 10px; border-radius: 10px; background: #fbe0dc; font-size: .95rem; line-height: 1.25; }
+.wb-sonho-feito { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 10px 14px; border: 3px solid #d98a0b; border-radius: 14px; background: #fff3a0; }
+.wb-sonho-feito.dupla { gap: 6px; border-color: #d8807a; background: #fbe0dc; }
+.wb-sonho-feito p { margin: 0 0 0 6px; }
+.wb-sonho-feito strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.2rem; }
+
 @media (max-width: 900px) {
   .wb-arrumar { overflow-y: auto; }
   .wb-arrumar-corpo { flex: none; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
@@ -143,7 +167,8 @@
 @media (max-width: 700px) {
   .wb-cartas.seis { grid-template-columns: repeat(3, 1fr); }
   .wb-ficha { grid-template-columns: minmax(0, 1fr); padding: 12px; }
-  .wb-classes { grid-template-columns: minmax(0, 1fr); }
+  .wb-classes, .wb-vida-do-heroi { grid-template-columns: minmax(0, 1fr); }
+  .wb-sonho-feito.dupla { flex-wrap: wrap; }
   .wb-paineis button { flex: 1; padding: 6px 4px; }
   .wb-rosto { width: 50px; height: 50px; }
   .wb-arrumar .wb-cartas .wb-rosto { width: 40px; height: 40px; }
@@ -155,11 +180,11 @@
   .wb-gritos { gap: 5px; }
   .wb-gritos.de-5, .wb-gritos.de-6 { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
   .wb-lutador { gap: 4px; padding: 5px 4px; }
-  .wb-quem { flex-direction: column; gap: 2px; text-align: center; }
+  .wb-lutador .wb-quem { flex-direction: column; gap: 2px; text-align: center; }
   .wb-quem .wb-rosto { width: 40px; height: 40px; }
   .wb-quem strong { font-size: .84rem; }
   .wb-quem small { font-size: .78rem; }
-  .wb-gritos.de-5 .wb-quem, .wb-gritos.de-6 .wb-quem { flex-direction: row; text-align: left; }
+  .wb-gritos.de-5 .wb-lutador .wb-quem, .wb-gritos.de-6 .wb-lutador .wb-quem { flex-direction: row; text-align: left; }
   .wb-luta .wb-lutador .wb-poder { min-width: 0; padding: 4px 0; font-size: .78rem; }
   .wb-ordem { gap: 4px; min-height: 36px; font-size: .85rem; }
   .wb-ordem .wb-rosto { width: 26px; height: 26px; border-width: 2px; }

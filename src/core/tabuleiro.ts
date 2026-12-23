@@ -16,7 +16,7 @@
  */
 import { BALANCE } from "./balance";
 import { SPECIES_IDS, type SpeciesId } from "./game";
-import { HEROIS, type ClasseId } from "./herois";
+import { HEROIS, parceiroDe, type ClasseId } from "./herois";
 
 const T = BALANCE.tabuleiro;
 export const COLUNAS: number = T.colunas;
@@ -40,6 +40,10 @@ export interface Peso {
 export interface Reforco extends Peso {
   guarda: number;
   classe: ClasseId | null;
+  /** O sonho se realizou: vale o prêmio dele. */
+  sonho?: boolean;
+  /** Quanto multiplica o golpe em dupla. Ausente = sem dupla. */
+  dupla?: number;
 }
 
 export interface HeroiNoTabuleiro {
@@ -109,6 +113,10 @@ export interface Peca {
   /** Já ouviu o grito e solta o poder na próxima vez dele. */
   chamado: boolean;
   usouPoder: boolean;
+  sonho: boolean;
+  dupla: number;
+  /** Em quem bateu por último, e quando: é o que o amigo da dupla aproveita. */
+  bateuEm: { alvo: string; rodada: number } | null;
 }
 
 export type Grito =
@@ -127,7 +135,7 @@ export interface FimDaLuta {
 
 /** O que entrou na conta de um golpe, para a tela explicar. */
 export type MotivoDoGolpe =
-  | "fregues" | "cerco" | "costas" | "morro" | "mata" | "guarda" | "uivo"
+  | "fregues" | "dupla" | "cerco" | "costas" | "morro" | "mata" | "guarda" | "uivo"
   | "casulo" | "devolvido" | "voo" | "investida" | "abraco";
 
 export type EventoDoTabuleiro =
@@ -139,6 +147,9 @@ export type EventoDoTabuleiro =
   | { tipo: "cura"; peca: string; pontos: number; vida: number }
   | { tipo: "poder"; peca: string; casas: number[] }
   | { tipo: "empurrado"; peca: string; casa: number }
+  /** Pedras que a investida quebrou, e pote que o urso comeu sem perder a vez. */
+  | { tipo: "quebrou"; peca: string; casas: number[] }
+  | { tipo: "comeu"; peca: string; casa: number }
   | { tipo: "efeito"; peca: string; efeito: Pausa | "casulo" | "uivo" }
   | { tipo: "perdeuVez"; peca: string; motivo: Pausa | "mel" }
   | { tipo: "fim"; fim: FimDaLuta };
@@ -155,6 +166,8 @@ export interface Luta {
   mel: number[];
   gritos: number;
   historico: GritoDado[];
+  /** Quanto o sonho de cada herói do jogador andou dentro da luta. */
+  feitos: Partial<Record<SpeciesId, number>>;
   fim: FimDaLuta | null;
 }
 
@@ -218,7 +231,7 @@ export function problemaDaArrumacao(terra: TerraDeLuta, bando: readonly HeroiNoT
 
 function novaPeca(
   dados: { especie: SpeciesId; nome: string; casa: number; plano: Plano },
-  time: Time, peso: Peso, extra: { guarda?: number; classe?: ClasseId | null; capitao?: boolean } = {},
+  time: Time, peso: Peso, extra: Partial<Pick<Reforco, "guarda" | "classe" | "sonho" | "dupla">> & { capitao?: boolean } = {},
 ): Peca {
   const ficha = T.fichas[dados.especie];
   const classe = extra.classe ?? null;
@@ -234,6 +247,7 @@ function novaPeca(
     alcance: ficha.alcance + (classe === "olho" ? T.classes.olho.alcance : 0),
     ordem: ficha.ordem, plano: dados.plano, casa: dados.casa, posto: dados.casa,
     pausa: null, casulo: 0, uivo: false, chamado: false, usouPoder: false,
+    sonho: extra.sonho ?? false, dupla: extra.dupla ?? 1, bateuEm: null,
   };
 }
 
@@ -250,7 +264,7 @@ export function criarLuta(terra: TerraDeLuta, bando: readonly HeroiNoTabuleiro[]
   }, { capitao: i.capitao }));
   return {
     terra, pecas: [...herois, ...inimigos], rodada: 0, lances: 0, fila: [], mel: [...terra.mel],
-    gritos: opcoes.gritos ?? T.gritos, historico: [], fim: null,
+    gritos: opcoes.gritos ?? T.gritos, historico: [], feitos: {}, fim: null,
   };
 }
 
@@ -312,6 +326,10 @@ export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa
     motivos.push(motivo);
   };
   if (BALANCE.especies[peca.especie].fregues === alvo.especie) conta("fregues", T.dano.fregues);
+  if (peca.dupla > 1) {
+    const amigo = luta.pecas.find((p) => p.time === peca.time && p.especie === parceiroDe(peca.especie));
+    if (amigo?.bateuEm?.alvo === alvo.id && amigo.bateuEm.rodada === luta.rodada) conta("dupla", peca.dupla);
+  }
   const amigos = emPe(luta, peca.time).filter((p) => p !== peca && encostado(p, alvo)).length;
   if (amigos && !deLonge) conta("cerco", 1 + T.dano.cerco * Math.min(T.dano.cercoMaximo, amigos));
   if (!deLonge && pelasCostas(casa, alvo)) conta("costas", peca.classe === "cacador" ? T.classes.cacador.costas : T.dano.costas);
@@ -414,6 +432,7 @@ function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, 
   const golpe = preverGolpe(luta, peca, alvo);
   const dano = Math.round(golpe.dano * vezes);
   peca.uivo = false;
+  peca.bateuEm = { alvo: alvo.id, rodada: luta.rodada };
   if (alvo.casulo) {
     alvo.casulo--;
     eventos.push({ tipo: "golpe", peca: peca.id, alvo: alvo.id, dano: 0, motivos: ["casulo"], deLonge: golpe.deLonge, vida: alvo.vida });
@@ -438,7 +457,7 @@ function pausar(peca: Peca, pausa: Pausa, eventos: Eventos) {
   eventos.push({ tipo: "efeito", peca: peca.id, efeito: pausa });
 }
 
-/** Melhor reta para a investida: quem está nela e as casas livres até lá. */
+/** Melhor reta para a investida: quem está nela e as casas até lá. Quem venceu a Pedra do Lajedo passa por cima de pedra. */
 function retaDaInvestida(luta: Luta, peca: Peca) {
   let melhor: { pontos: number; direcao: number; alvo: Peca; caminho: number[] } | null = null;
   for (let direcao = 0; direcao < DIRECOES.length; direcao++) {
@@ -446,7 +465,7 @@ function retaDaInvestida(luta: Luta, peca: Peca) {
     let casa: number | null = peca.casa;
     for (let i = 0; i < T.poderes.javali.casas; i++) {
       casa = vizinhaEm(casa, direcao);
-      if (casa === null || luta.terra.pedra.includes(casa)) break;
+      if (casa === null || (!peca.sonho && luta.terra.pedra.includes(casa))) break;
       const alvo = pecaEm(luta, casa);
       if (!alvo) {
         caminho.push(casa);
@@ -464,7 +483,7 @@ type Poder = (luta: Luta, peca: Peca, eventos: Eventos) => void;
 
 const PODERES: Record<SpeciesId, Poder> = {
   galinha(luta, peca, eventos) {
-    const raio = peca.classe === "corneteira" ? T.classes.corneteira.raio : T.poderes.galinha.raio;
+    const raio = (peca.classe === "corneteira" ? T.classes.corneteira.raio : T.poderes.galinha.raio) + (peca.sonho ? T.sonhos.galinha.raio : 0);
     eventos.push({ tipo: "poder", peca: peca.id, casas: casasAte(peca.casa, raio) });
     for (const rival of emPe(luta, outroTime(peca.time))) {
       if (distancia(rival.casa, peca.casa) <= raio) pausar(rival, "medo", eventos);
@@ -475,7 +494,7 @@ const PODERES: Record<SpeciesId, Poder> = {
     eventos.push({ tipo: "poder", peca: peca.id, casas });
     for (const amigo of emPe(luta, peca.time)) {
       if (!casas.includes(amigo.casa)) continue;
-      amigo.casulo = peca.classe === "muralha" ? T.classes.muralha.golpes : T.poderes.ovelha.golpes;
+      amigo.casulo = (peca.classe === "muralha" ? T.classes.muralha.golpes : T.poderes.ovelha.golpes) + (peca.sonho ? T.sonhos.ovelha.golpes : 0);
       eventos.push({ tipo: "efeito", peca: amigo.id, efeito: "casulo" });
     }
   },
@@ -486,6 +505,7 @@ const PODERES: Record<SpeciesId, Poder> = {
       if (distancia(amigo.casa, peca.casa) > raio) continue;
       amigo.uivo = true;
       eventos.push({ tipo: "efeito", peca: amigo.id, efeito: "uivo" });
+      if (peca.sonho) curar(amigo, T.sonhos.lobo.cura, eventos);
     }
   },
   coruja(luta, peca, eventos) {
@@ -499,14 +519,19 @@ const PODERES: Record<SpeciesId, Poder> = {
       eventos.push({ tipo: "anda", peca: peca.id, caminho: [pouso], voando: true });
     }
     const assombra = peca.classe === "assombracao";
-    bater(luta, peca, alvo, eventos, assombra ? T.classes.assombracao.dano : T.poderes.coruja.dano, "voo");
-    if (peca.vida && !assombra) pausar(peca, "sono", eventos);
+    bater(luta, peca, alvo, eventos, assombra ? T.classes.assombracao.dano + (peca.sonho ? T.sonhos.coruja.assombracao : 0) : T.poderes.coruja.dano, "voo");
+    if (peca.vida && !assombra && !peca.sonho) pausar(peca, "sono", eventos);
   },
   javali(luta, peca, eventos) {
     const reta = retaDaInvestida(luta, peca);
     eventos.push({ tipo: "poder", peca: peca.id, casas: reta ? [...reta.caminho, reta.alvo.casa] : [] });
     if (!reta) return pausar(peca, "tonto", eventos);
     const { alvo, caminho, direcao } = reta;
+    const quebradas = caminho.filter((casa) => luta.terra.pedra.includes(casa));
+    if (quebradas.length) {
+      luta.terra = { ...luta.terra, pedra: luta.terra.pedra.filter((casa) => !quebradas.includes(casa)) };
+      eventos.push({ tipo: "quebrou", peca: peca.id, casas: quebradas });
+    }
     if (caminho.length) {
       peca.casa = caminho.at(-1)!;
       eventos.push({ tipo: "anda", peca: peca.id, caminho, voando: false });
@@ -550,9 +575,13 @@ function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
     const pote = [peca.casa, ...vizinhas(peca.casa)].find((casa) => luta.mel.includes(casa));
     if (pote !== undefined) {
       luta.mel = luta.mel.filter((casa) => casa !== pote);
-      if (peca.classe === "glutao") curar(peca, T.classes.glutao.cura, eventos);
-      eventos.push({ tipo: "perdeuVez", peca: peca.id, motivo: "mel" });
-      return;
+      const cura = (peca.classe === "glutao" ? T.classes.glutao.cura : 0) + (peca.sonho ? T.sonhos.urso.cura : 0);
+      if (peca.sonho) eventos.push({ tipo: "comeu", peca: peca.id, casa: pote });
+      curar(peca, cura, eventos);
+      if (!peca.sonho) {
+        eventos.push({ tipo: "perdeuVez", peca: peca.id, motivo: "mel" });
+        return;
+      }
     }
   }
 
@@ -574,6 +603,28 @@ function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
     eventos.push({ tipo: "anda", peca: peca.id, caminho: jogada.caminho, voando: false });
   }
   if (jogada.bate) bater(luta, peca, jogada.alvo, eventos);
+}
+
+/** Faz o sonho dos heróis do jogador andar com o que acabou de acontecer (herois.ts diz a regra de cada um). */
+function anotarFeitos(luta: Luta, eventos: readonly EventoDoTabuleiro[]): void {
+  const nosso = (id: string, especie: SpeciesId) => {
+    const p = pecaDe(luta, id)!;
+    return p.time === "jogador" && p.especie === especie;
+  };
+  const mais = (heroi: SpeciesId) => { luta.feitos[heroi] = (luta.feitos[heroi] ?? 0) + 1; };
+  for (const e of eventos) {
+    if (e.tipo === "golpe") {
+      if (nosso(e.alvo, "ovelha")) mais("ovelha");
+      if (nosso(e.peca, "coruja")) mais("coruja");
+      if (nosso(e.peca, "javali")) {
+        if (e.motivos.includes("investida")) mais("javali");
+        if (!e.vida) mais("javali");
+      }
+    } else if (e.tipo === "efeito" && e.efeito === "uivo") {
+      const p = pecaDe(luta, e.peca)!;
+      if (p.time === "jogador" && p.especie !== "lobo") mais("lobo");
+    } else if ((e.tipo === "comeu" || (e.tipo === "perdeuVez" && e.motivo === "mel")) && nosso(e.peca, "urso")) mais("urso");
+  }
 }
 
 function conferirFim(luta: Luta): FimDaLuta | null {
@@ -605,6 +656,7 @@ export function proximoLance(luta: Luta): EventoDoTabuleiro[] {
     const peca = pecaDe(luta, luta.fila.shift()!)!;
     eventos.push({ tipo: "vez", peca: peca.id });
     vezDe(luta, peca, eventos);
+    anotarFeitos(luta, eventos);
     luta.fim = conferirFim(luta);
   }
   if (luta.fim) eventos.push({ tipo: "fim", fim: luta.fim });

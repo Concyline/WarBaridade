@@ -211,6 +211,20 @@ export const BALANCE = {
       maestro: { raio: 3 }, cacador: { costas: 1.6 },
       glutao: { cura: 45 }, lutador: { forca: 1.2 },
     },
+    /**
+     * Sonho de cada herói: `meta` é onde ele se realiza, e `porVitoria` é quanto anda ao vencer com ele no bando. O resto anda
+     * dentro da luta (tabuleiro.ts). Os outros números são o prêmio.
+     */
+    sonhos: {
+      galinha: { meta: 12, porVitoria: 1, raio: 1 },
+      ovelha: { meta: 35, porVitoria: 0, golpes: 1 },
+      coruja: { meta: 45, porVitoria: 0, assombracao: 0.3 },
+      javali: { meta: 18, porVitoria: 0 },
+      lobo: { meta: 18, porVitoria: 0, cura: 12 },
+      urso: { meta: 15, porVitoria: 1, cura: 35 },
+    },
+    /** Dupla: quem bate no mesmo inimigo que o amigo acabou de bater, na mesma rodada, bate mais. Um número por nível de amizade. */
+    duplas: { lutas: [0, 6, 18], golpe: [1.15, 1.25, 1.35] },
     /** Como cada peça escolhe para onde ir e em quem bater: vale o maior total de pontos. */
     mira: {
       dano: 2, derruba: 40, porPasso: -1.5, morro: 5, mata: 3, lama: -8, vidaDoAlvo: -0.05, capitao: 4,
@@ -278,8 +292,8 @@ export const BALANCE = {
     fomeForca: 0.85, vergonhaForca: 0.9,
     /** Parte do saque da terra que o bando traz mesmo perdendo. */
     consolo: 0.25,
-    /** Os inimigos também treinam: vida e força a mais por turno depois do sossego, e por temporada. */
-    rivaisTreinam: { sossego: 4, porTurno: 0.016, porTemporada: 0.4, maximo: 1.95 },
+    /** Os inimigos também treinam: vida e força a mais por turno depois do sossego, mais ainda na reta final, e por temporada. */
+    rivaisTreinam: { sossego: 4, porTurno: 0.016, reta: 20, porTurnoNaReta: 0.012, porTemporada: 0.45, maximo: 2.2 },
     /** Save de antes dos heróis: tantas camas ocupadas por uma espécie viram um treino do herói dela, até o teto. */
     veterano: { camasPorTreino: 4, maximo: 6 },
   },
