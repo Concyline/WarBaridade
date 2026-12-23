@@ -241,7 +241,7 @@ A cada turno o jogador manda cada ajudante para uma construção ou para uma ter
   | Urubu Migué | **Agouro:** marca o herói |
   | Barão Pataquinha | **Abraço Apertado:** prende o herói |
 
-- **Imagem, descrição e história:** as 38 habilidades (superpoderes, jeitos, truques e as que saem sozinhas) têm as três coisas, na ficha do herói, na arrumação do bando e no guia. As imagens usam as artes que o jogo já tem.
+- **Imagem, descrição e história:** as 38 habilidades (superpoderes, jeitos, truques e as que saem sozinhas) têm as três coisas, na ficha do herói, na arrumação do bando e no guia. A imagem é um **ícone pintado** de cada habilidade (`img/icones/`), feito a partir das artes dos personagens. A cor da moldura diz quando ela sai: dourada no grito do chefe, vermelha no aviso do vilão, verde na que sai sozinha e cinza na que vale a luta toda.
 - **Inimigos mais espertos:** miram quem já está machucado, não gastam golpe em casulo, e quem está de guarda sem achar ninguém parte para cima na rodada 4.
 - **O chão conta:** o morro ajuda quem bate e quem atira; a mata corta pela metade a flecha; a lama segura; a pedra fecha o caminho; o pote de mel distrai o Urso. Cada terra do mapa tem o próprio tabuleiro, conforme o terreno (campo, floresta, forte ou mel) e o nível.
 

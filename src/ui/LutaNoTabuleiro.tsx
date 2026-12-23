@@ -12,8 +12,8 @@ import {
 } from "../core/tabuleiro";
 import { eVilao } from "../core/viloes";
 import { NOME_DO_PLANO, Planos } from "./ArrumarBando";
-import { CenaDaHabilidade, TEM_CENA } from "./CenaDaHabilidade";
-import "./habilidade.css";
+import { TEM_CENA } from "./CenaDaHabilidade";
+import { adiantarIcones, ImagemDaHabilidade } from "./ImagemDaHabilidade";
 import { Rosto } from "./Rosto";
 import "./cenas.css";
 import "./jogo.css";
@@ -131,6 +131,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
     cena.current = nova;
     const espera = (ms: number) => new Promise((pronto) => window.setTimeout(pronto, ms));
     void (async () => {
+      adiantarIcones(luta.pecas.map((p) => p.corpo ?? p.especie));
       // Dá tempo de olhar o campo, e os heróis só entram em cena quando os desenhos chegam (sem esperar para sempre).
       await Promise.all([espera(500), Promise.race([carregarMovimentos(luta.pecas.map(corpoDe)), espera(8_000)])]);
       while (vivo && !luta.fim) {
@@ -201,7 +202,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
             <canvas ref={canvas} role="img" aria-label="A luta no campo. Os botões abaixo são os gritos do chefe." />
           </div>
         </div>
-        {saiu && !escolhido && <div key={saiu.vez} className={`wb-saiu ${saiu.time}`} aria-hidden="true"><CenaDaHabilidade id={saiu.id} nome="" /></div>}
+        {saiu && !escolhido && <div key={saiu.vez} className={`wb-saiu ${saiu.time}`} aria-hidden="true"><ImagemDaHabilidade id={saiu.id} nome="" /></div>}
         {licao && (
           <div className="wb-licao" role="status">
             <strong>Agora é com você, chefe!</strong> Toque num botão amarelo e o herói solta o superpoder na vez dele. São {luta.gritos} gritos por luta: guarde para a hora certa.
@@ -209,7 +210,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
         )}
         {escolhido && (
           <div className="wb-grito-aberto">
-            <CenaDaHabilidade id={`poder-${escolhido.especie}`} nome={HEROIS[escolhido.especie].poder} />
+            <ImagemDaHabilidade id={`poder-${escolhido.especie}`} nome={HEROIS[escolhido.especie].poder} />
             <p>
               <strong>{HEROIS[escolhido.especie].poder}:</strong> {HEROIS[escolhido.especie].poderFaz}.
               {" "}Sozinho, às vezes solta {SOLTAS_DE[escolhido.especie].map((id) => SOLTAS[id].nome).join(" ou ")}.

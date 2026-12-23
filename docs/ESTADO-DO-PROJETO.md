@@ -452,3 +452,18 @@
 - Testes: 451, todos passando. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com tutorial, uma luta contra cada vilão, toque e teclado.
 - Valores provisórios: `BALANCE.tabuleiro.dano`, `estados`, `habilidades`, `duplas`, `guardaAcordaNaRodada`, `mira` e `terras.peso`; `BALANCE.poder` inteiro; `BALANCE.ajudantes.susto` e a renda de Quartel e Alojamento; `BALANCE.ia.capricho` e `BALANCE.ia.contraJogador`; nomes e histórias das habilidades.
 - Pendente / próximo passo: Áureo conferir o texto do crédito com o PDF oficial do SRD 5.1. Da consulta ficaram fora: distribuir todos os ajudantes de uma vez, encomendas, aviso de posição ruim e ponto fraco por vilão. Depois, passo 6 (diplomacia como encontro com os quatro vilões) e passo 7 (acabamento).
+
+### PASSAGEM — Ícones pintados das 38 habilidades — 23/12/2026
+- Entregue: as 38 habilidades têm ícone pintado no estilo do jogo, no lugar da cena desenhada por código. Aparecem na ficha do herói, na arrumação do bando, no guia e na luta. A cor da moldura diz como a habilidade sai: dourada no grito, vermelha no truque de vilão com aviso, verde na que sai sozinha e cinza na que vale a luta toda.
+- Textos alterados: descrição e história da Escudada (agora ela bate o escudo na testa do alvo). Nenhuma regra e nenhum número mudou.
+- Arquivos:
+  - Novos: img/icones/ (38 arquivos icone-<id>.webp, 512x512), src/ui/ImagemDaHabilidade.tsx, src/ui/imagem-da-habilidade.test.ts.
+  - Alterados: src/ui/{Habilidade,LutaNoTabuleiro}.tsx, src/ui/habilidade.css, src/core/habilidades.ts, GDD (§6.4), README e este arquivo.
+- Contratos/tipos novos que outras threads devem usar:
+  - ImagemDaHabilidade({ id, nome }) é a única porta para a imagem de uma habilidade. Sem ícone em ICONES, ela mostra a cena antiga de CenaDaHabilidade.tsx.
+  - Habilidade nova: pôr img/icones/icone-<id>.webp e uma linha em ICONES, com o caminho escrito por inteiro, porque o Vite não acha caminho montado.
+  - adiantarIcones(quem) carrega os ícones de quem está na luta antes de ela começar.
+- Saves antigos: abrem, nada mudou no save.
+- Testes: 456. Um deles (terras.test.ts, o que compara os níveis da terra) leva de 6 a 8 segundos em máquina lenta e estoura o limite de 5 segundos do bun, também sem esta mudança; com `--timeout 30000` todos passam. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com uma luta contra cada vilão.
+- Valores provisórios: nenhum número novo de jogo.
+- Pendente / próximo passo: a pessoa conferir os 35 ícones novos (os 3 da Dona Crista já foram aprovados). Depois, uma parte de cada vez: arte da diplomacia, animação das habilidades, peças soltas e marcas de condição, pelo prompt docs/PROMPT-ARTES-NOVAS.md.

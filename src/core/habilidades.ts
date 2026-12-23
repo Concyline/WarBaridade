@@ -7,7 +7,7 @@
  *   sempre  vale a luta inteira
  *   sozinha sai por conta própria num golpe comum, de vez em quando. Quando sai, sempre acerta
  *
- * As regras ficam em tabuleiro.ts, as chances em BALANCE.tabuleiro.habilidades, e o desenho em ui/CenaDaHabilidade.tsx.
+ * As regras ficam em tabuleiro.ts, as chances em BALANCE.tabuleiro.habilidades, e a imagem em ui/ImagemDaHabilidade.tsx.
  */
 import { BALANCE } from "./balance";
 import type { SpeciesId } from "./game";
@@ -39,8 +39,8 @@ interface Solta {
 
 export const SOLTAS: Record<HabilidadeId, Solta> = {
   escudada: {
-    nome: "Escudada", faz: "bate a tampa da panela na testa do alvo, que fica tonto e perde a vez",
-    lore: "A tampa é da mesma panela em que ela ia virar canja. Dona Crista chama isso de reciclagem.",
+    nome: "Escudada", faz: "bate o escudo na testa do alvo, que fica tonto e perde a vez",
+    lore: "O escudo era a tampa do barril de canja. Dona Crista chama isso de reciclagem.",
   },
   ovoNaCara: {
     nome: "Ovo na Cara", faz: "o alvo fica acuado: ataca com desvantagem na próxima vez",

@@ -2,7 +2,7 @@ import { habilidadesDe, type FichaDaHabilidade, type JeitoDeSair } from "../core
 import type { SpeciesId } from "../core/game";
 import { maiuscula } from "../core/world";
 import type { CorpoId } from "../core/viloes";
-import { CenaDaHabilidade } from "./CenaDaHabilidade";
+import { ImagemDaHabilidade } from "./ImagemDaHabilidade";
 import "./habilidade.css";
 
 /** Quando a habilidade sai, em duas ou três palavras. */
@@ -14,7 +14,7 @@ export const QUANDO_SAI: Record<JeitoDeSair, string> = {
 export function Habilidade({ ficha, curta = false }: { ficha: FichaDaHabilidade; /** Sem a história: para caber no meio da luta. */ curta?: boolean }) {
   return (
     <article className={`wb-hab ${ficha.sai}${curta ? " curta" : ""}`}>
-      <CenaDaHabilidade id={ficha.id} nome={ficha.nome} />
+      <ImagemDaHabilidade id={ficha.id} nome={ficha.nome} />
       <div>
         <strong>{ficha.nome}</strong>
         <small>{maiuscula(QUANDO_SAI[ficha.sai])}</small>
