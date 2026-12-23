@@ -68,6 +68,13 @@ export const nivelLiberado = (state: Pick<GameState, "buildings">): number => Ma
 const vezes = (r: Resources, n: number): Resources =>
   ({ patacas: Math.round(r.patacas * n), madeira: Math.round(r.madeira * n), comida: Math.round(r.comida * n) });
 
+/** Vida, Força e Guarda de um herói com este treino, sem ajuda de aliado nem classe. Guarda é a parte do golpe que ele não leva. */
+export function atributosDoHeroi(heroi: SpeciesId, h: Pick<TreinoDoHeroi, Atributo>): Record<Atributo, number> {
+  const ficha = BALANCE.tabuleiro.fichas[heroi];
+  const { vida, forca, guarda } = B.treino.soma;
+  return { vida: Math.round(ficha.vida * (1 + vida * h.vida)), forca: Math.round(ficha.forca * (1 + forca * h.forca)), guarda: guarda * h.guarda };
+}
+
 /** Preço do próximo nível, ou null se já está no máximo. */
 export function custoDoTreino(state: GameState, heroi: SpeciesId, atributo: Atributo): Resources | null {
   const base = B.treino.custo[comHerois(state).herois[heroi][atributo]];

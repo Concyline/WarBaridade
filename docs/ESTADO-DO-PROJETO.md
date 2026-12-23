@@ -248,3 +248,23 @@
 - Valores provisórios: um ataque por turno; `BALANCE.base.forca` (bando 270, porTreino 6), a força do jogador aos olhos dos rivais. Os demais são os dos passos 1 a 4.
 - Medido (temporadas inteiras pelas ações do jogo, casas sorteadas), vitórias no começo, meio e fim da 1ª temporada: sem gastar, 66%, 15% e 4%; só treinando, 86%, 53% e 35%; com tudo, 86%, 89% e 92%. Primeira luta com a arrumação sugerida: vitória nos 120 mapas testados. Bando defendendo sozinho: 27 de 45. Sem alianças chegam umas 6 marchas por temporada; com alianças, umas 2.
 - Pendente / próximo passo: passo 6, telas definitivas (vila, preparação, luta, derrota e resultado). Com tudo, o fim da temporada está mais fácil que a meta. A luta antiga (battle.ts, BatalhaAoVivo.tsx, treino.ts) fica no projeto sem uso até o passo 8. GDD ainda descreve a luta antiga.
+
+### PASSAGEM — Tabuleiro com heróis, passo 6: telas — 22/12/2026
+- Entregue: as telas definitivas, no computador e no celular.
+  - Vila: os seis heróis ficam na frente da aldeia, com o nível, e tocar num deles abre a ficha (história, poder, fraqueza, treino com "agora → depois" e classes). Abaixo do desenho há três abas: Heróis, Prédios e Ajudantes. O tutorial abre a aba certa sozinho.
+  - Preparação: tela cheia, com o campo ao lado das cartas dos heróis. Tocar num inimigo mostra vida, força e quem ele vai procurar. Tocar em dois heróis troca os dois de lugar.
+  - Luta: campo maior, heróis com os movimentos novos (cerca de 117 quadros cada), golpe que encosta no alvo com número, som e reação no mesmo instante, ordem de quem age, cartas com vida e grito. No celular o campo rola para o lado e segue a ação.
+  - Derrota: quem cai fica tonto com os efeitos em cima da cabeça, sempre por cima das outras peças, e some numa nuvem.
+  - Resultado: foto do bando (quem ficou em pé festeja, quem caiu vê estrelas), três estrelas, saque e o que mudou.
+  - Cenário próprio para campo, floresta, forte e terra do mel.
+- Arquivos:
+  - Novos: src/canvas/{campo,derrota,movimentos,movimentos-data,resultado}.ts, src/canvas/campo.test.ts, src/ui/Rosto.tsx, img/herois (12 imagens) e img/rostos (6 imagens).
+  - Alterados: src/canvas/{aldeia,index,tabuleiro}.ts, src/core/{balance,base,invasao}.ts e os testes de base e invasao, src/ui/{AldeiaViva,ArrumarBando,HeroisDaVila,Jogo,LutaNoTabuleiro,Relatorio,TelaAldeia,Tutorial}.tsx, src/ui/{cenas,tabuleiro}.css.
+- Contratos/tipos novos que outras threads devem usar:
+  - atributosDoHeroi(heroi, treino): { vida, forca, guarda } já com treino e classe (base.ts). estrelasDaLuta(desfecho): as três estrelas (invasao.ts).
+  - criarCenaTabuleiro(canvas, luta, { terreno, rolagem, aoTocar, aoContar }) e criarCenaDoResultado(canvas, bando, venceu, terreno). O canvas da luta precisa de um pai na proporção de CENARIO (1272 por 764).
+  - carregarMovimentos(ids) baixa só os heróis pedidos. Em tela pequena usa a versão leve (cerca de 0,65 MB por herói, contra 1,5 MB).
+- Saves antigos: nada mudou no save.
+- Escolhas feitas: as três estrelas são só orgulho, sem prêmio (vencer, ninguém desmaiar, vencer em até 5 rodadas). Na vila os heróis usam os desenhos antigos, mais leves; os movimentos novos só baixam na luta e no resultado.
+- Valores provisórios: `BALANCE.tabuleiro.rodadasDaEstrela` 5.
+- Pendente / próximo passo: passo 7, heróis vivos (objetivos, prêmios e duplas, com o progresso salvo). As estrelas podem virar parte dos objetivos. A luta antiga sai no passo 8, junto com o GDD.

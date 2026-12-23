@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { BALANCE } from "./balance";
 import {
-  AJUDA, aliadosNaLuta, comHerois, custoDaClasse, custoDoTreino, escolherClasse, nivelDoHeroi, nivelLiberado, premioDaLuta, preparoDaLuta,
+  AJUDA, aliadosNaLuta, atributosDoHeroi, comHerois, custoDaClasse, custoDoTreino, escolherClasse, nivelDoHeroi, nivelLiberado, premioDaLuta, preparoDaLuta,
   problemaDaClasse, problemaDoTreino, totalDeTreinos, treinarHeroi, treinoDosRivais, vagasDoBando,
 } from "./base";
 import { ensureWorld } from "./ai";
@@ -250,5 +250,16 @@ describe("saves antigos", () => {
     for (const atributo of ATRIBUTOS) s = jogar(s, { tipo: "treinarHeroi", heroi: "coruja", atributo }, T0).state;
     const r = jogar(s, { tipo: "escolherClasse", heroi: "coruja", classe: "olho" }, T0);
     expect(r).toMatchObject({ ok: true, state: { herois: { coruja: { vida: 1, forca: 1, guarda: 1, classe: "olho" } } } });
+  });
+
+  test("a tela mostra os mesmos números que vão para a luta", () => {
+    const g = vila({ barracks: 5 });
+    const treino = { vida: 2, forca: 3, guarda: 1, classe: null };
+    const pronto = { ...g, herois: { ...heroisNovos(), urso: treino } } as GameWithWorld;
+    const p = preparoDaLuta(pronto, null);
+    const { terra } = { terra: tabuleiroDaTerra(pronto.world, pronto.world.territorios.find((t) => t.nivel === 1)!.id) };
+    const urso = criarLuta(terra, [{ heroi: "urso", casa: 0, plano: "avancar", reforco: p.reforcos.urso }], p.opcoes).pecas.find((x) => x.time === "jogador")!;
+    const { vida, forca, guarda } = atributosDoHeroi("urso", treino);
+    expect([vida, forca, guarda]).toEqual([urso.vidaMax, Math.round(urso.forca), urso.guarda]);
   });
 });

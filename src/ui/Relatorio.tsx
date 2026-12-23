@@ -1,47 +1,73 @@
+import { useEffect, useRef } from "react";
+import { criarCenaDoResultado } from "../canvas";
 import { BALANCE } from "../core/balance";
 import type { GameState } from "../core/game";
 import { HEROIS } from "../core/herois";
+import { estrelasDaLuta } from "../core/invasao";
 import { resumoDaLuta, type Desfecho } from "../core/jogada";
+import type { Territorio } from "../core/world";
 import type { Aba } from "./Jogo";
 import { Custo } from "./Icone";
 import { emTurnos, listarTropa } from "./textos";
-import { RetratoDoBicho } from "./RetratoDoBicho";
+import { Rosto } from "./Rosto";
 import "./jogo.css";
 import "./tabuleiro.css";
 
-export function Relatorio({ desfecho: d, lugar, game, onClose }: { desfecho: Desfecho; lugar: string; game: GameState; onClose(destino: Aba): void }) {
+/** O fim da luta: a foto do bando, o prêmio e o que mudou no mapa. */
+export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Desfecho; terra: Territorio; game: GameState; onClose(destino: Aba): void }) {
   const { venceu } = d;
+  const lugar = terra.nome;
   const chefe = game.world?.ias.find((ia) => ia.id === d.contra);
-  const caidos = d.bando.filter((m) => m.caiu).map((m) => HEROIS[m.heroi].nome);
   const titulo = venceu
     ? d.lado === "ataque" ? `${lugar} é seu!` : `${lugar} continua seu!`
-    : d.lado === "ataque" ? "Vexame com estilo" : `${lugar} foi embora`;
+    : d.lado === "ataque" ? "Recuar também é estratégia" : `${lugar} foi embora`;
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const foto = useRef({ bando: d.bando, venceu, terreno: terra.terreno });
+  useEffect(() => {
+    const cena = criarCenaDoResultado(canvas.current!, foto.current.bando, foto.current.venceu, foto.current.terreno);
+    return () => cena.destruir();
+  }, []);
+
   return (
     <article className={`wb-cartao wb-relatorio${venceu ? "" : " derrota"}`} aria-labelledby="relatorio-titulo">
-      <div className="wb-relatorio-festa" aria-hidden="true">
-        {d.bando.map((m) => <span key={m.heroi} className={m.caiu ? "caiu" : ""}><RetratoDoBicho id={m.heroi} pose={m.caiu || !venceu ? "tonto" : "festa"} altura={96} /></span>)}
-      </div>
+      <div className="wb-foto"><canvas ref={canvas} aria-hidden="true" /></div>
       <p className="wb-selo">{venceu ? "Vitória" : "Derrota"}</p>
       <h2 id="relatorio-titulo">{titulo}</h2>
       <p>{d.sozinho && `${chefe?.vila ?? "A marcha"} chegou, e o bando se defendeu sem você. `}{resumoDaLuta(d)} Foram {d.rodadas} {d.rodadas === 1 ? "rodada" : "rodadas"}.</p>
-      <ul>
-        <li><strong>{venceu ? "Saque:" : "Consolo que veio no bolso:"}</strong> <Custo custo={d.premio} /></li>
-        {venceu && d.lado === "ataque" && <li><strong>Território:</strong> {lugar} agora produz para você.</li>}
-        {d.chegaram && <li><strong>Mudaram de lado e já estão trabalhando na vila:</strong> {listarTropa(d.chegaram)}.</li>}
-        {d.guarda && <li><strong>Sem cama livre, ficaram morando em {lugar}:</strong> {listarTropa(d.guarda)}.</li>}
-        <li>{caidos.length === 0 ? "Ninguém do bando caiu." : `Voltou de carona, vendo estrelas: ${caidos.join(", ")}. Amanhã ninguém lembra.`}</li>
+      {venceu ? (
+        <ul className="wb-estrelas">
+          {estrelasDaLuta(d).map((e) => <li key={e.texto} className={e.ganhou ? "ganhou" : ""}><span aria-hidden="true">{e.ganhou ? "★" : "☆"}</span> {e.texto}<span className="wb-so-leitor">{e.ganhou ? ": conseguiu" : ": não foi desta vez"}</span></li>)}
+        </ul>
+      ) : <p>Ninguém se machucou de verdade e nenhum prédio foi rebaixado.</p>}
+
+      <div className="wb-ganhos">
+        <p><strong>{venceu ? "Saque" : "Consolo que veio no bolso"}</strong><Custo custo={d.premio} /></p>
+        {venceu && d.lado === "ataque" && <p><strong>Terra nova</strong>{lugar} agora produz para você.</p>}
+        {d.chegaram && <p><strong>Mudaram de lado</strong>{listarTropa(d.chegaram)}. Já estão trabalhando na vila.</p>}
+        {d.guarda && <p><strong>Sem cama livre</strong>{listarTropa(d.guarda)}. Ficaram morando em {lugar}.</p>}
+        {!venceu && d.lado === "defesa" && <p><strong>A terra mudou de dono</strong>Mas dá para tomar de volta.</p>}
         {!venceu && (
-          <li>
-            Nenhum prédio foi rebaixado. O bando está com vergonha: contra outros chefes, bate {Math.round((1 - BALANCE.base.vergonhaForca) * 100)}% mais fraco
+          <p>
+            <strong>Vergonha passageira</strong>Contra outros chefes, o bando bate {Math.round((1 - BALANCE.base.vergonhaForca) * 100)}% mais fraco
             por {emTurnos(Math.ceil(BALANCE.resultado.vergonhaMin / BALANCE.mundo.turnoMin))}.
-          </li>
+          </p>
         )}
-        {!venceu && d.lado === "defesa" && <li>A terra mudou de dono, mas dá para tomar de volta.</li>}
+      </div>
+
+      <ul className="wb-turma">
+        {d.bando.map((m) => (
+          <li key={m.heroi} className={m.caiu ? "caiu" : ""}>
+            <Rosto id={m.heroi} />
+            <span><strong>{HEROIS[m.heroi].nome}</strong><small>{m.caiu ? "Voltou de carona, vendo estrelas" : "Voltou andando"}</small><q>{HEROIS[m.heroi].frase}</q></span>
+          </li>
+        ))}
       </ul>
-      {!venceu && <p className="wb-nota">Dica: treine os heróis na aldeia, ou mude a arrumação. A mesma terra tem sempre os mesmos inimigos.</p>}
-      <div className="wb-linha">
-        <button type="button" className="wb-btn forte" onClick={() => onClose("mapa")}>Voltar ao mapa</button>
-        <button type="button" className="wb-btn" onClick={() => onClose("aldeia")}>{venceu ? "Ir para a aldeia" : "Treinar os heróis"}</button>
+
+      {!venceu && <p className="wb-dica"><Rosto id="galinha" /><span>Treine os heróis ou mude a arrumação. A mesma terra tem sempre os mesmos inimigos.</span></p>}
+      <div className="wb-linha centro">
+        <button type="button" className={`wb-btn${venceu ? "" : " forte"}`} onClick={() => onClose("aldeia")}>{venceu ? "Ir para a aldeia" : "Treinar os heróis"}</button>
+        <button type="button" className={`wb-btn${venceu ? " forte" : ""}`} onClick={() => onClose("mapa")}>Voltar ao mapa</button>
       </div>
     </article>
   );

@@ -1,50 +1,172 @@
-/* Arrumação, luta e heróis. Telas simples: o acabamento é do passo das telas. */
-.wb-arrumar.wb-cartao { max-width: 1240px; }
-.wb-arrumar h2 { margin: 0; }
-.wb-arrumar-campo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.cena-tabuleiro { height: clamp(320px, 46vw, 560px); }
-.wb-bando { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.wb-heroi { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 4px 8px; border: 2px solid #c79f5e; border-radius: 12px; background: #e9d9b4; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
-.wb-heroi > span:first-child { flex: none; width: 44px; display: grid !important; place-items: center; }
-.wb-heroi .retrato { animation: none; }
-.wb-heroi strong, .wb-heroi small { display: block; line-height: 1.15; }
-.wb-heroi:not(.vai) > span:first-child { filter: grayscale(.9); opacity: .7; }
-.wb-heroi.vai { border-color: #2f66b8; background: #dcebff; }
-.wb-heroi.escolhido { outline: 4px solid #f2b632; outline-offset: 1px; }
-.wb-heroi:focus-visible { outline: 3px solid #1f5fae; outline-offset: 2px; }
-/* A arrumação já explica o que fazer: a conselheira não fica na frente do campo. */
-.wb-jogo:has(.wb-arrumar) .wb-guia { display: none; }
+/* Heróis: a arrumação, a luta, o resultado e a ficha de cada um. */
+.wb-rosto { display: block; flex: none; width: 58px; height: 58px; border: 3px solid var(--traco); border-radius: 50%; background: #cfe3a8 center / cover no-repeat; box-sizing: border-box; }
+
+/* ── O campo ── */
+/* A caixa mede o espaço que sobrou e o campo cabe nele sem perder a proporção. No celular ele passa da tela e rola para o lado. */
+.wb-moldura { position: relative; flex: 1; min-width: 0; min-height: 0; container-type: size; }
+.wb-rola { width: 100%; height: 100%; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+.wb-campo-de-luta { flex: none; margin: 0 auto; aspect-ratio: 1272 / 764; height: min(100cqh, max(60.06cqw, min(116cqw, 430px))); border-width: 5px; background: #6f9d3c; }
+
+/* ── Arrumação: ocupa a tela toda, como a luta ── */
+.wb-tela-cheia, .wb-tela-cheia body { overflow: hidden; }
+.wb-jogo:has(.wb-arrumar) .wb-guia, .wb-jogo:has(.wb-arrumar) .wb-aviso { display: none; }
+.wb-arrumar { position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); background: linear-gradient(#0003, #0006), var(--madeira); color: var(--tinta); }
+.wb-arrumar-topo { display: flex; align-items: center; gap: 14px; color: #ffeec6; }
+.wb-arrumar-topo h2 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: clamp(1.25rem, 3vw, 1.8rem); line-height: 1.1; color: #ffe08a; text-shadow: 0 3px 0 var(--traco); }
+.wb-arrumar-topo p { margin: 2px 0 0; font-weight: 700; }
+.wb-estrelinhas { color: #ffd34d; letter-spacing: 1px; white-space: nowrap; }
+.wb-arrumar-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 26vw); gap: 12px; }
+.wb-arrumar-lado { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; scroll-padding-bottom: 90px; box-sizing: border-box; padding: 14px 14px 0; border: 5px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); box-shadow: 0 0 0 2px var(--traco); }
+.wb-arrumar-lado > * { flex-shrink: 0; }
+.wb-arrumar-lado h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.3rem; }
+.wb-arrumar-lado h3 small { font-family: "Alegreya Sans", sans-serif; font-weight: 700; font-size: .95rem; }
+.wb-arrumar-lado p { margin: 0; }
+.wb-dica { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 12px 8px 8px; border-radius: 12px; background: #fff6df; font-weight: 700; line-height: 1.25; }
+.wb-dica .wb-rosto { width: 44px; height: 44px; }
+.wb-cartas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wb-carta { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 7px 4px; border: 3px solid #b9975a; border-radius: 14px; background: #eddcb2; color: var(--tinta); font: inherit; text-align: center; cursor: pointer; }
+.wb-carta strong { font-family: var(--titulo); font-weight: 400; font-size: .95rem; line-height: 1.1; }
+.wb-carta small { font-weight: 700; font-size: .85rem; }
+.wb-carta.vai { border-color: #2f66b8; background: #dcebff; }
+.wb-carta.escolhida { border-color: var(--traco); background: #fff3a0; }
+.wb-carta:hover { filter: brightness(1.04); }
+.wb-arrumar .wb-carta:not(.vai) .wb-rosto { filter: grayscale(.9); opacity: .75; }
+.wb-carta:focus-visible, .wb-plano:focus-visible, .wb-quem:focus-visible, .wb-paineis button:focus-visible { outline: 3px solid #1f5fae; outline-offset: 2px; }
+.wb-detalhe { display: grid; gap: 8px; min-height: 48px; }
+.wb-detalhe .wb-linha { flex-wrap: nowrap; justify-content: space-between; margin: 0; }
+.wb-detalhe .wb-nota { margin: 0; text-align: left; }
+.wb-detalhe .wb-btn { flex: none; min-height: 40px; padding-block: 4px; }
 .wb-planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.wb-planos .wb-btn { padding-inline: 4px; font-size: .95rem; }
-.wb-luta .cena-batalha { background: #6f9d3c; }
-.wb-gritos { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.wb-poder.aberto { outline: 4px solid #fff3a0; outline-offset: 1px; }
-/* Por cima do campo: abrir os gritos não pode mudar o tamanho dele. */
-.wb-arena { position: relative; flex: 1; display: flex; min-height: 0; }
-.wb-arena .cena-batalha { flex: 1; }
-.wb-grito-aberto { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(620px, calc(100% - 28px)); box-sizing: border-box; padding: 10px; border: 3px solid var(--traco); border-radius: 14px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 6px 16px #0007; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
-.wb-grito-aberto .wb-nota { flex-basis: 100%; }
-.wb-atributo { display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 8px; margin: 6px 0; font-weight: 700; }
-.wb-atributo .wb-btn { min-width: 104px; }
-.wb-bolinhas { display: flex; gap: 4px; }
-.wb-bolinhas i { width: 12px; height: 12px; border: 2px solid var(--traco); border-radius: 50%; background: #fff6df; }
-.wb-bolinhas i.cheia { background: #f2b632; }
-.wb-classes { display: grid; gap: 8px; margin-top: 12px; }
-.wb-classes .wb-btn { width: 100%; }
-.wb-classes .wb-btn[aria-pressed="true"] { background: linear-gradient(#cfe6ff, #9cc4f2); color: var(--tinta); filter: none; }
-.wb-classes small { display: block; margin-top: 2px; }
-.wb-relatorio-festa .caiu { opacity: .85; }
+.wb-plano { padding: 7px 8px; border: 3px solid #b9975a; border-radius: 12px; background: #fffdf6; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+.wb-plano strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1rem; }
+.wb-plano small { display: block; font-size: .85rem; line-height: 1.15; }
+.wb-plano.atual { border-color: #2f66b8; background: #dcebff; }
+.wb-plano:disabled { opacity: .6; cursor: not-allowed; }
+.wb-avisos-da-luta { margin: 0; padding-left: 18px; font-weight: 700; font-size: .95rem; }
+.wb-arrumar-pe { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; margin: auto -14px 0; padding: 10px 14px 12px; border-top: 3px solid #d2b178; background: var(--pergaminho); font-weight: 800; }
+
+.wb-arrumar-pe .custo { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 7px; margin-top: 2px; font-size: .92rem; }
+.wb-arrumar-pe .icone { width: 18px; height: 18px; }
+.wb-arrumar-pe .wb-btn.grande { padding-inline: 14px; }
+.wb-arrumar-pe .wb-btn { flex: none; }
+
+/* ── Luta ── */
+.wb-licao { top: 12px; }
+.wb-grito-aberto { position: absolute; z-index: 4; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(640px, calc(100% - 20px)); box-sizing: border-box; padding: 10px 12px; border: 3px solid var(--traco); border-radius: 14px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 6px 16px #0007; }
+.wb-grito-aberto p { margin: 0 0 8px; }
+.wb-grito-aberto .wb-nota { margin: 6px 0 0 !important; }
+.wb-ordem { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; overflow: hidden; font-weight: 800; }
+.wb-ordem > span:not(.wb-rosto) { white-space: nowrap; }
+.wb-ordem .wb-rosto { width: 32px; height: 32px; }
+.wb-ordem .jogador { border-color: #4d8fea; }
+.wb-ordem .inimigo { border-color: #ee5240; }
+.wb-ordem .vez { width: 42px; height: 42px; border-width: 4px; box-shadow: 0 0 0 3px #fff3a0; }
+.wb-ordem .depois { width: 28px; height: 28px; opacity: .55; }
+.wb-gritos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; width: 100%; max-width: 1200px; margin: 0 auto; }
+.wb-lutador { display: grid; grid-template-columns: 1fr; gap: 5px; min-width: 0; padding: 7px; border: 3px solid var(--traco); border-radius: 14px; background: #dcebff; color: var(--tinta); }
+.wb-lutador.aberto { background: #fff3a0; }
+.wb-lutador.fora { filter: grayscale(1); opacity: .65; }
+.wb-quem { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-quem .wb-rosto { width: 46px; height: 46px; }
+.wb-quem strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.02rem; line-height: 1.05; }
+.wb-quem small { font-weight: 700; }
+.wb-vidinha { display: block; height: 9px; overflow: hidden; border-radius: 5px; background: #3a2414; }
+.wb-vidinha i { display: block; height: 100%; background: #6fb63a; transition: width .3s; }
+.wb-luta .wb-lutador .wb-poder { justify-content: center; min-height: 44px; padding: 4px 6px; border-radius: 10px; font-family: var(--titulo); font-size: .98rem; line-height: 1.05; text-align: center; }
+.wb-lutador .wb-poder:not(.pronto) { color: #5b4a33; }
+.wb-luta-pe { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.wb-luta-pe p { margin: 0 16px 0 0; }
+.wb-luta-pe p strong { font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; }
+.wb-luta-pe p small { display: block; opacity: .85; }
+
+/* ── Resultado ── */
+.wb-foto { position: relative; height: clamp(190px, 30vw, 300px); margin: -10px -10px 14px; overflow: hidden; border: 3px solid var(--traco); border-radius: 12px; }
+.wb-relatorio > p { margin: 6px 0; }
+.wb-relatorio .wb-dica { margin-top: 14px; }
+.wb-estrelas { display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 0 !important; list-style: none; font-weight: 700; opacity: .95; }
+.wb-estrelas span[aria-hidden] { color: #a08b66; font-size: 1.6rem; vertical-align: -3px; }
+.wb-estrelas .ganhou span[aria-hidden] { color: #d98a0b; }
+.wb-ganhos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px; margin: 12px 0; }
+.wb-ganhos p { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f3e3bf; }
+.wb-ganhos strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.05rem; }
+.wb-turma { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 8px; padding: 0 !important; list-style: none; }
+.wb-turma li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 2px solid #9cc4f2; border-radius: 12px; background: #e6f1ff; }
+.wb-turma li.caiu { border-color: #e0b9a0; background: #fbe6d6; }
+.wb-turma strong, .wb-turma small, .wb-turma q { display: block; line-height: 1.2; }
+.wb-turma strong { font-family: var(--titulo); font-weight: 400; }
+.wb-turma q { font-style: italic; }
+
+/* ── Vila ── */
+.wb-paineis { display: flex; justify-content: center; gap: 8px; max-width: 1256px; margin: 14px auto 0; padding: 0 12px; }
+.wb-paineis button { min-height: 46px; padding: 6px 24px; border: 3px solid var(--traco); border-radius: 23px; background: #fff6df; color: var(--tinta); font-family: var(--titulo); font-size: 1.1rem; cursor: pointer; }
+.wb-paineis button[aria-selected="true"] { background: linear-gradient(180deg, #ffe08a, #f7b92f); }
+.wb-painel-da-vila { box-sizing: border-box; max-width: 1256px; margin: 0 auto; padding: 12px clamp(12px, 3vw, 32px) 40px; }
+.wb-intro { margin: 0 0 10px; color: #ffeec6; font-weight: 700; text-align: center; }
+.wb-cartas.seis { grid-template-columns: repeat(6, 1fr); }
+.wb-ficha { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px 22px; margin-top: 14px; padding: 18px; border: 6px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 18px #0007; }
+.wb-ficha p { margin: 6px 0; }
+.wb-ficha h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.7rem; line-height: 1.1; }
+.wb-ficha h3 small { display: block; font-family: "Alegreya Sans", sans-serif; font-weight: 700; font-size: 1.05rem; }
+.wb-ficha h4 { grid-column: 1 / -1; margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.25rem; }
+.wb-ficha-retrato { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 10px 10px; border: 3px solid var(--traco); border-radius: 14px; background: radial-gradient(circle at 50% 45%, #fff8dc, var(--especie)); }
+.wb-ficha-retrato q { padding: 3px 12px; border-radius: 9px; background: #fffdf6; font-style: italic; font-weight: 700; text-align: center; }
+.wb-treinos, .wb-classes { grid-column: 1 / -1; }
+.wb-treinos { display: grid; gap: 8px; }
+.wb-atributo { display: grid; grid-template-columns: minmax(0, 1.4fr) auto 118px minmax(220px, auto); align-items: center; gap: 6px 20px; padding: 10px 14px; border-radius: 12px; background: #f3e3bf; }
+.wb-atributo strong, .wb-classes strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; }
+.wb-atributo small { font-weight: 700; }
+.wb-valor { font-weight: 800; font-size: 1.1rem; white-space: nowrap; }
+.wb-valor b { color: #2f6b2b; }
+.wb-bolinhas { display: flex; gap: 5px; }
+.wb-bolinhas i { width: 19px; height: 19px; box-sizing: border-box; border: 2.5px solid var(--traco); border-radius: 50%; background: #fffdf6; }
+.wb-bolinhas i.cheia { background: #6fb63a; }
+.wb-bolinhas i.presa { border-style: dashed; border-color: #9b8358; background: none; }
+.wb-comprar { display: grid; gap: 4px; justify-items: stretch; }
+.wb-comprar small { font-weight: 700; }
+.wb-classes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wb-classes > div { display: flex; flex-direction: column; padding: 12px 14px; border: 3px solid #b9975a; border-radius: 14px; background: #f3e3bf; }
+.wb-classes > div.atual { border-color: #2f66b8; background: #dcebff; }
+.wb-classes .wb-comprar { margin-top: auto; }
+.wb-classes .wb-selo { align-self: flex-start; margin-top: auto; }
 
 @media (max-width: 900px) {
-  .wb-arrumar-campo { grid-template-columns: minmax(0, 1fr); }
+  .wb-arrumar { overflow-y: auto; }
+  .wb-arrumar-corpo { flex: none; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
+  .wb-arrumar .wb-moldura { position: sticky; top: -4px; z-index: 3; flex: none; height: min(46dvh, 66vw); min-height: 300px; }
+  .wb-arrumar-lado { flex: 1; overflow: visible; }
+  .wb-arrumar-pe { bottom: calc(-1 * max(10px, env(safe-area-inset-bottom))); z-index: 4; border-radius: 0 0 11px 11px; }
+  .wb-atributo { grid-template-columns: minmax(0, 1fr) auto; }
+  .wb-atributo .wb-comprar { grid-column: 1 / -1; }
+  .wb-valor { grid-column: 2; grid-row: 1; justify-self: end; }
+  .wb-atributo .wb-bolinhas { grid-column: 1 / -1; }
 }
-@media (orientation: portrait) and (max-width: 700px) {
-  .cena-tabuleiro { height: 74vh; }
-  .wb-gritos { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
-  .wb-gritos .wb-poder { min-height: 52px; padding: 4px 2px; flex-direction: column; justify-content: flex-start; gap: 3px; text-align: center; }
-  .wb-gritos .wb-poder-cara { width: 42px; height: 42px; }
-  .wb-gritos .wb-poder-cara > span { width: 34px; height: 34px; }
-  .wb-gritos .wb-poder strong { font-size: .8rem; }
-  .wb-gritos .wb-poder small { display: block; font-size: .72rem; line-height: 1.05; }
-  .wb-grito-aberto .wb-btn { padding-inline: 9px; font-size: .92rem; }
+@media (max-width: 700px) {
+  .wb-cartas.seis { grid-template-columns: repeat(3, 1fr); }
+  .wb-ficha { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .wb-classes { grid-template-columns: minmax(0, 1fr); }
+  .wb-paineis button { flex: 1; padding: 6px 4px; }
+  .wb-rosto { width: 50px; height: 50px; }
+  .wb-arrumar .wb-cartas .wb-rosto { width: 40px; height: 40px; }
+  .wb-arrumar .wb-carta { padding: 4px 2px; }
+  .wb-arrumar .wb-carta strong { font-size: .88rem; }
+  .wb-planos { gap: 5px; }
+  .wb-plano { padding: 6px; }
+  .wb-plano small { font-size: .78rem; }
+  .wb-gritos { gap: 5px; }
+  .wb-gritos.de-5, .wb-gritos.de-6 { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+  .wb-lutador { gap: 4px; padding: 5px 4px; }
+  .wb-quem { flex-direction: column; gap: 2px; text-align: center; }
+  .wb-quem .wb-rosto { width: 40px; height: 40px; }
+  .wb-quem strong { font-size: .84rem; }
+  .wb-quem small { font-size: .78rem; }
+  .wb-gritos.de-5 .wb-quem, .wb-gritos.de-6 .wb-quem { flex-direction: row; text-align: left; }
+  .wb-luta .wb-lutador .wb-poder { min-width: 0; padding: 4px 0; font-size: .78rem; }
+  .wb-ordem { gap: 4px; min-height: 36px; font-size: .85rem; }
+  .wb-ordem .wb-rosto { width: 26px; height: 26px; border-width: 2px; }
+  .wb-ordem .vez { width: 34px; height: 34px; border-width: 3px; }
+  .wb-ordem .depois { width: 22px; height: 22px; }
+  .wb-luta-pe { flex-wrap: wrap; }
+  .wb-luta-pe p { flex-basis: 100%; margin: 0; text-align: center; }
+  .wb-luta-pe p small { display: none; }
+  .wb-luta-pe .wb-btn { flex: 1; padding: 6px; }
 }

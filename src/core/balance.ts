@@ -172,6 +172,8 @@ export const BALANCE = {
     colunasDoJogador: 3,
     /** Gritos do chefe por luta: soltam um superpoder ou trocam um plano. */
     gritos: 3,
+    /** Terceira estrela do resultado: vencer em até tantas rodadas. */
+    rodadasDaEstrela: 5,
     /** O capitão inimigo solta o poder dele a partir desta rodada. */
     capitaoGritaNaRodada: 3,
     /** `ordem`: quem tem o maior número age primeiro na rodada. */

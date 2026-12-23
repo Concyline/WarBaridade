@@ -20,7 +20,10 @@
  */
 export { criarCenaBatalha, type CenaBatalha, type OpcoesCenaBatalha } from "./batalha";
 export { corDoDono, criarCenaMapa, type CenaMapa, type OpcoesCenaMapa } from "./mapa";
-export { casaNoPonto, criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
+export { casaNoPonto, CENARIO } from "./campo";
+export { criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
+export { criarCenaDoResultado, type NaFoto } from "./resultado";
+export { carregarMovimentos } from "./movimentos";
 export { criarCenaAldeia, type CenaAldeia, type OpcoesCenaAldeia } from "./aldeia";
 export { carregarSprites, desenharBicho, SPRITES, type QuadroId, type SpriteConfig } from "./sprites";
 export { ETIQUETAS, fraquezaDe, type Fraqueza } from "./baloes";

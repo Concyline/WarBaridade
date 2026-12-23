@@ -26,6 +26,11 @@ const irParaBicho = (id: SpeciesId) => mostrar(`troop-${id}`);
 /** Quantos treinar por toque. */
 const LEVAS = [1, 3];
 
+const PAINEIS = { herois: "Heróis", predios: "Prédios", ajudantes: "Ajudantes" } as const;
+type Painel = keyof typeof PAINEIS;
+const painelDoPasso = (passo: PassoTutorial): Painel =>
+  passo === "construir" ? "predios" : passo === "trabalhar" || passo === "treinar" ? "ajudantes" : "herois";
+
 export function TelaAldeia({ jogo, jogada, passo }: {
   jogo: Jogo;
   jogada(acao: Acao): Promise<RespostaDoJogo | null>;
@@ -37,6 +42,18 @@ export function TelaAldeia({ jogo, jogada, passo }: {
   const alvo = passo === "fim" ? null : LICOES[passo].alvo;
   const aceso = (id: string) => (id === alvo ? " wb-alvo" : "");
   const camas = resumo.housing;
+  const [painel, setPainel] = useState<Painel>(() => painelDoPasso(passo));
+  const [quem, setQuem] = useState<SpeciesId>("galinha");
+  // O tutorial abre a parte certa da vila quando muda de passo.
+  const [passoVisto, setPassoVisto] = useState(passo);
+  if (passoVisto !== passo) {
+    setPassoVisto(passo);
+    if (passo !== "fim") setPainel(painelDoPasso(passo));
+  }
+  const verHeroi = (id: SpeciesId) => {
+    setQuem(id);
+    setPainel("herois");
+  };
   const mudarTodos = (muda: (count: number) => { working: number; standbyMode?: "reserve" }) =>
     alocar(Object.fromEntries(SPECIES_IDS.map((id) => [id, muda(game.troops[id].count)])));
 
@@ -56,10 +73,20 @@ export function TelaAldeia({ jogo, jogada, passo }: {
           </div>
         )}
         <Titulo nome={game.villageName ?? ""} ocupado={ocupado} jogada={jogada} />
-        <AldeiaViva game={game} onBuilding={irParaPredio} onSpecies={irParaBicho} />
+        <AldeiaViva game={game} escolhido={painel === "herois" ? quem : null} onBuilding={irParaPredio} onSpecies={irParaBicho} onHero={verHeroi} />
       </section>
 
-      <section className="section-block" aria-labelledby="buildings-title">
+      <div className="wb-paineis" role="tablist" aria-label="Partes da vila">
+        {(Object.keys(PAINEIS) as Painel[]).map((p) => (
+          <button key={p} type="button" role="tab" id={`painel-${p}`} aria-controls={`conteudo-${p}`} aria-selected={painel === p} onClick={() => setPainel(p)}>{PAINEIS[p]}</button>
+        ))}
+      </div>
+
+      <div className="wb-painel-da-vila" role="tabpanel" id="conteudo-herois" aria-labelledby="painel-herois" hidden={painel !== "herois"}>
+        <HeroisDaVila game={game} ocupado={ocupado} quem={quem} onQuem={setQuem} jogada={jogada} />
+      </div>
+
+      <section className="section-block" role="tabpanel" id="conteudo-predios" aria-labelledby="painel-predios" hidden={painel !== "predios"}>
         <div className="section-heading">
           <div>
             <h2 id="buildings-title">Construir e evoluir a vila</h2>
@@ -102,12 +129,10 @@ export function TelaAldeia({ jogo, jogada, passo }: {
         </div>
       </section>
 
-      <HeroisDaVila game={game} ocupado={ocupado} jogada={jogada} />
-
-      <section className="section-block" aria-labelledby="troops-title">
+      <section className="section-block" role="tabpanel" id="conteudo-ajudantes" aria-labelledby="painel-ajudantes" hidden={painel !== "ajudantes"}>
         <div className="section-heading">
           <div>
-            <h2 id="troops-title">Sua tropa toca a vila</h2>
+            <h2 id="troops-title">Seus ajudantes tocam a vila</h2>
           </div>
           <p>
             Camas: {camas.used + camas.reserved} de {camas.total}.
@@ -118,7 +143,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
           <button type="button" className="wb-btn" onClick={() => mudarTodos((count) => ({ working: count }))}>Todo mundo trabalhando</button>
           <button type="button" className="wb-btn" onClick={() => mudarTodos(() => ({ working: 0, standbyMode: "reserve" }))}>Todo mundo descansando</button>
         </div>
-        <p className="wb-nota">Quem luta são os heróis: a tropa trabalha. Quem descansa come metade. Todo treino fica pronto no próximo turno: {resumo.trainQueue.used} de {resumo.trainQueue.total} lugares do Quartel ocupados.</p>
+        <p className="wb-nota">Quem luta são os heróis: os ajudantes trabalham. Quem descansa come metade. Todo treino fica pronto no próximo turno: {resumo.trainQueue.used} de {resumo.trainQueue.total} lugares do Quartel ocupados.</p>
         <Fila
           itens={resumo.trainQueue.jobs}
           nome={(job) => nomeDaEspecie(job.species)}

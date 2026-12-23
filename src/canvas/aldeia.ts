@@ -6,6 +6,7 @@
  *   cena.atualizar(novoState);   // toda vez que o state mudar; ela percebe obra e treino prontos
  */
 import { calculateRates, BUILDING_IDS, BUILDINGS, getQueues, SPECIES_IDS, type BuildingId, type GameState, type SpeciesId } from "../core/game";
+import { comHerois, nivelDoHeroi } from "../core/base";
 import { jobProgress } from "../core/village";
 import { dayOrNight } from "../core/world";
 import type { DiaOuNoite } from "../core/battle";
@@ -24,6 +25,8 @@ import { VISUAL } from "./visual";
 export interface OpcoesCenaAldeia {
   aoTocarPredio?(id: BuildingId): void;
   aoTocarBicho?(id: SpeciesId): void;
+  /** Com isto, os seis heróis ficam na frente da vila, cada um no seu posto. */
+  aoTocarHeroi?(id: SpeciesId): void;
   /** Sem isto, segue o mundo (dayOrNight) ou fica de dia. */
   diaOuNoite?: DiaOuNoite;
   /** Sem o nome dos prédios: a vila vira paisagem, atrás do menu. */
@@ -34,6 +37,8 @@ export interface OpcoesCenaAldeia {
 
 export interface CenaAldeia {
   atualizar(state: GameState): void;
+  /** Anel no chão embaixo do herói com a ficha aberta. */
+  escolher(id: SpeciesId | null): void;
   destruir(): void;
 }
 
@@ -46,6 +51,17 @@ export const LOTES_DEITADO: Lotes = {
 export const LOTES_EM_PE: Lotes = {
   commandCenter: [0.5, 0.47, 1.2], sawmill: [0.18, 0.55, 0.8], barracks: [0.82, 0.55, 0.85],
   farm: [0.2, 0.76, 0.92], mint: [0.8, 0.76, 0.9], housing: [0.5, 0.92, 0.88],
+};
+
+/** Posto de cada herói, na beira de baixo da vila: x, y (0 a 1 da tela) e se olha para a esquerda. */
+type Postos = Record<SpeciesId, readonly [number, number, boolean]>;
+const POSTOS_DEITADO: Postos = {
+  ovelha: [0.08, 0.95, false], coruja: [0.18, 0.93, false], galinha: [0.44, 0.95, false],
+  lobo: [0.56, 0.95, true], javali: [0.69, 0.95, true], urso: [0.83, 0.96, true],
+};
+const POSTOS_EM_PE: Postos = {
+  ovelha: [0.1, 0.87, false], coruja: [0.24, 0.93, false], galinha: [0.12, 0.975, false],
+  lobo: [0.7, 0.975, true], javali: [0.93, 0.855, true], urso: [0.88, 0.98, true],
 };
 
 interface Morador { especie: SpeciesId; tipo: "trabalha" | "guarda" }
@@ -86,6 +102,8 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   let state = inicial;
   let gente = moradores(inicial);
   let fome = calculateRates(inicial).hunger;
+  let escolhido: SpeciesId | null = null;
+  const alegrias = new Map<SpeciesId, number>();
   const passos = new Map<string, Passo>();
   let festas: Array<{ predio: BuildingId; t: number }> = [];
   let alvos: Array<{ x: number; y: number; w: number; h: number; tocar(): void }> = [];
@@ -94,6 +112,9 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
 
   function atualizar(novo: GameState): void {
     const { prontos, chegou } = mudancas(state, novo);
+    const antes = comHerois(state).herois;
+    const depois = comHerois(novo).herois;
+    for (const id of SPECIES_IDS) if (nivelDoHeroi(depois[id]) > nivelDoHeroi(antes[id]) || depois[id].classe !== antes[id].classe) alegrias.set(id, 1_300);
     const obrasNovas = getQueues(novo).build.length > getQueues(state).build.length;
     state = novo;
     gente = moradores(novo);
@@ -334,6 +355,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     const contagem = new Map<string, number>();
     const vivos = new Set<string>();
     let guardas = 0;
+    const placasDosHerois: Array<() => void> = [];
     for (const m of gente) {
       const n = contagem.get(m.especie + m.tipo) ?? 0;
       contagem.set(m.especie + m.tipo, n + 1);
@@ -406,6 +428,46 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     }
     for (const chave of passos.keys()) if (!vivos.has(chave)) passos.delete(chave);
 
+    if (o.aoTocarHeroi) {
+      const { herois } = comHerois(state);
+      const postos = emPe ? POSTOS_EM_PE : POSTOS_DEITADO;
+      for (const id of SPECIES_IDS) {
+        const [px, py, virado] = postos[id];
+        const [x, y] = [px * w, py * h - 12];
+        const altura = Math.max(46, unidade * 0.52) * (SPRITES[id].tamanho / 80);
+        const alegria = alegrias.get(id) ?? 0;
+        if (alegria > 0) alegrias.set(id, alegria - q.dt);
+        const quadro: QuadroId = alegria > 0 ? "festa" : fome ? "tonto" : "parado";
+        const t2 = q.calmo ? 0 : q.t;
+        const mov = quadro === "festa" ? festejar(id, t2, px * 97) : quadro === "tonto" ? balancar(t2, px * 97) : respirar(id, t2, px * 97);
+        itens.push({
+          y,
+          pintar: () => {
+            sombra(ctx, x, y, altura * 0.4, altura * 0.11, 0.36);
+            if (id === escolhido) {
+              ctx.beginPath();
+              ctx.ellipse(x, y, altura * 0.5, altura * 0.16, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = "#fff3a0";
+              ctx.lineWidth = Math.max(3, altura * 0.05);
+              ctx.stroke();
+            }
+            desenharBicho(ctx, id, quadro, x, y + mov.dy * altura, {
+              altura, densidade: q.densidade, virado, angulo: mov.angulo * (virado ? -1 : 1), esticaX: mov.esticaX, esticaY: mov.esticaY, curva: mov.curva, pernas: mov.pernas,
+            });
+          },
+        });
+        placasDosHerois.push(() => plaquinha(ctx, `Nv ${nivelDoHeroi(herois[id])}`, x, y + 2, w < 520 ? 10 : 12));
+        alvos.push({
+          x: x - Math.max(24, altura * 0.5), y: y - altura, w: Math.max(48, altura), h: altura + 18,
+          tocar: () => {
+            alegrias.set(id, 850);
+            audio.especie(id);
+            o.aoTocarHeroi?.(id);
+          },
+        });
+      }
+    }
+
     itens.sort((a, b) => a.y - b.y);
     for (const item of itens) item.pintar();
 
@@ -418,6 +480,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       const [lx, ly] = lotes[id];
       plaquinha(ctx, `${nomeDo(id)} · ${state.buildings[id]}`, lx * w, ly * h + 2, letra);
     }
+    for (const placa of placasDosHerois) placa();
     for (const f of festas) {
       f.t += q.dt;
       const [lx, ly] = lotes[f.predio];
@@ -449,5 +512,5 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     aoTocar: (x, y) => alvoEm(x, y)?.tocar(),
     temAlgo: (x, y) => alvoEm(x, y) !== null,
   });
-  return { atualizar, destruir: () => palco.destruir() };
+  return { atualizar, escolher: (id) => { escolhido = id; }, destruir: () => palco.destruir() };
 }

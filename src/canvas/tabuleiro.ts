@@ -1,69 +1,45 @@
 /**
- * Cena do tabuleiro: o campo de casas, os heróis, as setas da arrumação e a luta contada evento por evento.
+ * Cena do tabuleiro: o campo, os heróis, as setas da arrumação e a luta contada evento por evento.
  *
- *   const cena = criarCenaTabuleiro(canvas, luta, { aoTocar: (casa) => ... });
+ *   const cena = criarCenaTabuleiro(canvas, luta, { terreno, aoTocar: (casa) => ... });
  *   cena.mostrar(luta, { setas, escolhida, alcance });      // preparação: põe todo mundo no lugar
  *   await cena.contar(proximoLance(luta), luta);            // luta: anima o lance e avisa quando terminou
  *
- * Só desenha: quem faz a luta andar é a tela. Num celular em pé o campo gira, e o bando fica embaixo.
+ * Só desenha: quem faz a luta andar é a tela. O pai do canvas deve ter a proporção de CENARIO. No celular ele fica mais
+ * largo que a tela, dentro de uma caixa que rola (`rolagem`), e a vista acompanha quem está agindo.
  */
-import {
-  casaDoJogador, CASAS, COLUNAS, colunaDe, LINHAS, linhaDe,
-  type EventoDoTabuleiro, type Luta, type Pausa, type Peca, type TerraDeLuta,
-} from "../core/tabuleiro";
+import type { Terreno } from "../core/battle";
 import { HEROIS } from "../core/herois";
-import { andar, apanhar, balancar, cair, festejar, golpear, PARADO, respirar, type Movimento } from "./animacao";
+import {
+  casaDoJogador, RODADAS, TODAS_AS_CASAS,
+  type EventoDoTabuleiro, type Luta, type MotivoDoGolpe, type Pausa, type Peca, type TerraDeLuta,
+} from "../core/tabuleiro";
+import { arDoCampo, bandeirasDosLados, casaNoPonto, CENARIO, centroDaCasa, enfeitesDoCampo, hexagono, peao, pintarCampo, RAIO } from "./campo";
+import { bandeirinha, carrossel, DERROTA, galo, nuvemDeSaida } from "./derrota";
+import { letreiro } from "./desenho";
+import {
+  ALTURA, alturaDaBatida, avancoDoGolpe, cabecaDoTonto, carregarMovimentos, contatoMs, desenharMovimento, distanciaDoGolpe, duraMovimento,
+  meioCorpo, quadroEm, type Movendo,
+} from "./movimentos";
 import { criarPalco, type Tique } from "./palco";
-import { estrela, letreiro, poteDeMel } from "./desenho";
-import { pinceladas, pinheiro, rocha, sombra, sorteio, tintas, tufo } from "./pintura";
-import { carregarSprites, desenharBicho, SPRITES, type QuadroId } from "./sprites";
-import { encaixar, paraMundo, paraTela, type Ponto, type Vista } from "./vista";
+import { sombra } from "./pintura";
+import { carregarSprites, desenharBicho, type QuadroId } from "./sprites";
+import type { Ponto } from "./vista";
 import { VISUAL } from "./visual";
 
-const RAIO = 50;
-const LARGO = RAIO * Math.sqrt(3);
-/** Achata as casas, como se o campo fosse visto um pouco de cima. */
-const ACHATA = 0.84;
-const PASSO_Y = RAIO * 1.5 * ACHATA;
-const BORDA = 14;
-const MUNDO = {
-  largura: LARGO * (COLUNAS + 0.5) + BORDA * 2,
-  altura: PASSO_Y * (LINHAS - 1) + RAIO * 2 * ACHATA + BORDA * 2,
-};
-/** Altura do morro, em unidades do campo. */
-const MORRO = 13;
-/** Altura do bicho em relação ao tamanho dele no campo antigo. */
-const TAMANHO = 0.98;
-
-const centro = (casa: number): Ponto => ({
-  x: BORDA + LARGO * (colunaDe(casa) + 0.5 + (linhaDe(casa) & 1 ? 0.5 : 0)),
-  y: BORDA + RAIO * ACHATA + PASSO_Y * linhaDe(casa),
-});
-
-/** Casa embaixo de um ponto do campo, ou null fora dele. */
-export function casaNoPonto(p: Ponto): number | null {
-  let melhor: number | null = null;
-  let menor = RAIO * 0.95;
-  for (let casa = 0; casa < CASAS; casa++) {
-    const c = centro(casa);
-    const d = Math.hypot(p.x - c.x, (p.y - c.y) / ACHATA);
-    if (d < menor) {
-      menor = d;
-      melhor = casa;
-    }
-  }
-  return melhor;
-}
+const { largura: W, altura: H } = CENARIO;
 
 export interface Seta { de: number; para: number; bate: boolean }
 
 export interface Arrumando {
   /** Quem cada inimigo vai procurar primeiro. */
   setas?: readonly Seta[];
-  /** Casa do herói escolhido. */
+  /** Casa de quem está escolhido. */
   escolhida?: number | null;
   /** Casas que ele alcança no primeiro passo. */
   alcance?: readonly number[];
+  /** Acende as casas azuis: tem um herói esperando lugar. */
+  porNoCampo?: boolean;
 }
 
 export interface CenaTabuleiro {
@@ -76,72 +52,107 @@ export interface CenaTabuleiro {
 }
 
 export interface OpcoesDaCena {
+  terreno?: Terreno;
+  /** Caixa que rola para o lado quando o campo não cabe na tela. */
+  rolagem?: HTMLElement | null;
   aoTocar?(casa: number): void;
-  /** Cada evento, na hora em que começa a aparecer: para o som e os textos. */
+  /** Cada evento, na hora em que aparece. O golpe avisa no contato: para o som e as barras de vida. */
   aoContar?(evento: EventoDoTabuleiro): void;
 }
 
 const NOME_DA_PAUSA: Record<Pausa | "mel", string> = { tonto: "tonto!", sono: "zzz…", medo: "socorro!", mel: "mel!" };
-
-/** Quanto cada evento demora na tela, em ms. */
-const DURA = { rodada: 620, vez: 140, passo: 170, voo: 520, golpe: 460, caiu: 520, cura: 300, poder: 820, empurrado: 240, efeito: 170, perdeuVez: 620, fim: 1_100 } as const;
-
-function duracao(e: EventoDoTabuleiro): number {
-  if (e.tipo !== "anda") return DURA[e.tipo];
-  return e.voando ? DURA.voo : DURA.passo * e.caminho.length;
-}
+const PERDEU_A_VEZ: Record<Pausa | "mel", string> = { tonto: "perdeu a vez: tonto", sono: "cochilou…", medo: "em pânico!", mel: "parou para comer mel" };
+const NOME_DO_MOTIVO: Partial<Record<MotivoDoGolpe, string>> = {
+  fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata",
+};
+/** Golpe que treme a tela e mostra o número grande. */
+const PANCADA = 30;
 
 /** O que a tela sabe de cada peça. A luta já está um lance à frente da animação. */
 interface Boneco {
-  peca: Pick<Peca, "id" | "especie" | "nome" | "time" | "capitao" | "vidaMax">;
+  peca: Peca;
   x: number;
   y: number;
-  casa: number;
+  de: Ponto;
+  /** Casas que falta percorrer. */
+  caminho: number[];
+  partiu: number;
+  viagem: number;
+  voa: boolean;
+  faz: Movendo;
+  desde: number;
+  virado: boolean;
   vida: number;
   /** Quando caiu, no relógio da cena. */
   caiu: number | null;
-  apanhou: number;
+  /** Quem já tinha caído quando a cena abriu não aparece. */
+  sumiu: boolean;
   pausa: Pausa | null;
   casulo: boolean;
   uivo: boolean;
-  virado: boolean;
+  alvo: string | null;
+  /** Quanto o golpe leva o corpo até o alvo. */
+  investe: Ponto;
 }
 
-interface Voando { texto: string; x: number; y: number; cor: string; grande: boolean; desde: number }
+interface Texto { texto: string; x: number; y: number; desde: number; cor: string; tamanho: number }
+
+/** Herói desenhado com os movimentos novos ou, enquanto eles não chegam, com o sprite comum. */
+const RESERVA: Partial<Record<Movendo, QuadroId>> = {
+  andar: "correndo", chega: "correndo", bater: "golpe", poder: "poder", guarda: "defesa", defesa: "defesa", apanhar: "defesa", cair: "tonto", tonto: "tonto", festa: "festa",
+};
+export function pintarHeroi(
+  g: CanvasRenderingContext2D, id: Peca["especie"], faz: Movendo, quadro: number, x: number, y: number, altura: number,
+  o: { virado?: boolean; alfa?: number; clarao?: number; densidade?: number } = {},
+): void {
+  if (desenharMovimento(g, id, faz, quadro, x, y, altura, o)) return;
+  desenharBicho(g, id, RESERVA[faz] ?? "parado", x, y, { altura, densidade: o.densidade ?? 1, virado: o.virado, alfa: o.alfa });
+}
 
 export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: OpcoesDaCena = {}): CenaTabuleiro {
+  const terreno = o.terreno ?? "campo";
   let terra: TerraDeLuta = inicial.terra;
-  let arrumando: Arrumando = {};
+  let arrumando: Arrumando | null = {};
   let bonecos = new Map<string, Boneco>();
   let mel: number[] = [];
-  let numeros: Voando[] = [];
-  let faixa: { texto: string; desde: number } | null = null;
+  let textos: Texto[] = [];
+  let estouros: Array<{ x: number; y: number; desde: number; tamanho: number }> = [];
+  let flechas: Array<{ de: Ponto; ate: Ponto; desde: number; dura: number }> = [];
+  let faixa: { texto: string; desde: number; cor: string } | null = null;
   let area: { casas: readonly number[]; desde: number } | null = null;
   let vez: string | null = null;
-  let venceu: boolean | null = null;
+  let acabou = false;
   let relogio = 0;
   let vel = 1;
-  let vista: Vista | null = null;
+  let treme = 0;
+  /** Pixels reais por unidade do cenário, e quanto a letra cresce em tela pequena. */
+  let escala = 1;
+  let letra = 1;
   let chao: { imagem: HTMLCanvasElement; chave: string } | null = null;
   let fila: EventoDoTabuleiro[] = [];
-  let atual: { e: EventoDoTabuleiro; desde: number; de: Ponto; bateu: boolean } | null = null;
+  let livreEm = 0;
+  let agenda: Array<{ em: number; fazer(): void }> = [];
   let avisar: (() => void) | null = null;
+  let mexeu = -Infinity;
 
   void carregarSprites();
 
-  const lugar = (casa: number): Ponto => centro(casa);
-  const altoDe = (casa: number) => (terra.morro.includes(casa) ? MORRO : 0);
+  const lugar = (casa: number) => centroDaCasa(terra, casa);
+  const daqui = (ms: number, fazer: () => void) => agenda.push({ em: relogio + ms, fazer });
 
-  function mostrar(luta: Luta, novo: Arrumando = {}): void {
+  function mostrar(luta: Luta, novo: Arrumando | null = null): void {
     if (luta.terra !== terra) chao = null;
     terra = luta.terra;
     arrumando = novo;
     mel = [...luta.mel];
+    void carregarMovimentos(luta.pecas.map((p) => p.especie));
     bonecos = new Map(luta.pecas.map((p): [string, Boneco] => {
       const { x, y } = lugar(p.casa);
+      const antes = bonecos.get(p.id);
       return [p.id, {
-        peca: p, x, y, casa: p.casa, vida: p.vida, caiu: p.vida > 0 ? null : -Infinity, apanhou: -Infinity,
-        pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, virado: p.time === "inimigo",
+        peca: p, x, y, de: { x, y }, caminho: [], partiu: 0, viagem: 0, voa: false,
+        faz: "parado", desde: antes?.desde ?? relogio - p.casa * 97, virado: p.time === "inimigo", vida: p.vida, caiu: null, sumiu: p.vida <= 0,
+        pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, alvo: null, investe: { x: 0, y: 0 },
       }];
     }));
   }
@@ -150,426 +161,483 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   function acertar(luta: Luta): void {
     for (const p of luta.pecas) {
       const b = bonecos.get(p.id);
-      if (b) Object.assign(b, { pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo });
+      if (b) Object.assign(b, { peca: p, pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo });
     }
   }
 
-  const flutuar = (b: Boneco, texto: string, cor: string, grande = false) =>
-    numeros.push({ texto, cor, grande, x: b.x, y: b.y, desde: relogio });
+  const comecarMovimento = (b: Boneco, faz: Movendo) => {
+    b.faz = faz;
+    b.desde = relogio;
+  };
+  const guarda = (b: Boneco) => b.peca.plano === "proteger" && !arrumando && !acabou;
+  const descansar = (b: Boneco) => {
+    b.faz = guarda(b) ? "guarda" : "parado";
+    b.desde = guarda(b) ? relogio : relogio - b.peca.casa * 97;
+  };
+  /** Fecha uma caminhada que não terminou na tela (aparelho lento). */
+  const chegar = (b: Boneco) => {
+    const fim = b.caminho.at(-1);
+    if (fim === undefined) return;
+    Object.assign(b, lugar(fim));
+    b.caminho = [];
+  };
+  const flutuar = (b: Boneco, texto: string, acima: number, tamanho: number, cor = "#fff", espera = 0) =>
+    textos.push({ texto, x: b.x, y: b.y - acima, tamanho, cor, desde: relogio + espera });
 
-  /** O efeito do evento no que está desenhado. O golpe só pega no meio do movimento. */
-  function comecar(e: EventoDoTabuleiro): void {
-    const b = "peca" in e ? bonecos.get(e.peca) : undefined;
-    atual = { e, desde: relogio, de: b ? { x: b.x, y: b.y } : { x: 0, y: 0 }, bateu: false };
+  function golpear(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
+    const b = bonecos.get(e.peca)!;
+    const alvo = bonecos.get(e.alvo)!;
+    const quem = b.peca.especie;
+    const levou = alvo.peca.especie;
+    chegar(b);
+    chegar(alvo);
+    if (Math.abs(alvo.x - b.x) > 1) b.virado = alvo.x < b.x;
+    if (!e.motivos.includes("costas")) alvo.virado = !b.virado;
+    b.alvo = e.alvo;
+    comecarMovimento(b, "bater");
+    const lado = b.virado ? -1 : 1;
+    // Para onde ir para a ponta da arma parar no corpo do alvo. Quem vem de cima ou de baixo entra na mesma linha dele.
+    b.investe = e.deLonge ? { x: 0, y: 0 } : {
+      x: lado * Math.max(-34, Math.abs(alvo.x - b.x) - distanciaDoGolpe(quem, levou)),
+      y: (alvo.y - b.y) * 0.8 + (alvo.y < b.y ? 0 : -2),
+    };
+    let acerta = contatoMs(quem);
+    if (e.deLonge) {
+      const de = { x: b.x + lado * 58, y: b.y - 52 };
+      const ate = { x: alvo.x - lado * 8, y: alvo.y - ALTURA[levou] * 0.45 };
+      const dura = 130 + Math.hypot(ate.x - de.x, ate.y - de.y) * 0.45;
+      flechas.push({ de, ate, desde: relogio + acerta, dura });
+      acerta += dura;
+    }
+    daqui(acerta, () => {
+      const forte = e.dano >= PANCADA;
+      const casulo = e.motivos.includes("casulo");
+      b.uivo = false;
+      alvo.vida = e.vida;
+      if (casulo) alvo.casulo = false;
+      comecarMovimento(alvo, "apanhar");
+      estouros.push({
+        x: alvo.x - lado * meioCorpo(levou) * 0.55, y: alvo.y - (e.deLonge ? ALTURA[levou] * 0.45 : alturaDaBatida(quem)),
+        desde: relogio, tamanho: forte ? 1.35 : 1,
+      });
+      if (forte) treme = relogio + 160;
+      flutuar(alvo, e.dano ? `-${e.dano}` : "fofo!", 98, forte ? 40 : 30, forte ? "#ffd34d" : "#fff");
+      const porque = e.motivos.flatMap((m) => NOME_DO_MOTIVO[m] ?? []).slice(0, 2);
+      if (porque.length && e.dano) flutuar(alvo, `${porque.join(" + ")}!`, 134, 19, "#ffe9b0", 60);
+      o.aoContar?.(e);
+    });
+    return Math.max(acerta + 400, duraMovimento(quem, "bater") + 60);
+  }
+
+  /** Começa a mostrar o evento e diz quanto ele demora, em ms. */
+  function comecar(e: EventoDoTabuleiro): number {
+    if (e.tipo === "golpe") return golpear(e);
     o.aoContar?.(e);
-    if (e.tipo === "rodada") faixa = { texto: `Rodada ${e.rodada}`, desde: relogio };
-    if (e.tipo === "vez") vez = e.peca;
-    if (e.tipo === "poder" && b) {
-      faixa = { texto: HEROIS[b.peca.especie].poder, desde: relogio };
-      area = { casas: e.casas, desde: relogio };
-    }
-    if (e.tipo === "cura" && b) {
-      b.vida = e.vida;
-      flutuar(b, `+${e.pontos}`, "#b9f27c");
-    }
-    if (e.tipo === "efeito" && b) {
-      if (e.efeito === "casulo") b.casulo = true;
-      else if (e.efeito === "uivo") b.uivo = true;
-      else b.pausa = e.efeito;
-    }
-    if (e.tipo === "perdeuVez" && b) {
-      b.pausa = null;
-      flutuar(b, NOME_DA_PAUSA[e.motivo], "#ffe27a");
-      if (e.motivo === "mel") {
-        const pote = mel.reduce<number | null>((perto, casa) => {
-          const d = (c: number) => Math.hypot(lugar(c).x - b.x, lugar(c).y - b.y);
-          return perto === null || d(casa) < d(perto) ? casa : perto;
-        }, null);
-        mel = mel.filter((casa) => casa !== pote);
-      }
-    }
-    if (e.tipo === "caiu" && b) b.caiu = relogio;
-    if (e.tipo === "golpe" && b) {
-      const alvo = bonecos.get(e.alvo);
-      if (alvo && Math.abs(alvo.x - b.x) > 4) b.virado = alvo.x < b.x;
+    if (e.tipo === "rodada") {
+      faixa = { texto: `Rodada ${e.rodada} de ${RODADAS}`, desde: relogio, cor: "#fff3d6" };
+      return 700;
     }
     if (e.tipo === "fim") {
-      venceu = e.fim.venceu;
       vez = null;
-      faixa = { texto: e.fim.venceu ? "Vitória!" : "Ai, ai, ai…", desde: relogio };
+      acabou = true;
+      for (const b of bonecos.values()) if (b.caiu === null && !b.sumiu) comecarMovimento(b, (b.peca.time === "jogador") === e.fim.venceu ? "festa" : "tonto");
+      faixa = { texto: e.fim.venceu ? "Vitória!" : "Ai, ai, ai…", desde: relogio, cor: "#ffd34d" };
+      return 1_500;
+    }
+    const b = bonecos.get(e.peca)!;
+    const nosso = b.peca.time === "jogador";
+    switch (e.tipo) {
+      case "vez":
+        vez = e.peca;
+        b.alvo = null;
+        return 170;
+      case "anda":
+        chegar(b);
+        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, viagem: e.voando ? 780 : 60 + e.caminho.length * 350, voa: e.voando });
+        comecarMovimento(b, "andar");
+        return b.viagem + 60;
+      case "caiu":
+        b.caiu = relogio;
+        flutuar(b, nosso ? "ai, ai, ai…" : "nocaute!", 80, 24);
+        return DERROTA.espera;
+      case "cura":
+        b.vida = e.vida;
+        flutuar(b, `+${e.pontos}`, 98, 28, "#b8ff8a");
+        return 260;
+      case "poder":
+        comecarMovimento(b, "poder");
+        faixa = { texto: `${HEROIS[b.peca.especie].poder}!`, desde: relogio, cor: nosso ? "#ffd34d" : "#ff9b88" };
+        area = { casas: e.casas, desde: relogio + 100 };
+        treme = relogio + 200;
+        return 850;
+      case "empurrado":
+        chegar(b);
+        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: [e.casa], partiu: relogio, viagem: 220, voa: false });
+        comecarMovimento(b, "apanhar");
+        return 280;
+      case "efeito":
+        if (e.efeito === "casulo") b.casulo = true;
+        else if (e.efeito === "uivo") b.uivo = true;
+        else b.pausa = e.efeito;
+        return 90;
+      case "perdeuVez":
+        b.pausa = null;
+        flutuar(b, PERDEU_A_VEZ[e.motivo], 90, 21, "#ffe27a");
+        comecarMovimento(b, e.motivo === "mel" ? "festa" : "tonto");
+        daqui(1_080, () => descansar(b));
+        if (e.motivo === "mel") {
+          const longeDele = (casa: number) => Math.hypot(lugar(casa).x - b.x, lugar(casa).y - b.y);
+          const pote = [...mel].sort((a, c) => longeDele(a) - longeDele(c))[0];
+          mel = mel.filter((casa) => casa !== pote);
+        }
+        return 1_140;
     }
   }
 
-  /** Leva o evento até `k` (0 a 1). */
-  function andarEvento(k: number): void {
-    const { e, de } = atual!;
-    const b = "peca" in e ? bonecos.get(e.peca) : undefined;
-    if (e.tipo === "anda" && b) {
-      const total = e.caminho.length;
-      const i = Math.min(total - 1, Math.floor(k * total));
-      const f = k >= 1 ? 1 : k * total - i;
-      const antes = i === 0 ? de : lugar(e.caminho[i - 1]!);
-      const ate = lugar(e.caminho[i]!);
-      if (Math.abs(ate.x - antes.x) > 4 && !e.voando) b.virado = ate.x < antes.x;
-      b.x = antes.x + (ate.x - antes.x) * f;
-      b.y = antes.y + (ate.y - antes.y) * f;
-      if (k >= 1) {
-        b.casa = e.caminho[total - 1]!;
-        b.virado = b.peca.time === "inimigo";
-      } else if (f > 0.5) b.casa = e.caminho[i]!;
-    }
-    if (e.tipo === "empurrado" && b) {
-      const ate = lugar(e.casa);
-      b.x = de.x + (ate.x - de.x) * k;
-      b.y = de.y + (ate.y - de.y) * k;
-      if (k >= 1) b.casa = e.casa;
-    }
-    if (e.tipo === "golpe" && !atual!.bateu && k >= 0.42) {
-      atual!.bateu = true;
-      const alvo = bonecos.get(e.alvo);
-      if (b) b.uivo = false;
-      if (!alvo) return;
-      alvo.vida = e.vida;
-      alvo.apanhou = relogio;
-      if (e.motivos.includes("casulo")) {
-        alvo.casulo = false;
-        flutuar(alvo, "fofo!", "#fffdf4");
-      } else flutuar(alvo, `${e.dano}`, alvo.peca.time === "jogador" ? "#ffb0a0" : "#ffe27a", e.motivos.some((m) => m === "fregues" || m === "costas" || m === "abraco" || m === "voo" || m === "investida"));
-    }
-  }
-
-  function tocarFila(dt: number): void {
+  function passarTempo(dt: number): void {
     relogio += dt * vel;
-    for (;;) {
-      if (!atual) {
-        const proximo = fila.shift();
-        if (!proximo) {
-          const pronto = avisar;
-          avisar = null;
-          pronto?.();
-          return;
-        }
-        comecar(proximo);
-      }
-      const dura = duracao(atual!.e);
-      const k = Math.min(1, (relogio - atual!.desde) / dura);
-      andarEvento(k);
-      if (k < 1) return;
-      atual = null;
+    const prontos = agenda.filter((a) => a.em <= relogio);
+    if (prontos.length) {
+      agenda = agenda.filter((a) => a.em > relogio);
+      for (const a of prontos) a.fazer();
     }
-  }
-
-  // ── Chão ──
-
-  function hexagono(g: CanvasRenderingContext2D, v: Vista, casa: number, raio: number, sobe = 0): void {
-    const c = lugar(casa);
-    g.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i + Math.PI / 6;
-      const p = paraTela(v, c.x + Math.cos(a) * raio, c.y + Math.sin(a) * raio * ACHATA);
-      g.lineTo(p.x, p.y - sobe * v.escala);
+    if (relogio < livreEm) return;
+    const proximo = fila.shift();
+    if (proximo) livreEm = relogio + comecar(proximo);
+    else if (avisar) {
+      const pronto = avisar;
+      avisar = null;
+      pronto();
     }
-    g.closePath();
-  }
-
-  function pintarChao(v: Vista, w: number, h: number, densidade: number): HTMLCanvasElement {
-    const im = document.createElement("canvas");
-    im.width = Math.round(w * densidade);
-    im.height = Math.round(h * densidade);
-    const g = im.getContext("2d")!;
-    const c = tintas(false);
-    const e = v.escala;
-    g.scale(densidade, densidade);
-    const fundo = g.createLinearGradient(0, 0, 0, h);
-    fundo.addColorStop(0, c.grama[1]!);
-    fundo.addColorStop(1, c.grama[2]!);
-    g.fillStyle = fundo;
-    g.fillRect(0, 0, w, h);
-    pinceladas(g, 0, 0, w, h, Math.round((w * h) / 520), c.grama, 11, 8, 0.32);
-
-    // O barranco embaixo do campo.
-    g.fillStyle = "#4a2f1a";
-    for (let casa = 0; casa < CASAS; casa++) {
-      hexagono(g, v, casa, RAIO + 4, -9);
-      g.fill();
-    }
-    for (let casa = 0; casa < CASAS; casa++) {
-      const alto = altoDe(casa);
-      const lama = terra.lama.includes(casa);
-      const r = sorteio(casa * 13 + 5);
-      if (alto) {
-        g.fillStyle = "#6f6355";
-        for (let s = -4; s < alto; s += 2) {
-          hexagono(g, v, casa, RAIO - 1, s);
-          g.fill();
-        }
-      }
-      hexagono(g, v, casa, RAIO - 1, alto);
-      g.fillStyle = lama ? "#7d5c3c" : alto ? "#c3d982" : terra.mata.includes(casa) ? "#5f9440" : ["#8cc04a", "#93c651", "#86b946"][Math.floor(r() * 3)]!;
-      g.fill();
-      if (casaDoJogador(terra, casa)) {
-        g.fillStyle = "#3b7dd866";
-        g.fill();
-      }
-      g.strokeStyle = "#2c4a1855";
-      g.lineWidth = Math.max(1, 2.4 * e);
-      g.stroke();
-      const p = lugar(casa);
-      const t = paraTela(v, p.x, p.y);
-      const y = t.y - alto * e;
-      if (lama) for (let i = 0; i < 3; i++) {
-        g.beginPath();
-        g.ellipse(t.x + (r() - 0.5) * 44 * e, y + (r() - 0.5) * 34 * e, 13 * e, 6 * e, 0, 0, Math.PI * 2);
-        g.fillStyle = i ? "#5c412a" : "#a9c3b8";
-        g.fill();
-      } else if (!terra.pedra.includes(casa) && r() > 0.45) tufo(g, t.x + (r() - 0.5) * 46 * e, y + (r() - 0.3) * 30 * e, 0.9 * e, c, casa);
-    }
-    return im;
-  }
-
-  /** Pedra, mata e mel ficam na mesma fila de profundidade dos bichos. */
-  function enfeites(g: CanvasRenderingContext2D, v: Vista): Array<{ y: number; pintar(): void }> {
-    const c = tintas(false);
-    const e = v.escala;
-    const em = (casa: number) => {
-      const p = lugar(casa);
-      const t = paraTela(v, p.x, p.y);
-      return { x: t.x, y: t.y - altoDe(casa) * e };
-    };
-    return [
-      ...terra.pedra.map((casa) => ({ ...em(casa), pintar: (x: number, y: number) => {
-        rocha(g, x - 6 * e, y + 14 * e, 2.5 * e, c, casa);
-        rocha(g, x + 22 * e, y + 20 * e, 1.3 * e, c, casa + 1);
-      } })),
-      ...terra.mata.map((casa) => ({ ...em(casa), fundo: true, pintar: (x: number, y: number) => {
-        pinheiro(g, x - 24 * e, y - 12 * e, 0.62 * e, c, casa);
-        pinheiro(g, x + 25 * e, y - 9 * e, 0.55 * e, c, casa + 1);
-      } })),
-      ...mel.map((casa) => ({ ...em(casa), pintar: (x: number, y: number) => poteDeMel(g, x + 18 * e, y + 14 * e, 11 * e) })),
-    ].map((i) => ({ y: i.y - ("fundo" in i ? 12 * e : 0), pintar: () => i.pintar(i.x, i.y) }));
   }
 
   // ── Bichos ──
 
-  function pose(b: Boneco): { quadro: QuadroId; m: Movimento; alfa: number; pulo: number } {
-    const id = b.peca.especie;
-    const semente = b.peca.capitao ? 7 : id.length;
-    const e = atual?.e;
-    const k = atual ? Math.min(1, (relogio - atual.desde) / duracao(atual.e)) : 0;
-    const meu = e && "peca" in e && e.peca === b.peca.id;
-    if (b.caiu !== null) {
-      const q = Math.min(1, (relogio - b.caiu) / 1_100);
-      const { alfa, ...m } = cair(q);
-      return { quadro: "tonto", m, alfa, pulo: 0 };
-    }
-    if (venceu !== null) {
-      return venceu === (b.peca.time === "jogador")
-        ? { quadro: "festa", m: festejar(id, relogio, semente), alfa: 1, pulo: 0 }
-        : { quadro: "tonto", m: balancar(relogio, semente), alfa: 1, pulo: 0 };
-    }
-    if (meu && e.tipo === "anda") {
-      return e.voando
-        ? { quadro: "poder", m: PARADO, alfa: 1, pulo: Math.sin(k * Math.PI) * 90 }
-        : { quadro: "correndo", m: andar(id, k * e.caminho.length * 0.9), alfa: 1, pulo: 0 };
-    }
-    if (meu && e.tipo === "golpe") return { quadro: k < 0.5 ? "golpe" : "golpe2", m: golpear(id, k), alfa: 1, pulo: 0 };
-    if (meu && e.tipo === "poder") return { quadro: "poder", m: festejar(id, relogio, semente), alfa: 1, pulo: 0 };
-    const levou = (relogio - b.apanhou) / VISUAL.batalha.trancoMs;
-    if (levou < 1) return { quadro: "defesa", m: apanhar(1 - levou), alfa: 1, pulo: 0 };
-    if (b.pausa) return { quadro: "tonto", m: balancar(relogio, semente), alfa: 1, pulo: 0 };
-    return { quadro: "parado", m: respirar(id, relogio, semente), alfa: 1, pulo: 0 };
-  }
-
-  function pintarBoneco(q: Tique, v: Vista, b: Boneco): void {
+  function pintarBoneco(q: Tique, b: Boneco, porCima: Array<() => void>): void {
     const g = q.ctx;
-    const e = v.escala;
-    const p = pose(b);
-    if (p.alfa <= 0) return;
-    const chaoDele = paraTela(v, b.x, b.y);
-    const x = chaoDele.x;
-    const y = chaoDele.y + 12 * e - altoDe(b.casa) * e;
-    const altura = SPRITES[b.peca.especie].tamanho * TAMANHO * e;
-    const meu = b.peca.time === "jogador";
-    const m = q.calmo ? PARADO : p.m;
-    // Peão embaixo do pé: a cor diz de que lado ele está.
-    g.beginPath();
-    g.ellipse(x, y + 2 * e, 30 * e, 12 * e, 0, 0, Math.PI * 2);
-    g.fillStyle = meu ? "#4d93e8" : "#e05a45";
-    g.globalAlpha = p.alfa;
-    g.fill();
-    g.lineWidth = Math.max(1.5, 3 * e);
-    g.strokeStyle = vez === b.peca.id ? "#fff3a0" : b.peca.capitao ? "#ffd34d" : VISUAL.tinta;
-    g.stroke();
-    g.globalAlpha = 1;
-    sombra(g, x, y + 2 * e, 22 * e, 7 * e, 0.35 * p.alfa);
-    const lado = b.virado ? -1 : 1;
-    desenharBicho(g, b.peca.especie, p.quadro, x + m.dx * altura * lado, y + m.dy * altura - p.pulo * e, {
-      altura, densidade: q.densidade, virado: b.virado, angulo: m.angulo * lado, esticaX: m.esticaX, esticaY: m.esticaY,
-      curva: m.curva, pernas: m.pernas, alfa: p.alfa, clarao: Math.max(0, 0.7 - (relogio - b.apanhou) / 160),
-    });
-    if (b.caiu !== null) return;
+    const id = b.peca.especie;
+    const nosso = b.peca.time === "jogador";
+    const altura = ALTURA[id];
+    const passou = relogio - b.desde;
+    let { x, y } = b;
+    let pulo = 0;
+    if (b.caminho.length) {
+      const k = Math.min(1, (relogio - b.partiu) / b.viagem);
+      const i = Math.min(b.caminho.length - 1, Math.floor(k * b.caminho.length));
+      const f = k * b.caminho.length - i;
+      const antes = i ? lugar(b.caminho[i - 1]!) : b.de;
+      const depois = lugar(b.caminho[i]!);
+      x = b.x = antes.x + (depois.x - antes.x) * f;
+      y = b.y = antes.y + (depois.y - antes.y) * f;
+      if (b.voa) pulo = Math.sin(f * Math.PI) * 150;
+      if (Math.abs(depois.x - antes.x) > 4 && b.faz === "andar") b.virado = depois.x < antes.x;
+      if (k >= 1) {
+        b.caminho = [];
+        b.virado = !nosso;
+        if (b.faz === "andar") descansar(b);
+      }
+    }
+
+    if (b.caiu !== null) return pintarTombo(q, b, porCima);
+
+    let faz = b.faz;
+    let t = relogio - b.desde;
+    if (!["parado", "andar", "festa", "tonto", "defesa"].includes(faz) && passou > duraMovimento(id, faz)) {
+      if (faz === "guarda") comecarMovimento(b, "defesa");
+      else descansar(b);
+      faz = b.faz;
+      t = relogio - b.desde;
+    }
+    if (faz === "defesa" && !guarda(b)) descansar(b);
+    if (faz === "parado" && b.pausa === "tonto") faz = "tonto";
+    let quadro = q.calmo && faz !== "bater" ? 0 : quadroEm(id, faz, t);
+    let clarao = 0;
+    if (faz === "bater") {
+      const k = avancoDoGolpe(id, t);
+      x += b.investe.x * k;
+      y += b.investe.y * k;
+    }
+    if (faz === "apanhar") {
+      clarao = Math.max(0, 0.5 - t / 200);
+      x += (b.virado ? 1 : -1) * 9 * Math.sin(Math.min(1, t / 240) * Math.PI);
+      if (guarda(b)) [faz, quadro] = ["defesa", 0];
+    }
+    // Primeiro passo e parada: quadros de passagem entre ficar em pé e correr.
+    if (faz === "andar" && !b.voa && !q.calmo) {
+      const falta = b.viagem - (relogio - b.partiu);
+      const beira = Math.min(t, falta);
+      if (beira < 80) [faz, quadro] = ["chega", quadroEm(id, "chega", Math.max(0, beira))];
+    }
+
+    peao(g, b.x, b.y, nosso, b.peca.capitao, vez === b.peca.id && !arrumando ? relogio : null);
+    pintarHeroi(g, id, faz, quadro, x, y + 4 - pulo, altura, { virado: b.virado, clarao, densidade: escala });
     if (b.casulo) {
       g.beginPath();
-      g.ellipse(x, y - altura * 0.42, altura * 0.52, altura * 0.58, 0, 0, Math.PI * 2);
-      g.fillStyle = "#ffffff4d";
+      g.ellipse(x, y - altura * 0.42, altura * 0.56, altura * 0.6, 0, 0, Math.PI * 2);
+      g.fillStyle = "#ffffff55";
       g.fill();
       g.strokeStyle = "#fffdf4";
-      g.lineWidth = Math.max(1.5, 3.5 * e);
-      g.setLineDash([9 * e, 6 * e]);
+      g.lineWidth = 5;
+      g.setLineDash([14, 8]);
       g.stroke();
       g.setLineDash([]);
     }
-    if (venceu !== null) return;
-    // Vida: a barra nunca fica menor que o dedo lê.
-    const w = Math.max(26, 50 * e);
-    const h = Math.max(5, 8 * e);
-    const topo = y - altura - h - 5 * e;
-    g.fillStyle = VISUAL.tinta;
-    g.beginPath();
-    g.roundRect(x - w / 2 - 1.5, topo - 1.5, w + 3, h + 3, h / 2 + 1.5);
-    g.fill();
-    const parte = Math.max(0, b.vida / b.peca.vidaMax);
-    if (parte > 0) {
-      g.fillStyle = meu ? "#7bcf46" : "#ef6a54";
-      g.beginPath();
-      g.roundRect(x - w / 2, topo, w * parte, h, h / 2);
-      g.fill();
-    }
-    if (b.peca.capitao) estrela(g, x, topo - 9 * Math.max(0.7, e), 8 * Math.max(0.8, e), "#ffd34d");
-    if (b.pausa || b.uivo) letreiro(g, b.pausa ? NOME_DA_PAUSA[b.pausa] : "auu!", x, topo - (b.peca.capitao ? 26 : 11) * Math.max(0.75, e), Math.max(11, 15 * e), "#ffe27a");
+    if (!acabou) porCima.push(() => pintarPlaca(g, b, x));
   }
 
-  function seta(g: CanvasRenderingContext2D, v: Vista, s: Seta): void {
+  /** Barra de vida, coroa do capitão e o que está acontecendo com ele. */
+  function pintarPlaca(g: CanvasRenderingContext2D, b: Boneco, x: number): void {
+    const largo = 62 * Math.min(1.25, letra);
+    const alto = 11 * letra;
+    const topo = b.y - ALTURA[b.peca.especie] - 18 - (b.peca.especie === "lobo" ? 14 : 0);
+    g.beginPath();
+    g.roundRect(x - largo / 2, topo, largo, alto, 5);
+    g.fillStyle = VISUAL.tinta;
+    g.fill();
+    const parte = b.vida / b.peca.vidaMax;
+    if (parte > 0) {
+      g.beginPath();
+      g.roundRect(x - largo / 2 + 2, topo + 2, (largo - 4) * Math.min(1, parte), alto - 4, 4);
+      g.fillStyle = b.peca.time === "jogador" ? "#7bcf46" : "#ef6a54";
+      g.fill();
+    }
+    if (b.peca.capitao) {
+      g.save();
+      g.translate(x, topo - 12);
+      g.beginPath();
+      for (const [px, py] of [[-15, 8], [-17, -9], [-7, -1], [0, -13], [7, -1], [17, -9], [15, 8]] as const) g.lineTo(px, py);
+      g.closePath();
+      g.fillStyle = "#ffd34d";
+      g.fill();
+      g.strokeStyle = VISUAL.tinta;
+      g.lineWidth = 3;
+      g.stroke();
+      g.restore();
+    }
+    if (b.pausa || b.uivo) letreiro(g, b.pausa ? NOME_DA_PAUSA[b.pausa] : "auu!", x, topo - (b.peca.capitao ? 38 : 14), 19 * letra, b.pausa ? "#ffe27a" : "#ffb0a0");
+  }
+
+  /** Os efeitos ficam por cima de todo mundo, para nunca sumirem no aperto. */
+  function pintarTombo(q: Tique, b: Boneco, porCima: Array<() => void>): void {
+    const g = q.ctx;
+    const id = b.peca.especie;
+    const { x, y } = b;
+    const passou = relogio - b.caiu!;
+    // Quem está no chão quando a luta acaba fica para a foto.
+    if (!acabou && passou >= DERROTA.fim) b.sumiu = true;
+    if (b.sumiu) return;
+    const t = acabou ? Math.min(passou, DERROTA.some - 100) : passou;
+    const girando = q.calmo ? 1_400 : passou;
+    const alfa = Math.max(0, 1 - Math.max(0, t - DERROTA.some) / 260);
+    const caindo = duraMovimento(id, "cair") - 90;
+    const cabeca = cabecaDoTonto(id);
+    const cx = x + cabeca.x * (b.virado ? -1 : 1);
+    const cy = y + 4 + cabeca.y;
+    if (alfa > 0) {
+      sombra(g, x, y + 4, 44, 14, 0.3 * alfa);
+      g.save();
+      g.globalAlpha = alfa;
+      carrossel(g, id, cx, cy, girando, false, 1.2);
+      bandeirinha(g, x, y + 4, girando, b.virado, 1.1);
+      g.restore();
+      const cai = passou < caindo;
+      pintarHeroi(g, id, cai ? "cair" : "tonto", cai ? quadroEm(id, "cair", passou + 90) : q.calmo ? 0 : quadroEm(id, "tonto", passou - caindo), x, y + 4, ALTURA[id], {
+        virado: b.virado, alfa, densidade: escala,
+      });
+    }
+    porCima.push(() => {
+      g.save();
+      g.globalAlpha = alfa;
+      galo(g, cx, cy, girando, b.virado, 1.15);
+      carrossel(g, id, cx, cy, girando, true, 1.2);
+      g.restore();
+      nuvemDeSaida(g, x, y, t);
+    });
+  }
+
+  // ── Por cima do campo ──
+
+  function pintarSeta(g: CanvasRenderingContext2D, s: Seta, sozinha: boolean): void {
     const a = lugar(s.de);
     const b = lugar(s.para);
-    const de = paraTela(v, a.x, a.y);
-    const para = paraTela(v, b.x, b.y);
-    const e = v.escala;
-    const mx = (de.x + para.x) / 2;
-    const my = Math.min(de.y, para.y) - 34 * e;
-    const ang = Math.atan2(para.y - my, para.x - mx);
-    const fim = { x: para.x - Math.cos(ang) * 24 * e, y: para.y - Math.sin(ang) * 24 * e };
+    const de = { x: a.x - 8, y: a.y - 56 };
+    const ate = { x: b.x + 14, y: b.y - 62 };
+    const mx = (de.x + ate.x) / 2;
+    const my = Math.min(de.y, ate.y) - 46;
+    const giro = Math.atan2(ate.y - my, ate.x - mx);
+    const forca = sozinha ? 1 : s.bate ? 0.85 : 0.6;
     g.save();
     g.lineCap = "round";
-    g.globalAlpha = s.bate ? 0.95 : 0.6;
-    for (const [cor, l] of [["#2a180d", 8], ["#ff7a5c", 4.5]] as const) {
-      if (l < 8) {
-        g.setLineDash([9 * e, 9 * e]);
-        g.lineDashOffset = -relogio / 40;
-      }
+    for (const [cor, l] of [[VISUAL.tinta, 11], ["#ff6a52", 6]] as const) {
+      const contorno = l === 11;
+      g.setLineDash(contorno ? [] : [12, 11]);
+      g.lineDashOffset = -relogio / 30;
+      g.globalAlpha = contorno ? forca * 0.55 : forca;
       g.strokeStyle = cor;
-      g.lineWidth = Math.max(l / 3, l * e);
+      g.lineWidth = l;
       g.beginPath();
-      g.moveTo(de.x, de.y - 10 * e);
-      g.quadraticCurveTo(mx, my, fim.x, fim.y);
+      g.moveTo(de.x, de.y);
+      g.quadraticCurveTo(mx, my, ate.x - Math.cos(giro) * 26, ate.y - Math.sin(giro) * 26);
       g.stroke();
     }
     g.setLineDash([]);
-    g.translate(fim.x, fim.y);
-    g.rotate(ang);
-    const t = Math.max(7, 15 * e);
+    g.translate(ate.x, ate.y);
+    g.rotate(giro);
     g.beginPath();
-    g.moveTo(t, 0);
-    g.lineTo(-t * 0.6, -t * 0.7);
-    g.lineTo(-t * 0.6, t * 0.7);
+    g.moveTo(0, 0);
+    g.lineTo(-30, -15);
+    g.lineTo(-30, 15);
     g.closePath();
-    g.fillStyle = "#ff7a5c";
+    g.fillStyle = "#ff6a52";
     g.fill();
-    g.strokeStyle = "#2a180d";
-    g.lineWidth = 1.5;
+    g.strokeStyle = VISUAL.tinta;
+    g.lineWidth = 3;
     g.stroke();
     g.restore();
   }
 
-  /** A flecha da coruja: aparece só no golpe de longe. */
-  function flecha(g: CanvasRenderingContext2D, v: Vista): void {
-    if (atual?.e.tipo !== "golpe" || !atual.e.deLonge) return;
-    const k = (relogio - atual.desde) / DURA.golpe / 0.42;
-    const de = bonecos.get(atual.e.peca);
-    const para = bonecos.get(atual.e.alvo);
-    if (!de || !para || k <= 0.35 || k > 1) return;
-    const f = (k - 0.35) / 0.65;
-    const a = paraTela(v, de.x, de.y - 24);
-    const b = paraTela(v, para.x, para.y - 24);
-    const x = a.x + (b.x - a.x) * f;
-    const y = a.y + (b.y - a.y) * f - Math.sin(f * Math.PI) * 26 * v.escala;
-    const ang = Math.atan2(b.y - a.y, b.x - a.x);
-    g.save();
-    g.translate(x, y);
-    g.rotate(ang);
-    g.lineCap = "round";
-    for (const [cor, l] of [["#2a180d", 6], ["#f3dca6", 3]] as const) {
-      g.strokeStyle = cor;
-      g.lineWidth = Math.max(l / 3, l * v.escala);
+  function pintarFlechas(g: CanvasRenderingContext2D): void {
+    flechas = flechas.filter((f) => relogio < f.desde + f.dura);
+    for (const f of flechas) {
+      const k = (relogio - f.desde) / f.dura;
+      if (k < 0) continue;
+      g.save();
+      g.translate(f.de.x + (f.ate.x - f.de.x) * k, f.de.y + (f.ate.y - f.de.y) * k - Math.sin(k * Math.PI) * 50);
+      g.rotate(Math.atan2(f.ate.y - f.de.y - Math.cos(k * Math.PI) * 150, f.ate.x - f.de.x));
+      g.lineCap = "round";
+      for (const [cor, l] of [[VISUAL.tinta, 8], ["#e9d3a4", 4]] as const) {
+        g.strokeStyle = cor;
+        g.lineWidth = l;
+        g.beginPath();
+        g.moveTo(-26, 0);
+        g.lineTo(12, 0);
+        g.stroke();
+      }
       g.beginPath();
-      g.moveTo(-16 * v.escala, 0);
-      g.lineTo(12 * v.escala, 0);
+      g.moveTo(22, 0);
+      g.lineTo(6, -8);
+      g.lineTo(6, 8);
+      g.closePath();
+      g.fillStyle = "#dfe6ee";
+      g.fill();
+      g.strokeStyle = VISUAL.tinta;
+      g.lineWidth = 2.5;
       g.stroke();
+      g.restore();
     }
-    g.restore();
   }
 
-  const palco = criarPalco(canvas, {
-    aoTocar(x, y) {
-      const casa = vista && casaNoPonto(paraMundo(vista, x, y));
-      if (casa !== null) o.aoTocar?.(casa);
-    },
-    temAlgo: (x, y) => Boolean(o.aoTocar && vista && casaNoPonto(paraMundo(vista, x, y)) !== null),
-    desenhar(q) {
-      tocarFila(q.dt);
-      const { ctx: g, largura, altura } = q;
-      const v = encaixar(largura, altura, { mundo: MUNDO, folga: { cima: 58, baixo: 14, lados: 6 }, podeGirar: true });
-      vista = v;
-      const chave = `${largura}x${altura}x${q.densidade}`;
-      if (chao?.chave !== chave) chao = { imagem: pintarChao(v, largura, altura, q.densidade), chave };
-      g.drawImage(chao.imagem, 0, 0, largura, altura);
-
-      const pintarCasas = (casas: readonly number[], cor: string, traco = 0) => {
-        for (const casa of casas) {
-          hexagono(g, v, casa, RAIO - 5, altoDe(casa));
-          if (traco) {
-            g.strokeStyle = cor;
-            g.lineWidth = Math.max(2, traco * v.escala);
-            g.stroke();
-          } else {
-            g.fillStyle = cor;
-            g.fill();
-          }
-        }
-      };
-      if (arrumando.alcance) pintarCasas(arrumando.alcance, "#fff6b04d");
-      if (arrumando.escolhida != null) pintarCasas([arrumando.escolhida], "#ffe066", 6);
-      if (area && relogio - area.desde < DURA.poder) {
-        const k = (relogio - area.desde) / DURA.poder;
-        pintarCasas(area.casas, `rgba(255, 224, 102, ${0.55 * (1 - k)})`);
+  function pintarCasas(g: CanvasRenderingContext2D, casas: readonly number[], cor: string, traco = 0): void {
+    for (const casa of casas) {
+      const { x, y } = lugar(casa);
+      hexagono(g, x, y, RAIO - 5);
+      if (traco) {
+        g.strokeStyle = cor;
+        g.lineWidth = traco;
+        g.stroke();
+      } else {
+        g.fillStyle = cor;
+        g.fill();
       }
+    }
+  }
 
-      const camadas = [
-        ...enfeites(g, v),
-        ...[...bonecos.values()].map((b) => ({ y: paraTela(v, b.x, b.y).y + 6, pintar: () => pintarBoneco(q, v, b) })),
-      ].sort((a, b) => a.y - b.y);
-      for (const c of camadas) c.pintar();
-      for (const s of arrumando.setas ?? []) seta(g, v, s);
-      flecha(g, v);
+  /** No celular o campo é mais largo que a tela: a vista acompanha quem está agindo. */
+  function seguir(calmo: boolean): void {
+    const caixa = o.rolagem;
+    if (!caixa || arrumando || performance.now() - mexeu < 2_500) return;
+    const sobra = caixa.scrollWidth - caixa.clientWidth;
+    const b = vez ? bonecos.get(vez) : undefined;
+    if (sobra < 4 || !b) return;
+    const alvo = b.alvo ? bonecos.get(b.alvo) : undefined;
+    const meio = alvo ? (b.x + alvo.x) / 2 : b.x;
+    const quer = Math.min(sobra, Math.max(0, (meio / W) * caixa.scrollWidth - caixa.clientWidth / 2));
+    const falta = quer - caixa.scrollLeft;
+    if (Math.abs(falta) > 2) caixa.scrollLeft += calmo ? falta : falta > 0 ? Math.ceil(falta * 0.12) : Math.floor(falta * 0.12);
+  }
+  const segurou = () => { mexeu = performance.now(); };
+  o.rolagem?.addEventListener("pointerdown", segurou);
+  o.rolagem?.addEventListener("wheel", segurou, { passive: true });
 
-      numeros = numeros.filter((n) => relogio - n.desde < 950);
-      for (const n of numeros) {
-        const k = (relogio - n.desde) / 950;
-        const p = paraTela(v, n.x, n.y);
-        g.globalAlpha = Math.min(1, (1 - k) * 2.5);
-        letreiro(g, n.texto, p.x, p.y - (58 + 34 * k) * v.escala, (n.grande ? 32 : 23) * Math.max(0.72, v.escala), n.cor);
+  function desenhar(q: Tique): void {
+    passarTempo(q.dt);
+    const g = q.ctx;
+    escala = canvas.width / W;
+    letra = Math.max(1, Math.min(1.7, 860 / q.largura));
+    const chave = `${canvas.width}`;
+    if (chao?.chave !== chave) chao = { imagem: pintarCampo(terra, terreno, canvas.width), chave };
+    g.setTransform(escala, 0, 0, escala, 0, 0);
+    if (treme > relogio && !q.calmo) g.translate(Math.sin(relogio) * 4, Math.cos(relogio * 1.3) * 3);
+    g.drawImage(chao.imagem, 0, 0, W, H);
+    bandeirasDosLados(g, q.calmo ? 0 : q.t);
+
+    if (arrumando) {
+      if (arrumando.porNoCampo) {
+        const brilho = q.calmo ? 0.26 : 0.22 + Math.sin(q.t / 260) * 0.1;
+        pintarCasas(g, TODAS_AS_CASAS.filter((c) => casaDoJogador(terra, c)), `rgba(255, 243, 160, ${brilho})`);
+      }
+      if (arrumando.alcance) pintarCasas(g, arrumando.alcance, "#ffffff3a");
+      if (arrumando.escolhida != null) pintarCasas(g, [arrumando.escolhida], "#fff3a0", 6);
+    } else {
+      const k = area ? (relogio - area.desde) / 900 : 1;
+      if (area && k >= 0 && k < 1) pintarCasas(g, area.casas, `rgba(255, 214, 77, ${0.55 * (1 - k)})`);
+      const alvo = vez ? bonecos.get(vez)?.alvo : null;
+      const mira = alvo ? bonecos.get(alvo) : undefined;
+      if (mira && mira.vida > 0) {
+        hexagono(g, mira.x, mira.y, RAIO - 5);
+        g.strokeStyle = "#ff5a43";
+        g.lineWidth = 5;
+        g.stroke();
+      }
+    }
+
+    const porCima: Array<() => void> = [];
+    const camadas = [
+      ...enfeitesDoCampo(g, terra, terreno, mel),
+      ...[...bonecos.values()].filter((b) => !b.sumiu).map((b) => ({ y: b.y, pintar: () => pintarBoneco(q, b, porCima) })),
+    ].sort((a, b) => a.y - b.y);
+    for (const c of camadas) c.pintar();
+    for (const pintar of porCima) pintar();
+    if (!q.calmo) arDoCampo(g, terreno, q.t);
+    const setas = arrumando?.setas ?? [];
+    for (const s of setas) pintarSeta(g, s, setas.length === 1);
+    pintarFlechas(g);
+
+    estouros = estouros.filter((e) => relogio - e.desde < 260);
+    for (const e of estouros) estouro(g, e.x, e.y, e.tamanho, (relogio - e.desde) / 260);
+    textos = textos.filter((n) => relogio - n.desde < 1_100);
+    for (const n of textos) {
+      const k = (relogio - n.desde) / 1_100;
+      if (k < 0) continue;
+      g.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+      letreiro(g, n.texto, n.x, n.y - k * 40, n.tamanho * letra * (k < 0.12 ? 0.7 + k * 4 : 1.15), n.cor);
+      g.globalAlpha = 1;
+    }
+    if (faixa) {
+      const k = (relogio - faixa.desde) / 1_300;
+      if (k < 1) {
+        const alto = Math.min(76, 58 * letra);
+        // No celular só um pedaço do campo aparece: o nome fica no meio do que se vê.
+        const caixa = o.rolagem;
+        const meio = caixa && caixa.scrollWidth > caixa.clientWidth + 4 ? ((caixa.scrollLeft + caixa.clientWidth / 2) / caixa.scrollWidth) * W : W / 2;
+        g.globalAlpha = Math.min(1, k * 8, (1 - k) * 5);
+        g.fillStyle = "#2a180dcc";
+        g.fillRect(0, H - alto - 8, W, alto);
+        letreiro(g, faixa.texto, meio, H - 8 - alto / 2, 30 * letra, faixa.cor);
         g.globalAlpha = 1;
       }
-      if (faixa) {
-        const k = (relogio - faixa.desde) / 1_150;
-        if (k < 1 || venceu !== null) {
-          const tam = Math.min(46, largura * 0.085);
-          g.globalAlpha = venceu !== null ? 1 : Math.min(1, k * 8, (1 - k) * 4);
-          letreiro(g, faixa.texto, largura / 2, Math.max(tam, altura * 0.11), tam, "#fff3c4");
-          g.globalAlpha = 1;
-        }
-      }
+    }
+    seguir(q.calmo);
+  }
+
+  const noCenario = (x: number, y: number) => casaNoPonto({ x: (x / canvas.clientWidth) * W, y: (y / canvas.clientHeight) * H }, terra);
+  const palco = criarPalco(canvas, {
+    aoTocar(x, y) {
+      const casa = noCenario(x, y);
+      if (casa !== null) o.aoTocar?.(casa);
     },
+    temAlgo: (x, y) => Boolean(o.aoTocar) && noCenario(x, y) !== null,
+    desenhar,
   });
 
   mostrar(inicial);
@@ -585,9 +653,44 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     velocidade(vezes) { vel = vezes; },
     destruir() {
       palco.destruir();
+      o.rolagem?.removeEventListener("pointerdown", segurou);
+      o.rolagem?.removeEventListener("wheel", segurou);
       fila = [];
       avisar?.();
       avisar = null;
     },
   };
+}
+
+/** Estrela do impacto: abre rápido e some. */
+function estouro(g: CanvasRenderingContext2D, x: number, y: number, tamanho: number, k: number): void {
+  const r = (16 + 22 * Math.sqrt(k)) * tamanho;
+  g.save();
+  g.translate(x, y);
+  g.rotate(0.3);
+  g.globalAlpha = 1 - k * k;
+  g.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const m = i % 2 ? 0.45 : i % 4 ? 0.8 : 1.1;
+    g.lineTo(Math.cos(a) * r * m, Math.sin(a) * r * m);
+  }
+  g.closePath();
+  g.fillStyle = "#fff6c9";
+  g.fill();
+  g.lineJoin = "round";
+  g.lineWidth = 3;
+  g.strokeStyle = "#ff9d2e";
+  g.stroke();
+  g.lineCap = "round";
+  g.strokeStyle = "#fffdf0";
+  g.lineWidth = 4 * (1 - k);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.3 + 0.4;
+    g.beginPath();
+    g.moveTo(Math.cos(a) * r * 1.2, Math.sin(a) * r * 1.2);
+    g.lineTo(Math.cos(a) * r * (1.35 + k * 0.5), Math.sin(a) * r * (1.35 + k * 0.5));
+    g.stroke();
+  }
+  g.restore();
 }

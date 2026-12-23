@@ -164,7 +164,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   let tela;
   if (batalha && luta) {
-    const lugar = getTerritory(jogo.game.world!, batalha.territorio).nome;
+    const { nome: lugar, terreno } = getTerritory(jogo.game.world!, batalha.territorio);
     if (fecho) {
       tela = (
         <section className="wb-cartao wb-espera" role="status">
@@ -182,6 +182,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         <LutaNoTabuleiro
           luta={luta}
           lugar={lugar}
+          terreno={terreno}
           ensinar={passo === "batalhar"}
           onMarcar={(gritos, lance) => jogo.marcar({ tipo: "luta", desde: batalha.desde, gritos, lance })}
           onEnd={(gritos) => void fechar(gritos)}
@@ -204,7 +205,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       <Relatorio
         desfecho={desfecho}
         game={jogo.game}
-        lugar={getTerritory(jogo.game.world!, desfecho.territorio).nome}
+        terra={getTerritory(jogo.game.world!, desfecho.territorio)}
         onClose={(destino) => {
           setLido(desfecho.quando);
           void agir({ tipo: "lerRelatorio" });

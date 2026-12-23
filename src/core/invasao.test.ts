@@ -5,7 +5,7 @@ import { preparoDaLuta, vagasDoBando } from "./base";
 import { copiar, readyStrength, type GameWithWorld } from "./diplomacy";
 import { ATRIBUTOS, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState } from "./game";
 import {
-  aplicarLuta, bandoSugerido, comecoDaLuta, jaAtacou, prepararBatalha, problemaDoAtaque, refazerLuta, terraDaLuta,
+  aplicarLuta, bandoSugerido, comecoDaLuta, estrelasDaLuta, jaAtacou, prepararBatalha, problemaDoAtaque, refazerLuta, terraDaLuta,
   type BatalhaPendente, type OndeLutar,
 } from "./invasao";
 import { alvoDoTutorial, jogar } from "./jogada";
@@ -221,5 +221,14 @@ describe("saves de antes do tabuleiro", () => {
       { opcoes: { gritos: -1, inimigo: { vida: 1, forca: 1 } } }, { gritos: "nenhum" }, { visto: null }]) {
       expect(velho({ battle: { ...b, ...ruim } }).battle).toBeUndefined();
     }
+  });
+});
+
+describe("estrelas do resultado", () => {
+  const conta = (venceu: boolean, rodadas: number, caiu: boolean) =>
+    estrelasDaLuta({ venceu, rodadas, bando: [{ heroi: "urso", caiu }] }).filter((e) => e.ganhou).length;
+  test("vencer, ninguém cair e ser rápido valem uma cada; quem perde não leva nenhuma", () => {
+    const limite = BALANCE.tabuleiro.rodadasDaEstrela;
+    expect([conta(true, limite, false), conta(true, limite + 1, false), conta(true, limite + 1, true), conta(false, 1, false)]).toEqual([3, 2, 1, 0]);
   });
 });

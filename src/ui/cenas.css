@@ -1,6 +1,6 @@
 /* Só o que as cenas em Canvas precisam. Botões e seções usam as classes que o jogo já tem. */
 .cena { position: relative; overflow: hidden; border: 6px solid #8a5a33; border-radius: 16px; background: #2b3a2e; box-shadow: 0 0 0 2px #2a180d, 0 10px 20px #0007; box-sizing: border-box; }
-.cena-aldeia { height: clamp(320px, 45vw, 600px); }
+.cena-aldeia { height: clamp(320px, 38vw, 500px); }
 .cena-mapa { height: clamp(340px, 60vw, 600px); }
 .cena-batalha { height: clamp(320px, 58vw, 560px); }
 

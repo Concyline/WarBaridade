@@ -51,7 +51,11 @@ const PASSOS = Object.keys(LICOES) as Array<keyof typeof LICOES>;
 /** Leva a página até um elemento. */
 export function mostrar(id: string) {
   const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(id)?.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "center" });
+  const alvo = document.getElementById(id);
+  // Escondido em outra aba da vila: abre a aba antes. Cada painel aponta para o botão dele.
+  const painel = alvo?.closest<HTMLElement>("[role=tabpanel][hidden]");
+  if (painel) document.getElementById(painel.getAttribute("aria-labelledby")!)?.click();
+  window.requestAnimationFrame(() => alvo?.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "center" }));
 }
 
 export function GuiaDoTutorial({ game, aba, ocupado, onAba, onTutorial }: {

@@ -70,6 +70,16 @@ export interface Desfecho {
   quando: string;
 }
 
+/** As três estrelas do resultado. São só orgulho: não mudam o prêmio. */
+export function estrelasDaLuta(d: Pick<Desfecho, "venceu" | "rodadas" | "bando">): Array<{ texto: string; ganhou: boolean }> {
+  const limite = BALANCE.tabuleiro.rodadasDaEstrela;
+  return [
+    { texto: "Vencer a luta", ganhou: d.venceu },
+    { texto: "Ninguém desmaiar", ganhou: d.venceu && d.bando.every((m) => !m.caiu) },
+    { texto: `Vencer em até ${limite} rodadas`, ganhou: d.venceu && d.rodadas <= limite },
+  ];
+}
+
 // ───────────────────────────── Pode lutar? ─────────────────────────────
 
 /** Por que não dá para atacar este território? null = pode atacar. */

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
-import { nivelDoHeroi, premioDaLuta, comHerois } from "../core/base";
+import { atributosDoHeroi, comHerois, nivelDoHeroi, premioDaLuta } from "../core/base";
 import type { GameWithWorld } from "../core/diplomacy";
 import { SPECIES_IDS, type SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
 import { bandoSugerido, inimigoEm, preparoEm, terraDaLuta, type LugarDoHeroi, type OndeLutar } from "../core/invasao";
 import type { Acao } from "../core/jogada";
-import { casaDoJogador, casasAoAlcance, criarLuta, emPe, escolherJogada, PLANOS, type Plano } from "../core/tabuleiro";
+import { casaDoJogador, casasAoAlcance, criarLuta, emPe, escolherJogada, pecaEm, PLANOS, TODAS_AS_CASAS, type Plano } from "../core/tabuleiro";
 import { getAi, getTerritory, JOGADOR, pactBetween } from "../core/world";
 import { Custo } from "./Icone";
-import { RetratoDoBicho } from "./RetratoDoBicho";
+import { Rosto } from "./Rosto";
 import { TERRENOS } from "./textos";
 import "./cenas.css";
 import "./jogo.css";
@@ -37,6 +37,8 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
   const preparo = useMemo(() => preparoEm(mundo, onde), [mundo, onde]);
   const [bando, setBando] = useState<LugarDoHeroi[]>(() => bandoSugerido(mundo, terra, preparo.vagas));
   const [escolhido, setEscolhido] = useState<SpeciesId | null>(null);
+  /** Inimigo que a pessoa tocou para espiar. */
+  const [espiado, setEspiado] = useState<string | null>(null);
 
   const luta = useMemo(
     () => criarLuta(terra, bando.map((m) => ({ ...m, reforco: preparo.reforcos[m.heroi] })), preparo.opcoes),
@@ -47,32 +49,47 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
   const chefe = contra === null ? null : getAi(mundo.world, contra);
   const { herois } = comHerois(mundo);
   const meu = bando.find((m) => m.heroi === escolhido);
+  const inimigo = luta.pecas.find((p) => p.id === espiado);
+  const alvoDele = inimigo && escolherJogada(luta, inimigo)?.alvo;
   const surpresa = onde.marcha === null && chefe && pactBetween(mundo.world, chefe.id, JOGADOR)?.tipo !== "guerra";
+  const cheio = bando.length >= preparo.vagas;
 
-  const livres = Array.from({ length: 77 }, (_, casa) => casa)
-    .filter((casa) => casaDoJogador(terra, casa) && !bando.some((m) => m.casa === casa));
+  const escolher = (heroi: SpeciesId | null) => {
+    setEscolhido(heroi);
+    setEspiado(null);
+  };
 
   function chamar(heroi: SpeciesId, casa = bandoSugerido(mundo, terra, SPECIES_IDS.length).find((m) => m.heroi === heroi)!.casa) {
-    const lugar = livres.includes(casa) ? casa : livres[0]!;
-    setBando([...bando, { heroi, casa: lugar, plano: heroi === "lobo" ? "flanquear" : "avancar" }]);
-    setEscolhido(heroi);
+    const livres = TODAS_AS_CASAS.filter((c) => casaDoJogador(terra, c) && !bando.some((m) => m.casa === c));
+    setBando([...bando, { heroi, casa: livres.includes(casa) ? casa : livres[0]!, plano: heroi === "lobo" ? "flanquear" : "avancar" }]);
+    escolher(heroi);
   }
 
   function tocar(casa: number) {
+    const peca = pecaEm(luta, casa);
+    if (peca?.time === "inimigo") {
+      setEscolhido(null);
+      return setEspiado(peca.id === espiado ? null : peca.id);
+    }
     const dono = bando.find((m) => m.casa === casa);
-    if (dono) return setEscolhido(dono.heroi === escolhido ? null : dono.heroi);
+    // Tocar num amigo com outro já escolhido troca os dois de lugar.
+    if (dono && meu && dono !== meu) return setBando(bando.map((m) => (m === dono ? { ...m, casa: meu.casa } : m === meu ? { ...m, casa } : m)));
+    if (dono) return escolher(dono.heroi === escolhido ? null : dono.heroi);
     if (!escolhido || !casaDoJogador(terra, casa)) return;
-    if (meu) setBando(bando.map((m) => (m.heroi === escolhido ? { ...m, casa } : m)));
-    else if (bando.length < preparo.vagas) chamar(escolhido, casa);
+    if (meu) setBando(bando.map((m) => (m === meu ? { ...m, casa } : m)));
+    else if (!cheio) chamar(escolhido, casa);
   }
 
   const canvas = useRef<HTMLCanvasElement>(null);
+  const caixa = useRef<HTMLDivElement>(null);
   const cena = useRef<CenaTabuleiro | null>(null);
-  const primeira = useRef(luta);
+  const primeira = useRef({ luta, terreno: t.terreno });
   const aoTocar = useRef(tocar);
   useEffect(() => { aoTocar.current = tocar; });
   useEffect(() => {
-    const nova = criarCenaTabuleiro(canvas.current!, primeira.current, { aoTocar: (casa) => aoTocar.current(casa) });
+    const nova = criarCenaTabuleiro(canvas.current!, primeira.current.luta, {
+      terreno: primeira.current.terreno, rolagem: caixa.current, aoTocar: (casa) => aoTocar.current(casa),
+    });
     cena.current = nova;
     return () => {
       nova.destruir();
@@ -80,90 +97,128 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
     };
   }, []);
   useEffect(() => {
-    const peca = luta.pecas.find((p) => p.time === "jogador" && p.especie === escolhido);
+    const peca = luta.pecas.find((p) => (espiado ? p.id === espiado : p.time === "jogador" && p.especie === escolhido));
     cena.current?.mostrar(luta, {
       setas: emPe(luta, "inimigo").flatMap((p) => {
-        const j = escolherJogada(luta, p);
+        const j = espiado && espiado !== p.id ? null : escolherJogada(luta, p);
         return j ? [{ de: p.casa, para: j.alvo.casa, bate: j.bate }] : [];
       }),
       escolhida: peca?.casa ?? null,
       alcance: peca ? [...casasAoAlcance(luta, peca).keys()] : [],
+      porNoCampo: escolhido !== null,
     });
-  }, [luta, escolhido]);
+  }, [luta, escolhido, espiado]);
+
+  // A tela cobre o jogo inteiro: a página de trás não rola junto.
+  useEffect(() => {
+    document.documentElement.classList.add("wb-tela-cheia");
+    return () => document.documentElement.classList.remove("wb-tela-cheia");
+  }, []);
+
+  const botaoDeLutar = (
+    <button
+      type="button" id="lutar" className="wb-btn forte grande" disabled={ocupado || bando.length === 0}
+      onClick={() => void onBattle(onde.marcha === null
+        ? { tipo: "atacar", territorio: onde.territorio, bando }
+        : { tipo: "defender", marcha: onde.marcha, bando })}
+    >
+      {onde.marcha === null ? "Atacar!" : "Defender!"}
+    </button>
+  );
 
   return (
-    <section className="wb-cartao wb-arrumar" aria-labelledby="prep-title">
-      <div className="wb-linha">
-        <button type="button" className="wb-btn" onClick={onBack}>← Voltar ao mapa</button>
-        <h2 id="prep-title">{onde.marcha === null ? `Atacar ${t.nome}` : `Defender ${t.nome}`}</h2>
-      </div>
-      {tutorial && <p className="wb-cuidado">O bando já se arrumou sozinho. Toque num herói e depois numa casa azul para mudar, ou vá direto para a luta!</p>}
-      <p><strong>{chefe ? chefe.vila : "Bichos da região"}, dificuldade {t.nivel} de 5.</strong> {terra.dica}</p>
-
-      <div className="wb-arrumar-campo">
-        <div className="cena cena-tabuleiro">
-          <canvas ref={canvas} role="img" aria-label="Campo da luta. Seu bando fica nas casas azuis, e as setas mostram quem cada inimigo vai procurar primeiro." />
+    <section className="wb-arrumar" aria-labelledby="prep-title">
+      <header className="wb-arrumar-topo">
+        <button type="button" className="wb-btn" onClick={onBack}>← Mapa</button>
+        <div>
+          <h2 id="prep-title">{onde.marcha === null ? `Atacar ${t.nome}` : `Defender ${t.nome}`}</h2>
+          <p>
+            {chefe ? chefe.vila : "Bichos da região"} · {TERRENOS[t.terreno].nome} · <span className="wb-estrelinhas" role="img" aria-label={`dificuldade ${t.nivel} de 5`}>{"★".repeat(t.nivel)}{"☆".repeat(5 - t.nivel)}</span>
+          </p>
         </div>
+      </header>
+
+      <div className="wb-arrumar-corpo">
+        <div className="wb-moldura">
+          <div className="wb-rola" ref={caixa}>
+            <div className="cena wb-campo-de-luta">
+              <canvas ref={canvas} role="img" aria-label="Campo da luta. Seu bando fica nas casas azuis, à esquerda, e as setas mostram quem cada inimigo vai procurar primeiro." />
+            </div>
+          </div>
+        </div>
+
         <div className="wb-arrumar-lado">
+          <p className="wb-dica"><Rosto id="galinha" /><span>{tutorial ? "O bando já se arrumou sozinho. Toque num herói e depois numa casa azul para mudar, ou vá direto para a luta!" : terra.dica}</span></p>
           <h3>Seu bando <small>{bando.length} de {preparo.vagas}</small></h3>
-          <div className="wb-bando">
+          <div className="wb-cartas">
             {SPECIES_IDS.map((id) => {
-              const vai = bando.some((m) => m.heroi === id);
+              const vai = bando.find((m) => m.heroi === id);
               return (
                 <button
-                  key={id} type="button" className={`wb-heroi${vai ? " vai" : ""}${id === escolhido ? " escolhido" : ""}`}
-                  aria-pressed={id === escolhido} onClick={() => setEscolhido(id === escolhido ? null : id)}
+                  key={id} type="button" className={`wb-carta${vai ? " vai" : ""}${id === escolhido ? " escolhida" : ""}`}
+                  aria-pressed={id === escolhido} onClick={() => escolher(id === escolhido ? null : id)}
                 >
-                  <RetratoDoBicho id={id} altura={44} />
-                  <span><strong>{HEROIS[id].nome}</strong><small>nível {nivelDoHeroi(herois[id])}{vai ? "" : " · ficou na vila"}</small></span>
+                  <Rosto id={id} />
+                  <strong>{HEROIS[id].nome}</strong>
+                  <small>Nv {nivelDoHeroi(herois[id])} · {vai ? NOME_DO_PLANO[vai.plano].nome : "na vila"}</small>
                 </button>
               );
             })}
           </div>
-          {escolhido ? (
-            <div className="wb-plano">
-              <p><strong>{HEROIS[escolhido].papel}.</strong> {HEROIS[escolhido].poder}: {HEROIS[escolhido].poderFaz}.</p>
-              {meu ? (
-                <>
-                  <div className="wb-planos" role="group" aria-label="Plano">
-                    {PLANOS.map((p) => (
-                      <button key={p} type="button" className={`wb-btn${meu.plano === p ? " forte" : ""}`} aria-pressed={meu.plano === p}
-                        onClick={() => setBando(bando.map((m) => (m.heroi === escolhido ? { ...m, plano: p } : m)))}>
-                        {NOME_DO_PLANO[p].nome}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="wb-nota">{NOME_DO_PLANO[meu.plano].faz} Toque numa casa azul para mudar de lugar.</p>
-                  <button type="button" className="wb-btn" onClick={() => setBando(bando.filter((m) => m.heroi !== escolhido))}>Deixar na vila</button>
-                </>
-              ) : (
-                <button type="button" className="wb-btn forte" disabled={bando.length >= preparo.vagas} onClick={() => chamar(escolhido)}>
-                  {bando.length >= preparo.vagas ? "Bando cheio: tire alguém antes" : "Chamar para a luta"}
-                </button>
-              )}
-            </div>
-          ) : <p className="wb-nota">Toque num herói para ver o plano e mudar de casa. As setas vermelhas são o primeiro alvo de cada inimigo.</p>}
+
+          <div className="wb-detalhe">
+            {inimigo ? (
+              <p>
+                <strong>{inimigo.nome}</strong>: vida {inimigo.vidaMax}, força {Math.round(inimigo.forca)}.
+                {" "}{alvoDele ? `Vai primeiro em ${alvoDele.nome}.` : ""}{inimigo.capitao && " É o capitão: derrube ele e a luta acaba!"}
+              </p>
+            ) : escolhido ? (
+              <>
+                <p><strong>{HEROIS[escolhido].papel}.</strong> Vida {atributosDoHeroi(escolhido, herois[escolhido]).vida}, força {atributosDoHeroi(escolhido, herois[escolhido]).forca}.</p>
+                {meu ? (
+                  <>
+                    <div className="wb-linha">
+                      <span className="wb-nota">Toque numa casa azul para mudar.</span>
+                      <button type="button" className="wb-btn" onClick={() => setBando(bando.filter((m) => m !== meu))}>Deixar na vila</button>
+                    </div>
+                    <Planos atual={meu.plano} onPlano={(plano) => setBando(bando.map((m) => (m === meu ? { ...m, plano } : m)))} />
+                  </>
+                ) : (
+                  <button type="button" className="wb-btn forte" disabled={cheio} onClick={() => chamar(escolhido)}>
+                    {cheio ? "Bando cheio: tire alguém antes" : "Chamar para a luta"}
+                  </button>
+                )}
+              </>
+            ) : <p>As setas mostram o primeiro alvo de cada inimigo. Toque num herói para trocar o lugar ou o plano, ou num inimigo para espiar.</p>}
+          </div>
+
+          {preparo.avisos.length > 0 && <ul className="wb-avisos-da-luta">{preparo.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
+          {surpresa && (
+            <p className="wb-cuidado">Atacar sem declarar guerra a {chefe.vila} derruba sua reputação. Se preferir, declare guerra antes, na Diplomacia.</p>
+          )}
+          <div className="wb-arrumar-pe">
+            <p>Se vencer: <Custo custo={premioDaLuta(mundo, { saque: t.saque, dono: contra }, true)} /></p>
+            {botaoDeLutar}
+          </div>
         </div>
       </div>
-
-      {preparo.avisos.length > 0 && <ul className="wb-nota">{preparo.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
-      <p>
-        <strong>Se vencer:</strong> <Custo custo={premioDaLuta(mundo, { saque: t.saque, dono: contra }, true)} />{" "}
-        {onde.marcha === null ? "e a terra é sua." : "e a terra continua sua."} <span className="wb-nota">{TERRENOS[t.terreno].nome}.</span>
-      </p>
-      {surpresa && (
-        <p className="wb-cuidado">
-          Atacar sem declarar guerra a {chefe.vila} derruba sua reputação. Se preferir, declare guerra antes, na Diplomacia.
-        </p>
-      )}
-      <button
-        type="button" id="lutar" className="wb-btn forte grande" disabled={ocupado || bando.length === 0}
-        onClick={() => void onBattle(onde.marcha === null
-          ? { tipo: "atacar", territorio: onde.territorio, bando }
-          : { tipo: "defender", marcha: onde.marcha, bando })}
-      >
-        {onde.marcha === null ? "Atacar!" : "Defender a terra!"}
-      </button>
     </section>
+  );
+}
+
+/** Os três planos, com o que cada um faz. */
+export function Planos({ atual, onPlano, problema }: { atual: Plano; onPlano(plano: Plano): void; problema?(plano: Plano): string | null }) {
+  return (
+    <div className="wb-planos" role="group" aria-label="Plano">
+      {PLANOS.map((p) => {
+        const nao = p === atual ? null : problema?.(p) ?? null;
+        return (
+          <button key={p} type="button" className={`wb-plano${atual === p ? " atual" : ""}`} aria-pressed={atual === p} disabled={nao !== null} title={nao ?? undefined} onClick={() => onPlano(p)}>
+            <strong>{NOME_DO_PLANO[p].nome}</strong>
+            <small>{NOME_DO_PLANO[p].faz}</small>
+          </button>
+        );
+      })}
+    </div>
   );
 }

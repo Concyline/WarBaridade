@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { audio } from "../audio/audio";
 import type { EfeitoId } from "../audio/sons";
-import { criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
-import { COR_ESPECIE } from "../canvas/visual";
+import { carregarMovimentos, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
+import type { Terreno } from "../core/battle";
 import type { SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
 import {
-  emPe, gritar, PLANOS, problemaDoGrito, proximoLance, RODADAS, type EventoDoTabuleiro, type Grito, type GritoDado, type Luta,
+  gritar, ordemDaRodada, pecaDe, problemaDoGrito, proximoLance, RODADAS,
+  type EventoDoTabuleiro, type Grito, type GritoDado, type Luta, type Peca, type Time,
 } from "../core/tabuleiro";
-import { NOME_DO_PLANO } from "./ArrumarBando";
-import { RetratoDoBicho } from "./RetratoDoBicho";
+import { NOME_DO_PLANO, Planos } from "./ArrumarBando";
+import { Rosto } from "./Rosto";
 import "./cenas.css";
 import "./jogo.css";
 import "./tabuleiro.css";
@@ -18,6 +19,7 @@ interface Props {
   /** A luta no ponto em que parou. Esta tela é quem a faz andar. */
   luta: Luta;
   lugar: string;
+  terreno: Terreno;
   /** Primeira batalha: para na segunda rodada e pede um grito. */
   ensinar: boolean;
   /** Conta ao servidor até onde a pessoa viu. */
@@ -40,8 +42,9 @@ function somDe(e: EventoDoTabuleiro): EfeitoId | null {
   }
 }
 
-export function LutaNoTabuleiro({ luta, lugar, ensinar, onMarcar, onEnd }: Props) {
+export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const caixa = useRef<HTMLDivElement>(null);
   const cena = useRef<CenaTabuleiro | null>(null);
   const fim = useRef(onEnd);
   const recado = useRef(onMarcar);
@@ -53,6 +56,9 @@ export function LutaNoTabuleiro({ luta, lugar, ensinar, onMarcar, onEnd }: Props
   const [licao, setLicao] = useState(false);
   const [aberto, setAberto] = useState<SpeciesId | null>(null);
   const [, redesenhar] = useState(0);
+  /** A luta já está um lance à frente: as barras seguem o que a cena mostrou. */
+  const [vidas, setVidas] = useState<Record<string, number>>(() => Object.fromEntries(luta.pecas.map((p) => [p.id, p.vida])));
+  const [vez, setVez] = useState<string | null>(null);
 
   useEffect(() => {
     fim.current = onEnd;
@@ -73,17 +79,22 @@ export function LutaNoTabuleiro({ luta, lugar, ensinar, onMarcar, onEnd }: Props
       recado.current([...luta.historico], luta.lances);
     };
     const nova = criarCenaTabuleiro(canvas.current!, luta, {
+      terreno, rolagem: caixa.current,
       aoContar: (e) => {
         const som = somDe(e);
         if (som) audio.efeito(som);
         const quem = e.tipo === "poder" ? luta.pecas.find((p) => p.id === e.peca) : undefined;
         if (quem) audio.especie(quem.especie);
+        if (e.tipo === "vez") setVez(e.peca);
+        if (e.tipo === "golpe") setVidas((v) => ({ ...v, [e.alvo]: e.vida }));
+        if (e.tipo === "cura") setVidas((v) => ({ ...v, [e.peca]: e.vida }));
       },
     });
     cena.current = nova;
     const espera = (ms: number) => new Promise((pronto) => window.setTimeout(pronto, ms));
     void (async () => {
-      await espera(500); // dá tempo de olhar o campo (e o modo de desenvolvimento do React monta a tela duas vezes)
+      // Dá tempo de olhar o campo, e os heróis só entram em cena quando os desenhos chegam (sem esperar para sempre).
+      await Promise.all([espera(500), Promise.race([carregarMovimentos(luta.pecas.map((p) => p.especie)), espera(8_000)])]);
       while (vivo && !luta.fim) {
         if (parada.current) {
           await espera(80);
@@ -112,7 +123,7 @@ export function LutaNoTabuleiro({ luta, lugar, ensinar, onMarcar, onEnd }: Props
       nova.destruir();
       cena.current = null;
     };
-  }, [luta]);
+  }, [luta, terreno]);
 
   function grito(g: Grito) {
     if (!gritar(luta, g)) return void audio.efeito("negado");
@@ -127,68 +138,86 @@ export function LutaNoTabuleiro({ luta, lugar, ensinar, onMarcar, onEnd }: Props
   }
 
   const time = luta.pecas.filter((p) => p.time === "jogador");
-  const vida = (qual: "jogador" | "inimigo") => {
+  const vidaDe = (p: Peca) => vidas[p.id] ?? p.vida;
+  const parte = (qual: Time) => {
     const lista = luta.pecas.filter((p) => p.time === qual);
-    return lista.reduce((s, p) => s + p.vida, 0) / Math.max(1, lista.reduce((s, p) => s + p.vidaMax, 0));
+    return lista.reduce((s, p) => s + vidaDe(p), 0) / Math.max(1, lista.reduce((s, p) => s + p.vidaMax, 0));
   };
-  const escolhido = aberto && time.find((p) => p.especie === aberto);
+  const dePe = (qual: Time) => luta.pecas.filter((p) => p.time === qual && vidaDe(p) > 0).length;
+  const escolhido = aberto && time.find((p) => p.especie === aberto && vidaDe(p) > 0);
+  const agindo = luta.pecas.find((p) => p.id === vez);
+  const faltam = luta.fila.flatMap((id) => pecaDe(luta, id) ?? []).filter((p) => p.vida > 0 && p !== agindo);
+  const depois = ordemDaRodada(luta).filter((p) => p !== agindo && !faltam.includes(p));
 
   return (
     <section className="wb-luta" aria-label={`Batalha em ${lugar}`}>
       <div className="wb-placar">
-        <div className="wb-vida"><span>Seu bando ({emPe(luta, "jogador").length})</span><div><i style={{ width: `${vida("jogador") * 100}%` }} /></div></div>
+        <div className="wb-vida"><span>Seu bando ({dePe("jogador")})</span><div><i style={{ width: `${parte("jogador") * 100}%` }} /></div></div>
         <p>{lugar}<small>Rodada {Math.max(1, luta.rodada)} de {RODADAS}</small></p>
-        <div className="wb-vida rival"><span>Eles ({emPe(luta, "inimigo").length})</span><div><i style={{ width: `${vida("inimigo") * 100}%` }} /></div></div>
+        <div className="wb-vida rival"><span>Eles ({dePe("inimigo")})</span><div><i style={{ width: `${parte("inimigo") * 100}%` }} /></div></div>
       </div>
-      <div className="wb-arena">
-        <div className="cena cena-batalha">
-          <canvas ref={canvas} role="img" aria-label="A luta no campo. Os botões abaixo são os gritos do chefe." />
-          {licao && (
-            <div className="wb-licao" role="status">
-              <strong>Agora é com você, chefe!</strong> Toque num herói e mande ele soltar o superpoder. São {luta.gritos} gritos por luta: guarde para a hora certa.
-            </div>
-          )}
+      <div className="wb-moldura">
+        <div className="wb-rola" ref={caixa}>
+          <div className="cena wb-campo-de-luta">
+            <canvas ref={canvas} role="img" aria-label="A luta no campo. Os botões abaixo são os gritos do chefe." />
+          </div>
         </div>
+        {licao && (
+          <div className="wb-licao" role="status">
+            <strong>Agora é com você, chefe!</strong> Toque num botão amarelo e o herói solta o superpoder na vez dele. São {luta.gritos} gritos por luta: guarde para a hora certa.
+          </div>
+        )}
         {escolhido && (
           <div className="wb-grito-aberto">
-            <GritoBotao luta={luta} grito={{ tipo: "poder", heroi: escolhido.especie }} forte onGrito={grito}>{HEROIS[escolhido.especie].poder}</GritoBotao>
-            {PLANOS.filter((p) => p !== escolhido.plano).map((plano) => (
-              <GritoBotao key={plano} luta={luta} grito={{ tipo: "plano", heroi: escolhido.especie, plano }} onGrito={grito}>{NOME_DO_PLANO[plano].nome}</GritoBotao>
-            ))}
-            <p className="wb-nota">{HEROIS[escolhido.especie].poderFaz[0]!.toUpperCase() + HEROIS[escolhido.especie].poderFaz.slice(1)}.</p>
+            <p><strong>{HEROIS[escolhido.especie].poder}:</strong> {HEROIS[escolhido.especie].poderFaz}. <em>{HEROIS[escolhido.especie].fraqueza}.</em></p>
+            <Planos
+              atual={escolhido.plano}
+              problema={(plano) => problemaDoGrito(luta, { tipo: "plano", heroi: escolhido.especie, plano })}
+              onPlano={(plano) => plano !== escolhido.plano && grito({ tipo: "plano", heroi: escolhido.especie, plano })}
+            />
+            <p className="wb-nota">Trocar o plano gasta 1 grito.</p>
           </div>
         )}
       </div>
-      <div className="wb-gritos">
+
+      <div className="wb-ordem" aria-hidden="true">
+        <span>Vez de</span>
+        {agindo && <Rosto key={agindo.id} id={agindo.especie} jeito={`${agindo.time} vez`} />}
+        {faltam.map((p) => <Rosto key={p.id} id={p.especie} jeito={p.time} />)}
+        {depois.length > 0 && <span>Depois</span>}
+        {depois.map((p) => <Rosto key={p.id} id={p.especie} jeito={`${p.time} depois`} />)}
+      </div>
+
+      <div className={`wb-gritos de-${time.length}`}>
         {time.map((p) => {
           const { nome, poder } = HEROIS[p.especie];
-          const pronto = problemaDoGrito(luta, { tipo: "poder", heroi: p.especie }) === null;
+          const g: Grito = { tipo: "poder", heroi: p.especie };
+          const problema = problemaDoGrito(luta, g);
+          const vida = vidaDe(p);
           return (
-            <button
-              key={p.id} type="button" className={`wb-poder${pronto ? " pronto" : ""}${aberto === p.especie ? " aberto" : ""}`}
-              style={{ "--especie": COR_ESPECIE[p.especie], "--carga": `${Math.round((p.vida / p.vidaMax) * 100)}%` } as React.CSSProperties}
-              disabled={!p.vida || luta.fim !== null} aria-expanded={aberto === p.especie} onClick={() => setAberto(aberto === p.especie ? null : p.especie)}
-            >
-              <span className="wb-poder-cara"><span><RetratoDoBicho id={p.especie} altura={52} /></span></span>
-              <span><strong>{nome}</strong><small>{!p.vida ? "vendo estrelas" : p.usouPoder ? "já usou o poder" : p.chamado ? "ouviu o grito!" : poder}</small></span>
-            </button>
+            <div key={p.id} className={`wb-lutador${vida > 0 ? "" : " fora"}${aberto === p.especie ? " aberto" : ""}`}>
+              <button type="button" className="wb-quem" disabled={vida <= 0 || luta.fim !== null} aria-expanded={aberto === p.especie} onClick={() => setAberto(aberto === p.especie ? null : p.especie)}>
+                <Rosto id={p.especie} />
+                <span><strong>{nome}</strong><small>{vida > 0 ? NOME_DO_PLANO[p.plano].nome : "vendo estrelas"}</small></span>
+              </button>
+              <span className="wb-vidinha"><i style={{ width: `${(vida / p.vidaMax) * 100}%` }} /></span>
+              <button type="button" className={`wb-poder${problema === null ? " pronto" : ""}`} disabled={problema !== null} title={problema ?? undefined} aria-label={`${nome}: ${poder}`} onClick={() => grito(g)}>
+                {p.chamado ? "Já vai!" : p.usouPoder ? "Usado" : poder}
+              </button>
+            </div>
           );
         })}
       </div>
-      <p className="wb-nota">{luta.gritos > 0 ? `Gritos do chefe: ${luta.gritos}. Toque num herói.` : "O chefe ficou sem voz. Agora é com eles!"}</p>
-      <div className="wb-linha centro">
+
+      <div className="wb-luta-pe">
+        <p>{luta.gritos > 0 ? <><strong>Gritos do chefe: {luta.gritos}</strong><small>Cada um solta um superpoder ou troca um plano.</small></> : <strong>O chefe ficou sem voz. Agora é com eles!</strong>}</p>
         <button type="button" className="wb-btn" disabled={licao} onClick={() => parar(!pausada)}>{pausada ? "Continuar" : "Pausar"}</button>
         <button type="button" className="wb-btn" aria-pressed={rapida} onClick={() => {
           setRapida(!rapida);
           cena.current?.velocidade(rapida ? 1 : 2);
-        }}>{rapida ? "Mais devagar" : "Mais rápido"}</button>
-        <button type="button" className="wb-btn" onClick={() => fim.current([...luta.historico])}>Pular para o fim</button>
+        }}>{rapida ? "Normal" : "Rápido"}</button>
+        <button type="button" className="wb-btn" onClick={() => fim.current([...luta.historico])}>Pular</button>
       </div>
     </section>
   );
-}
-
-function GritoBotao({ luta, grito, forte, onGrito, children }: { luta: Luta; grito: Grito; forte?: boolean; onGrito(g: Grito): void; children: string }) {
-  const problema = problemaDoGrito(luta, grito);
-  return <button type="button" className={`wb-btn${forte ? " forte" : ""}`} disabled={problema !== null} title={problema ?? undefined} onClick={() => onGrito(grito)}>{children}</button>;
 }
