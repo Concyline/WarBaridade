@@ -8,7 +8,7 @@
  * Só desenha: quem faz a luta andar é a tela. O pai do canvas deve ter a proporção de CENARIO. No celular ele fica mais
  * largo que a tela, dentro de uma caixa que rola (`rolagem`), e a vista acompanha quem está agindo.
  */
-import type { Terreno } from "../core/battle";
+import type { Terreno } from "../core/tropa";
 import { HEROIS } from "../core/herois";
 import {
   casaDoJogador, distancia, RODADAS, TODAS_AS_CASAS,

@@ -5,13 +5,13 @@
  * diplomacia que valem para todos. Quem decide as jogadas dos rivais é ai.ts.
  *
  * O jogador é a string JOGADOR ("jogador"); cada player de IA tem o próprio id.
- * O estado é JSON puro. Funções que recebem WorldState ALTERAM o mundo recebido (como em battle.ts);
+ * O estado é JSON puro. Funções que recebem WorldState ALTERAM o mundo recebido (como em diplomacy.ts);
  * as que recebem GameState (em ai.ts) devolvem um estado novo (como em game.ts).
  *
  * Determinismo: o sorteio mora em `world.rng` e só se usam contas iguais em qualquer motor JS.
  */
 import { BALANCE } from "./balance";
-import { troopStrength, type DiaOuNoite, type Terreno, type Tropa } from "./battle";
+import { troopStrength, type DiaOuNoite, type Terreno, type Tropa } from "./tropa";
 import { SPECIES_IDS, type Buildings, type Resources, type SpeciesId, type TroopMap } from "./game";
 
 // ───────────────────────────── Tipos públicos ─────────────────────────────
@@ -137,8 +137,6 @@ export interface AgendaDiplomatica {
   recusaAteTurno: number;
   /** Até quando novas trocas não melhoram a opinião. */
   trocaAteTurno: number;
-  /** Até quando a tropa dela descansa do último reforço. */
-  ajudaAteTurno: number;
   /** Até quando ela não puxa conversa de novo (proposta ou presente). */
   conversaAteTurno?: number;
 }

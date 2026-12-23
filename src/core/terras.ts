@@ -10,7 +10,7 @@
  * Ordem de imports: world < diplomacy < terras. Os números ficam em BALANCE.tabuleiro.terras.
  */
 import { BALANCE } from "./balance";
-import { troopStrength, type Tropa } from "./battle";
+import { troopStrength, type Tropa } from "./tropa";
 import { hash } from "./diplomacy";
 import { SPECIES_IDS, type SpeciesId } from "./game";
 import { HEROIS } from "./herois";

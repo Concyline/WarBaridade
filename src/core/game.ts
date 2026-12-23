@@ -1,6 +1,6 @@
 import type { BatalhaPendente, Desfecho } from "./jogada";
 import type { WorldState } from "./world";
-import { parseBatalha, parseDesfecho, parseFolgas, parseWorld } from "./world-save";
+import { parseBatalha, parseDesfecho, parseWorld } from "./world-save";
 
 export const SPECIES_IDS = [
   "galinha",
@@ -18,12 +18,6 @@ export interface Species {
   id: SpeciesId;
   name: string;
   stars: number;
-  speedLabel: string;
-  role: string;
-  power: string;
-  powerDescription: string;
-  weakness: string;
-  image: string;
   productionPerWorker: Resources;
   foodPerAnimal: number;
 }
@@ -88,17 +82,6 @@ export interface Tutorial {
   revisao: boolean;
 }
 
-/** Bichos que ainda não podem lutar. Regras em descanso.ts. */
-export interface Folga {
-  /** Quando ficam livres (ISO). */
-  ate: string;
-  /**
-   * "lutou" = descansa de um ataque; "lutouNaRoca" = descansa, mas foi trabalhar; "trocou" = acabou de largar o trabalho.
-   */
-  motivo: "lutou" | "lutouNaRoca" | "trocou";
-  tropa: Partial<Record<SpeciesId, number>>;
-}
-
 /** O que Comida, Patacas e Madeira treinam em cada herói. Custos e limites em base.ts. */
 export const ATRIBUTOS = ["vida", "forca", "guarda"] as const;
 export type Atributo = (typeof ATRIBUTOS)[number];
@@ -151,8 +134,6 @@ export interface GameState {
   battle?: BatalhaPendente;
   /** Ausente (save antigo) = tutorial já feito. */
   tutorial?: Tutorial;
-  /** Quem descansa ou está trocando de função. Ausente (save antigo) = ninguém. */
-  folgas?: Folga[];
   /** Relatório da última batalha, até a pessoa fechar. */
   ultimoDesfecho?: Desfecho;
   /** Id do último pedido que valeu: o mesmo pedido reenviado não vale duas vezes (api/jogo.ts). */
@@ -176,12 +157,6 @@ export const SPECIES: Species[] = [
     id: "galinha",
     name: "Galinha Guerreira",
     stars: 1,
-    speedLabel: "Muito rápida",
-    role: "Caos e controle",
-    power: "Cacarejo do Pânico",
-    powerDescription: "Grito que atordoa e desorganiza os inimigos próximos.",
-    weakness: "Entra em pânico fácil — e o cacarejo atrai atenção de todos.",
-    image: "bicho-galinha-movimentos.jpg",
     productionPerWorker: { patacas: 2, madeira: 1, comida: 3 },
     foodPerAnimal: 0.35,
   },
@@ -189,12 +164,6 @@ export const SPECIES: Species[] = [
     id: "ovelha",
     name: "Ovelha",
     stars: 2,
-    speedLabel: "Rápida",
-    role: "Escudo e suporte",
-    power: "Casulo de Lã",
-    powerDescription: "Lã elástica bloqueia o próximo golpe e devolve o atacante.",
-    weakness: "Depois do casulo, fica tosquiada e morre de vergonha.",
-    image: "bicho-ovelha-movimentos.jpg",
     productionPerWorker: { patacas: 3, madeira: 1, comida: 1 },
     foodPerAnimal: 0.45,
   },
@@ -202,12 +171,6 @@ export const SPECIES: Species[] = [
     id: "coruja",
     name: "Coruja",
     stars: 2,
-    speedLabel: "Média",
-    role: "Vigia e alcance",
-    power: "Voo Silencioso",
-    powerDescription: "Voa sobre muralhas, revela perigos e ataca de cima.",
-    weakness: "De dia, vive bocejando e piscando sonolenta.",
-    image: "bicho-coruja-movimentos.jpg",
     productionPerWorker: { patacas: 2, madeira: 2, comida: 0 },
     foodPerAnimal: 0.6,
   },
@@ -215,12 +178,6 @@ export const SPECIES: Species[] = [
     id: "javali",
     name: "Javali",
     stars: 4,
-    speedLabel: "Lenta",
-    role: "Tanque iniciador",
-    power: "Investida de Presas",
-    powerDescription: "Dispara em linha reta, quebrando escudos e defesas.",
-    weakness: "Teimoso: só vai reto — bate na parede e fica tonto.",
-    image: "bicho-javali-movimentos.jpg",
     productionPerWorker: { patacas: 4, madeira: 3, comida: 0 },
     foodPerAnimal: 1.4,
   },
@@ -228,12 +185,6 @@ export const SPECIES: Species[] = [
     id: "lobo",
     name: "Lobo",
     stars: 4,
-    speedLabel: "Lenta no golpe, rápida no flanco",
-    role: "Flanco e matilha",
-    power: "Uivo da Matilha",
-    powerDescription: "Acelera e fortalece lobos e aliados próximos.",
-    weakness: "Uivar alto atrai inimigos; usar demais deixa rouco.",
-    image: "bicho-lobo-movimentos.jpg",
     productionPerWorker: { patacas: 4, madeira: 1, comida: 0 },
     foodPerAnimal: 1.3,
   },
@@ -241,12 +192,6 @@ export const SPECIES: Species[] = [
     id: "urso",
     name: "Urso",
     stars: 5,
-    speedLabel: "Muito lenta",
-    role: "Brutamontes e cerco",
-    power: "Abraço Esmagador",
-    powerDescription: "Agarra um inimigo e o esmaga num abraço devastador.",
-    weakness: "Lento e apaixonado por mel: um pote distrai tudo.",
-    image: "bicho-urso-movimentos-original.jpg",
     productionPerWorker: { patacas: 6, madeira: 3, comida: 0 },
     foodPerAnimal: 2.3,
   },
@@ -268,7 +213,7 @@ export const BUILDINGS: Array<{
     id: "barracks",
     name: "Quartel",
     description: "Onde bicho medroso entra e bárbaro medroso de elmo sai.",
-    effect: "+2 lugares de treino por turno a cada nível",
+    effect: "Libera treinos e classes dos heróis, e +2 lugares para ajudantes",
   },
   {
     id: "farm",
@@ -279,7 +224,7 @@ export const BUILDINGS: Array<{
   {
     id: "sawmill",
     name: "Serraria",
-    description: "Madeira para construir, evoluir e aprontar a guerra.",
+    description: "Madeira para as obras e para a guarda dos heróis.",
     effect: "+30 Madeira por turno a cada nível",
   },
   {
@@ -292,7 +237,7 @@ export const BUILDINGS: Array<{
     id: "housing",
     name: "Alojamento",
     description: "Beliches para todos. O urso dorme embaixo, por segurança.",
-    effect: "+8 vagas de tropa por nível",
+    effect: "+8 vagas de ajudante por nível, e com o tempo mais heróis por luta",
   },
 ];
 
@@ -440,8 +385,7 @@ export function applyProduction(state: GameState, now: Date): GameState {
     next = finishJob(next, job);
   }
   produceUntil(now.getTime());
-  const folgas = next.folgas?.filter((f) => Date.parse(f.ate) > now.getTime());
-  return { ...next, ...(folgas ? { folgas } : {}), lastTickAt: now.toISOString() };
+  return { ...next, lastTickAt: now.toISOString() };
 }
 
 /** Recursos depois de `minutes` com a mesma tropa e os mesmos prédios. */
@@ -716,7 +660,6 @@ export function parseGameState(raw: unknown): GameState | null {
   const tutorial = parseTutorial(state.tutorial);
   const herois = parseHerois(state.herois);
   const feitos = parseFeitos(state.feitos);
-  const folgas = parseFolgas(state.folgas);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
   const { ultimaJogada, presenteEm } = state;
 
@@ -737,7 +680,6 @@ export function parseGameState(raw: unknown): GameState | null {
     ...(world ? { world } : {}),
     ...(battle ? { battle } : {}),
     ...(tutorial ? { tutorial } : {}),
-    ...(folgas ? { folgas } : {}),
     ...(ultimoDesfecho ? { ultimoDesfecho } : {}),
     ...(typeof ultimaJogada === "string" && ultimaJogada.length <= 64 ? { ultimaJogada } : {}),
   };

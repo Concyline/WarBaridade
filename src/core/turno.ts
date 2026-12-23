@@ -2,9 +2,9 @@
  * O relógio da ilha. O tempo do jogo só anda quando o jogador passa o turno (jogada.ts).
  *
  * `lastTickAt` guarda a hora da ilha, e cada turno soma BALANCE.mundo.turnoMin a ela. Com isso a produção, as
- * filas e as folgas seguem as mesmas contas em minutos, mas ninguém espera minuto nenhum de verdade.
+ * filas seguem as mesmas contas em minutos, mas ninguém espera minuto nenhum de verdade.
  *
- * Ordem de imports: game < balance < turno < descanso < village.
+ * Ordem de imports: game < balance < turno < village.
  */
 import { BALANCE } from "./balance";
 import { applyProduction, getQueues, type GameState } from "./game";
@@ -24,7 +24,7 @@ export function turnosAte(state: GameState, iso: string): number {
 
 /**
  * Migração: save do tempo em que o relógio andava sozinho. A vila recebe o que produziu até `agora`, e o que
- * ainda estava em obra, em treino ou de folga termina no primeiro turno. Save por turnos volta sem mudança.
+ * ainda estava em obra ou em treino termina no primeiro turno. Save por turnos volta sem mudança.
  */
 export function aTurnos(state: GameState, agora: Date): GameState {
   if (state.ritmo === "turnos") return state;
@@ -38,6 +38,5 @@ export function aTurnos(state: GameState, agora: Date): GameState {
     ...g,
     ritmo: "turnos",
     queues: { ...filas, build: noProximo(filas.build), train: noProximo(filas.train) },
-    ...(g.folgas ? { folgas: g.folgas.map((f) => ({ ...f, ate: fim })) } : {}),
   };
 }

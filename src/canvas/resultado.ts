@@ -1,6 +1,6 @@
 /** A foto do fim da luta: quem ficou em pé festeja e quem caiu vê estrelas (e pintinhos, e abelhas). */
 import type { SpeciesId } from "../core/game";
-import type { Terreno } from "../core/battle";
+import type { Terreno } from "../core/tropa";
 import { climaDe } from "./campo";
 import { bandeirinha, carrossel, DERROTA, galo } from "./derrota";
 import { criarCache } from "./desenho";

@@ -1,33 +1,16 @@
 /**
- * BALANCE: todas as constantes PROVISÓRIAS de aldeia, tropa, batalha, tabuleiro, mapa, diplomacia e players de IA.
- * Áureo valida os números; nenhuma regra em village.ts, battle.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
+ * BALANCE: todas as constantes PROVISÓRIAS de aldeia, tropa, tabuleiro, mapa, diplomacia e players de IA.
+ * Áureo valida os números; nenhuma regra em village.ts, tabuleiro.ts, base.ts, world.ts, diplomacy.ts ou ai.ts tem número escondido.
  * (Custo de obra e produção dos prédios ficam em game.ts, que não pode importar este arquivo.)
  *
- * Unidades:
- * - tempo de batalha em milissegundos (sufixo `Ms`);
- * - distância em unidades do campo (900 x 520);
- * - tempo de aldeia em turnos. A produção é contada por minuto da ilha, como `calculateRates` em game.ts, e um
- *   turno tem `mundo.turnoMin` desses minutos.
+ * A luta conta rodadas e casas; a vila e o mapa contam turnos. A produção é por minuto da ilha, como `calculateRates` em
+ * game.ts, e um turno tem `mundo.turnoMin` desses minutos.
  */
 import { SPECIES, type Resources, type SpeciesId } from "./game";
 
 export interface EspecieBalance {
-  /** Pontos de vida em combate. */
-  vida: number;
-  /** Dano por golpe. */
-  dano: number;
-  /** Tempo entre golpes: quanto mais forte, mais lento. */
-  intervaloAtaqueMs: number;
-  /** 0 = corpo a corpo (encosta no alvo); acima disso, ataca de longe. */
-  alcance: number;
-  /** Deslocamento por segundo. */
-  velocidade: number;
-  /** Tamanho do corpo no campo. */
-  raio: number;
-  /** Peso na previsão de risco, na rendição e no saque padrão. */
+  /** Peso nas brigas entre chefes e na guarda das terras. Na luta do bando valem as `fichas` do tabuleiro. */
   forca: number;
-  /** Recarga do superpoder: quanto mais forte, maior. */
-  recargaPoderMs: number;
   /** Preço do treino no Quartel. */
   custo: Resources;
   /** Lugares que ocupa no Quartel durante o turno de treino: quanto mais forte, menos cabem por turno. */
@@ -36,7 +19,7 @@ export interface EspecieBalance {
   comidaPorMin: number;
   /** Camas no Alojamento e vagas na marcha. */
   vagas: number;
-  /** Quem ela mais assusta: contra o freguês, o golpe vale `batalha.freguesDano`. */
+  /** Quem ela mais assusta: contra o freguês, o golpe vale `tabuleiro.dano.fregues`. */
   fregues: SpeciesId;
 }
 
@@ -46,36 +29,30 @@ function comida(id: SpeciesId): number {
   return especie.foodPerAnimal;
 }
 
-/** Da mais fraca para a mais forte. Regra do GDD §3.1: mais forte = mais lento e mais caro. */
+/** Da mais fraca para a mais forte. Regra do GDD §3.1: mais forte = mais caro, mais comilão e menos numeroso. */
 const especies: Record<SpeciesId, EspecieBalance> = {
   galinha: {
-    vida: 170, dano: 9, intervaloAtaqueMs: 600, alcance: 0, velocidade: 78, raio: 17, forca: 20,
-    recargaPoderMs: 8_000, custo: { patacas: 60, madeira: 0, comida: 30 }, treinoLugares: 2,
+    forca: 20, custo: { patacas: 60, madeira: 0, comida: 30 }, treinoLugares: 2,
     comidaPorMin: comida("galinha"), vagas: 1, fregues: "urso",
   },
   ovelha: {
-    vida: 400, dano: 11, intervaloAtaqueMs: 900, alcance: 0, velocidade: 60, raio: 20, forca: 26,
-    recargaPoderMs: 10_000, custo: { patacas: 100, madeira: 0, comida: 45 }, treinoLugares: 2,
+    forca: 26, custo: { patacas: 100, madeira: 0, comida: 45 }, treinoLugares: 2,
     comidaPorMin: comida("ovelha"), vagas: 1, fregues: "lobo",
   },
   coruja: {
-    vida: 160, dano: 10, intervaloAtaqueMs: 1_300, alcance: 200, velocidade: 62, raio: 18, forca: 27,
-    recargaPoderMs: 12_000, custo: { patacas: 125, madeira: 50, comida: 40 }, treinoLugares: 3,
+    forca: 27, custo: { patacas: 125, madeira: 50, comida: 40 }, treinoLugares: 3,
     comidaPorMin: comida("coruja"), vagas: 1, fregues: "javali",
   },
   javali: {
-    vida: 780, dano: 29, intervaloAtaqueMs: 1_800, alcance: 0, velocidade: 46, raio: 26, forca: 60,
-    recargaPoderMs: 15_000, custo: { patacas: 340, madeira: 90, comida: 150 }, treinoLugares: 5,
+    forca: 60, custo: { patacas: 340, madeira: 90, comida: 150 }, treinoLugares: 5,
     comidaPorMin: comida("javali"), vagas: 3, fregues: "ovelha",
   },
   lobo: {
-    vida: 760, dano: 46, intervaloAtaqueMs: 2_000, alcance: 0, velocidade: 92, raio: 24, forca: 62,
-    recargaPoderMs: 16_000, custo: { patacas: 370, madeira: 60, comida: 160 }, treinoLugares: 5,
+    forca: 62, custo: { patacas: 370, madeira: 60, comida: 160 }, treinoLugares: 5,
     comidaPorMin: comida("lobo"), vagas: 3, fregues: "coruja",
   },
   urso: {
-    vida: 1_450, dano: 76, intervaloAtaqueMs: 3_200, alcance: 0, velocidade: 34, raio: 31, forca: 86,
-    recargaPoderMs: 21_000, custo: { patacas: 640, madeira: 130, comida: 300 }, treinoLugares: 8,
+    forca: 86, custo: { patacas: 640, madeira: 130, comida: 300 }, treinoLugares: 8,
     comidaPorMin: comida("urso"), vagas: 4, fregues: "ovelha",
   },
 };
@@ -99,67 +76,6 @@ export const BALANCE = {
     quartelMinimo,
     /** Vagas de tropa = base + porNivel x nível do Alojamento. */
     vagasBase: 16, vagasPorNivel: 8,
-  },
-
-  /** Superpoder e fraqueza engraçada de cada espécie. */
-  poderes: {
-    galinha: {
-      raio: 135, atordoaMs: 1_700,
-      // fraqueza: o grito atrai quem está mais longe, e a coragem acaba logo depois
-      atraiRaio: 260, atraiMs: 3_500,
-      panicoChance: 0.3, panicoDepoisMs: 1_700, panicoMs: 2_400,
-      panicoVida: 0.3, // abaixo desta fração da vida, entra em pânico (uma vez por luta)
-      panicoAoVerQuedaChance: 0.15, panicoAoVerQuedaRaio: 90,
-      panicoVelocidade: 1.3,
-    },
-    ovelha: {
-      alcance: 160, casuloMs: 7_000, empurra: 95, atordoaMs: 1_000,
-      // fraqueza: tosquiada depois do casulo
-      tosquiadaMs: 6_000, danoTosquiada: 0.5, levaTosquiada: 1.3,
-    },
-    coruja: {
-      vooMs: 5_000, danoVoo: 1.9, velocidadeVoo: 3.2, alcanceVoo: 70, reveladoAtordoaMs: 2_500,
-      danoNoite: 1.05,
-      // fraqueza: sono de dia
-      lentidaoDia: 1.15, recargaDia: 1.1, cochiloChancePorSegundo: 0.12, cochiloMs: 1_300,
-    },
-    javali: {
-      velocidade: 430, faixa: 44, dano: 95, atordoaMs: 1_500, desvia: 34,
-      // fraqueza: só para na parede
-      tontoMs: 2_800,
-    },
-    lobo: {
-      raio: 200, duraMs: 6_000, dano: 1.3, rapidez: 1.4, corrida: 1.35, bonusLobo: 1.25,
-      // fraqueza: atrai inimigos e, depois de `uivosLimpos`, sai rouco (metade do efeito)
-      atraiRaio: 330, atraiMs: 4_000, uivosLimpos: 2, efeitoRouco: 0.5,
-    },
-    urso: {
-      alcance: 120, dano: 330, atordoaMs: 2_600, recargaSemAlvo: 0.4,
-      // fraqueza: MEL
-      melRaio: 280, melCorrida: 1.8, comendoMs: 3_600, curaPorSegundo: 0.015, enjoaMs: 9_000,
-      melPrimeiroMs: 9_000, melCadaMs: 15_000, melDuraMs: 14_000, melTerrenoMel: 0.55,
-    },
-  },
-
-  batalha: {
-    /** Dano contra o freguês (ver `especies`). Vale para golpe comum e para superpoder. */
-    freguesDano: 1.5,
-    /** Fração da recarga já contando no início: ninguém abre a luta com o poder pronto. */
-    recargaInicial: 0.5,
-    /** A IA recarrega um pouco mais devagar e pensa a cada `iaPensaMs`. */
-    recargaIa: 1.15, iaPensaMs: 600, iaReflexo: 0.35,
-    /** Lado se rende quando a saúde da tropa cai abaixo disto. */
-    rendicao: 0.12,
-    /** Depois deste tempo todo golpe dói cada vez mais, para a luta não emperrar. */
-    furiaEmMs: 55_000, furiaDobraEmMs: 15_000, limiteMs: 100_000,
-    /** Vários fracos em volta de um forte: ele fica confuso e apanha mais (GDD §3.1). */
-    cercoMinimo: 4, cercoLentidao: 1.35, cercoDano: 1.3,
-    /** Terrenos especiais. */
-    palicadaVida: 700, palicadaReduz: 0.35, emboscadaFracao: 0.25, emboscadaEmMs: 9_000, emboscadaDano: 3,
-    /** Limite sugerido de vagas por marcha (a tela de preparação aplica). */
-    vagasDaMarcha: 40,
-    /** Trava técnica de bichos por lado na simulação. */
-    maxBichosPorLado: 150,
   },
 
   /**
@@ -298,32 +214,13 @@ export const BALANCE = {
     veterano: { camasPorTreino: 4, maximo: 6 },
   },
 
-  /** Derrota cômica e leve (GDD §6.4). Dos que CAÍRAM na luta, quantos somem de vez. */
+  /** Derrota cômica e leve (GDD §6.4). */
   resultado: {
-    perdaVencedor: 0.35,
-    perdaPerdedor: 0.6,
-    /** "Vergonha": fraqueza temporária leve de quem perdeu. */
-    vergonhaForca: 0.9, vergonhaMin: 15,
-    /** Saque padrão por ponto de força do vencido, quando o território não informa um. */
-    saquePorForca: { patacas: 1, madeira: 0.7, comida: 0.6 } satisfies Resources,
-    /** Defesa vitoriosa cata só parte das Patacas que o atacante deixou cair. */
-    saqueDefesa: 0.5,
-    eventosNoRelatorio: 12,
+    /** Parte da tropa que some de vez nas brigas entre chefes. Os vencidos do bando também perdem `perdaPerdedor`. */
+    perdaVencedor: 0.35, perdaPerdedor: 0.6,
+    /** "Vergonha": quem perdeu fica um pouco mais fraco por alguns turnos. Para o bando vale `base.vergonhaForca`. */
+    vergonhaForca: 0.9, vergonhaTurnos: 2,
   },
-
-  /** Trabalhar ou lutar é uma escolha (descanso.ts). */
-  descanso: {
-    /** Turnos até quem lutou poder lutar de novo, no ataque ou na defesa (1 = uma luta por turno). */
-    depoisDaLuta: 1,
-    /** Turnos entre largar o trabalho e estar pronto para a luta. */
-    largarTrabalho: 1,
-    /** Força (vida e dano) da tropa que luta com a comida zerada. */
-    fomeForca: 0.8,
-  },
-
-
-  /** Tela de preparação: nossa força dividida pela deles. Abaixo de `apertado` é perigoso; de `facil` em diante, fácil. */
-  previsao: { apertado: 0.9, facil: 1.35 },
 
   /** Um agrado por voltar ao jogo, igual para todos e sem venda. `horas` = espera entre um e outro, em hora de verdade. */
   presenteDoDia: { horas: 20, recursos: { patacas: 80, madeira: 50, comida: 80 } satisfies Resources },
@@ -372,6 +269,8 @@ export const BALANCE = {
       /** Fronteira menor que isto é só uma quina: não conta como vizinho. */
       fronteiraMin: 22,
     },
+    /** A Coruja rende mais à noite e menos de dia. */
+    forcaDaCoruja: { dia: 1 / 1.1, noite: 1.05 },
     /** Índice = nível do território (o 0 é a capital). */
     forcaPorNivel: [0, 120, 400, 700, 1_000, 1_350],
     saquePorNivel: [0, 180, 320, 520, 850, 1_300],
@@ -423,16 +322,11 @@ export const BALANCE = {
     },
     traicao: { rouboFracao: 0.3, rouboMaximo: 300 },
     reforco: {
-      /** Chance de vir = lealdade + opinião x `opiniaoAjuda`. */
-      lealdade: {
-        amistoso: { ataque: 0.45, defesa: 0.8 },
-        oportunista: { ataque: 0.45, defesa: 0.3 },
-        agressivo: { ataque: 0.85, defesa: 0.5 },
-        comerciante: { ataque: 0.35, defesa: 0.55 },
-      },
+      /** Chance de um chefe socorrer o aliado atacado por outro = lealdade + opinião x `opiniaoAjuda`. */
+      lealdade: { amistoso: 0.8, oportunista: 0.3, agressivo: 0.5, comerciante: 0.55 },
       opiniaoAjuda: 0.003,
-      /** Teto do reforço: parte da tropa enviada (ou da marcha inimiga) e parte da tropa pronta do aliado. */
-      fracaoDaBatalha: 0.5, fracaoDaTropa: 0.4, vagas: 10, descanso: 6,
+      /** Teto do socorro: parte da defesa e parte da tropa pronta de quem ajuda. */
+      fracaoDaBatalha: 0.5, fracaoDaTropa: 0.4, vagas: 10,
     },
     /** IA com IA: trocam sobras e ficam mais amigas. */
     convivio: { opiniao: 8, fracao: 0.15, maximo: 100 },
@@ -462,6 +356,8 @@ export const BALANCE = {
     fomeTrabalhaMais: 0.3,
     /** Parte dos sobreviventes que fica de guarda no território tomado. */
     ficaDeGuarda: 0.5,
+    /** Quantas vagas de bicho cabem numa marcha. */
+    vagasDaMarcha: 40,
     /** Sobra de força que a IA leva além da defesa calculada. */
     margemDaMarcha: 1.35,
     amizade: 30, hostil: -30,

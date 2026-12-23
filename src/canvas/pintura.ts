@@ -496,52 +496,6 @@ export function feno(g: Ctx, x: number, y: number, s: number): void {
   g.restore();
 }
 
-/** Barraca de acampamento na cor do time. */
-export function barraca(g: Ctx, x: number, y: number, s: number, cor: string, espelho = false): void {
-  sombra(g, x, y, 36 * s, 9 * s);
-  g.save();
-  g.translate(x, y);
-  g.scale(espelho ? -s : s, s);
-  g.lineJoin = "round";
-  const faces: Array<[ReadonlyArray<Ponto>, string, number]> = [
-    [[[-4, -40], [30, -34], [38, -3], [12, 2]], cor, 0.28], [[[-4, -40], [12, 2], [-26, 0]], cor, 0], [[[-4, -30], [3, 1.6], [-13, 1]], "#2f1b16", 0],
-  ];
-  for (const [pontos, tom, escuro] of faces) {
-    g.beginPath();
-    for (const [px, py] of pontos) g.lineTo(px, py);
-    g.closePath();
-    g.fillStyle = tom;
-    g.fill();
-    if (escuro) {
-      g.fillStyle = `rgba(30,12,30,${escuro})`;
-      g.fill();
-    }
-    g.strokeStyle = T;
-    g.lineWidth = 1.7;
-    g.stroke();
-  }
-  g.fillStyle = "#fff3d6";
-  for (const p of [[[4, -38.500], [11, -37.300], [21, .2], [12, 2]], [[-9, -30], [-6, -36], [-19, 0.200], [-26, 0]]] as const) {
-    g.beginPath();
-    for (const [px, py] of p) g.lineTo(px, py);
-    g.closePath();
-    g.globalAlpha = 0.75;
-    g.fill();
-  }
-  g.globalAlpha = 1;
-  ripa(g, -4, -40, -4, -50, 2);
-  g.fillStyle = cor;
-  g.strokeStyle = T;
-  g.beginPath();
-  g.moveTo(-3, -51);
-  g.lineTo(11, -47);
-  g.lineTo(-3, -43);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  g.restore();
-}
-
 /** Nuvem em bolas, com barriga sombreada. */
 export function nuvemRica(g: Ctx, x: number, y: number, s: number, c: Tintas, alfa = 1): void {
   const bolas = [[-34, 0, 13], [-18, -8, 17], [2, -15, 21], [22, -7, 17], [38, 0, 12], [0, -2, 18]] as const;

@@ -55,7 +55,7 @@ describe("save do tempo do relógio", () => {
   const antigo = (): GameState => {
     const { ritmo: _, ...g } = vila();
     const daqui = (min: number) => depois(min).toISOString();
-    return {
+    const velho = {
       ...g,
       queues: {
         nextId: 5,
@@ -66,8 +66,9 @@ describe("save do tempo do relógio", () => {
         ],
         train: [{ id: 4, species: "urso", startsAt: daqui(0), endsAt: daqui(60) }],
       },
-      folgas: [{ ate: daqui(45), motivo: "lutou", tropa: { galinha: 2 } }],
+      folgas: [{ ate: daqui(45), motivo: "lutou", tropa: { galinha: 2 } }], // campo do tempo da luta antiga
     };
+    return velho as GameState;
   };
   test("recebe o que produziu, e o resto termina no primeiro turno", () => {
     const { state: g, mudou } = emDia(parseGameState(JSON.parse(JSON.stringify(antigo())))!, depois(30));
@@ -80,7 +81,7 @@ describe("save do tempo do relógio", () => {
     const virou = jogar(g, { tipo: "passarTurno" }, depois(30)).state;
     expect(virou.buildings).toMatchObject({ farm: 2, mint: 2, sawmill: 2 });
     expect(virou.troops.urso.count).toBe(1);
-    expect(virou.folgas).toEqual([]);
+    expect(virou).not.toHaveProperty("folgas"); // o descanso acabou junto com a luta antiga
     expect(getQueues(virou)).toEqual({ nextId: 5, build: [], train: [] });
   });
   test("converte uma vez só, e a conversão sobrevive a gravar", () => {

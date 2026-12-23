@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   applyProduction,
   buildingCost,
+  containsBlockedTerm,
   calculateRates,
   createInitialGameState,
   parseTroopAllocation,
@@ -99,4 +100,20 @@ test("a vila começa só com Galinha, Ovelha e Coruja, e cabe no Alojamento", ()
   const { troops } = createInitialGameState();
   expect(SPECIES_IDS.filter((id) => troops[id].count > 0)).toEqual(["galinha", "ovelha", "coruja"]);
   for (const id of SPECIES_IDS) expect(troops[id].working).toBeLessThanOrEqual(troops[id].count);
+});
+
+describe("nome da vila", () => {
+  test("barra palavrão, ódio e disfarces", () => {
+    for (const nome of ["Putas do Vale", "p o r r a", "Vila Hitler", "Nazistas", "Caralhos", "Merdinha", "Pau no Cu", "Viado",
+      "Porraa", "Arrombado", "Estupro", "PQP", "VilaHitler", "C4ralho", "P0rra", "Merda2"]) {
+      expect([nome, containsBlockedTerm(nome)]).toEqual([nome, true]);
+      expect(validateVillageName(nome)).toBeNull();
+    }
+  });
+  test("nome inocente passa", () => {
+    for (const nome of ["Computador", "Disputa", "Vila Pataca Feroz", "Porrada Fofa", "Vila do Veado", "Pinto Bravo", "Cuscuz da Serra",
+      "Oficina do Urso", "Vila A B C", "Toca do Macaco", "Reputacao", "Curral", "Massa", "Cuca Legal"]) {
+      expect([nome, containsBlockedTerm(nome)]).toEqual([nome, false]);
+    }
+  });
 });

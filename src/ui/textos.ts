@@ -1,6 +1,6 @@
 /** Formatos e rótulos que várias telas usam. */
 import { BALANCE } from "../core/balance";
-import type { Terreno, Tropa } from "../core/battle";
+import type { Terreno, Tropa } from "../core/tropa";
 import { SPECIES, SPECIES_IDS, type Resources, type SpeciesId } from "../core/game";
 import type { Personalidade, Relacao } from "../core/world";
 
@@ -31,22 +31,15 @@ export const emTerras = (n: number): string => `${n} ${n === 1 ? "terra" : "terr
 
 export const nomeDaEspecie = (id: SpeciesId): string => SPECIES.find((s) => s.id === id)!.name;
 
-export const nomeDoFregues = (id: SpeciesId): string => nomeDaEspecie(BALANCE.especies[id].fregues);
-
-/** Quem desta tropa encontra freguês do outro lado: "Javali contra Ovelha, Coruja contra Javali". Vazio = ninguém. */
-export const encontrosDeFregues = (tropa: Tropa, rival: Tropa): string =>
-  SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0 && (rival[BALANCE.especies[id].fregues] ?? 0) > 0)
-    .map((id) => `${nomeDaEspecie(id)} contra ${nomeDoFregues(id)}`).join(", ");
-
 /** "3 Galinha Guerreira, 1 Urso" */
 export const listarTropa = (tropa: Tropa): string =>
   SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0).map((id) => `${tropa[id]} ${nomeDaEspecie(id)}`).join(", ");
 
-export const TERRENOS: Record<Terreno, { nome: string; dica: string; /** Para que serve ter esta terra. */ papel: string }> = {
-  campo: { nome: "Campo aberto", dica: "Sem surpresa: é bico contra focinho.", papel: "Boa para Patacas e comida." },
-  floresta: { nome: "Floresta", dica: "Tem gente na moita. A Coruja, voando, enxerga todo mundo.", papel: "É daqui que sai a madeira." },
-  forte: { nome: "Forte", dica: "Paliçada protege a defesa. O Javali atravessa com a cabeça.", papel: "Difícil de tomar e fácil de segurar." },
-  mel: { nome: "Terra do mel", dica: "Cai mel toda hora. Urso com fome esquece a guerra.", papel: "Mata a fome da tropa inteira." },
+export const TERRENOS: Record<Terreno, { nome: string; /** Para que serve ter esta terra. */ papel: string }> = {
+  campo: { nome: "Campo aberto", papel: "Boa para Patacas e comida." },
+  floresta: { nome: "Floresta", papel: "É daqui que sai a madeira." },
+  forte: { nome: "Forte", papel: "Difícil de tomar e fácil de segurar." },
+  mel: { nome: "Terra do mel", papel: "Mata a fome da tropa inteira." },
 };
 
 export const PERSONALIDADES: Record<Personalidade, string> = {

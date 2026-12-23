@@ -9,17 +9,14 @@
  *   giveGift, proposeTrade, proposeAlliance, leaveAlliance, declareWar, proposePeace, betrayAlly
  * Antes do clique: actionStatus (dá para clicar?), giftEffect, tradePrice, peacePrice.
  *
- * Aliados na batalha:
- *   const respostas = askAllies(estado, { tipo: "ataque", territorioId, enviados });
- *   const reforcos = respostas.flatMap((r) => r.reforco ?? []);
- *   prepareAttack(estado, id, enviados, reforcos) -> createBattle -> applyPlayerAttack(estado, id, rel, reforcos)
+ * O que cada aliado dá ao bando na luta fica em base.ts (ajudasDosAliados). Aqui, o socorro entre as IAs.
  *
- * Ordem dos arquivos: game < balance < battle < world < diplomacy < ai. Este arquivo nunca importa ai.ts.
+ * Ordem dos arquivos: game < balance < tropa < world < diplomacy < ai. Este arquivo nunca importa ai.ts.
  * As funções em português que recebem WorldState ALTERAM o mundo: são as peças que ai.ts também usa,
  * para as IAs seguirem as mesmas regras entre elas.
  */
 import { BALANCE } from "./balance";
-import { readyTroops, troopStrength, type Lado, type RelatorioBatalha, type RelatorioLado, type Tropa } from "./battle";
+import { readyTroops, troopStrength, type Tropa } from "./tropa";
 import { FALAS, type Momento } from "./diplomacy-text";
 import { ATRIBUTOS, canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
 import {
@@ -72,7 +69,7 @@ export function juntar(tropas: TroopMap, tropa: Tropa, sinal: 1 | -1 = 1): void 
 }
 
 /** Escolhe um pouco de cada espécie até chegar na força pedida ou encher as vagas da marcha. */
-export function montarMarcha(prontos: Tropa, forca: number, vagasLivres: number = BALANCE.batalha.vagasDaMarcha): Tropa {
+export function montarMarcha(prontos: Tropa, forca: number, vagasLivres: number = BALANCE.ia.vagasDaMarcha): Tropa {
   const marcha: Tropa = {};
   let vagas = vagasLivres;
   let total = 0;
@@ -115,7 +112,7 @@ export const falar = (ia: PlayerIA, momento: Momento): string => (ia.fala = FALA
 
 export function agendaDe(w: WorldState, iaId: PlayerId): AgendaDiplomatica {
   w.agenda ??= {};
-  return (w.agenda[iaId] ??= { mimos: 0, mimoTurno: 0, recusaAteTurno: 0, trocaAteTurno: 0, ajudaAteTurno: 0 });
+  return (w.agenda[iaId] ??= { mimos: 0, mimoTurno: 0, recusaAteTurno: 0, trocaAteTurno: 0 });
 }
 
 /** Muda a opinião e dá a notícia quando os dois viram amigos. */
@@ -194,6 +191,24 @@ export function voltarSocios(w: WorldState, m: Marcha, sobreviventes: Tropa): Tr
   }
   socios.forEach((s, i) => juntar(getAi(w, s.ia).tropa, dosSocios[i]!));
   return doChefe;
+}
+
+/** Divide `quantos` na proporção do que cada um pôs. */
+function repartir(quantos: number, partes: readonly number[], meus: number): { meu: number; partes: number[] } {
+  const total = meus + partes.reduce((a, b) => a + b, 0);
+  let resto = quantos;
+  const saida = partes.map((n) => {
+    const x = total === 0 ? 0 : Math.min(resto, n, Math.round((quantos * n) / total));
+    resto -= x;
+    return x;
+  });
+  // Se sobrou mais do que cabe em `meus`, as outras partes ficam com o excesso.
+  for (let i = 0; i < saida.length && resto > meus; i++) {
+    const cabe = Math.min(resto - meus, partes[i]! - saida[i]!);
+    saida[i]! += cabe;
+    resto -= cabe;
+  }
+  return { meu: resto, partes: saida };
 }
 
 export type ObstaculoAlianca =
@@ -555,59 +570,11 @@ export function betrayAlly(state: GameWithWorld, iaId: PlayerId): RespostaDiplom
   });
 }
 
-// ───────────────────────────── Reforço dos aliados ─────────────────────────────
+// ───────────────────────────── Socorro entre as IAs ─────────────────────────────
 
 export interface Reforco {
   ia: PlayerId;
   tropa: Tropa;
-}
-
-export interface RespostaDeAliado {
-  ia: PlayerId;
-  /** null = não vem; a fala explica. */
-  reforco: Reforco | null;
-  fala: string;
-}
-
-export type PedidoDeReforco =
-  | { tipo: "ataque"; territorioId: string; enviados: Tropa }
-  | { tipo: "defesa"; marchaId: number };
-
-/**
- * Pergunta a cada aliado se ele vem lutar. Só consulta: não muda nada, e perguntar de novo no mesmo
- * turno dá a mesma resposta. No ataque, o reforço acompanha o tamanho da tropa enviada.
- */
-export function askAllies(state: GameWithWorld, pedido: PedidoDeReforco): RespostaDeAliado[] {
-  const w = state.world;
-  const R = BALANCE.diplomacia.reforco;
-  let inimigo: PlayerId | null;
-  let base: Tropa;
-  let sorte: string;
-  if (pedido.tipo === "ataque") {
-    inimigo = getTerritory(w, pedido.territorioId).dono;
-    base = pedido.enviados;
-    sorte = `${w.turno}|${pedido.territorioId}`;
-  } else {
-    const m = w.marchas.find((item) => item.id === pedido.marchaId);
-    if (!m) throw new RangeError("Esta marcha já foi embora.");
-    inimigo = m.ia;
-    base = m.tropa;
-    sorte = `marcha|${m.id}`;
-  }
-  const forcaBase = troopStrength(base, dayOrNight(w)) * R.fracaoDaBatalha;
-
-  return alliesOf(w, JOGADOR).map((id): RespostaDeAliado => {
-    const ia = getAi(w, id);
-    const nao = (momento: Momento): RespostaDeAliado => ({ ia: id, reforco: null, fala: FALAS[ia.personalidade][momento] });
-    const pacto = inimigo === null || inimigo === id ? undefined : pactBetween(w, id, inimigo)?.tipo;
-    if (inimigo === id || pacto === "alianca" || pacto === "tregua") return nao("reforcoAmigo");
-    if ((w.agenda?.[id]?.ajudaAteTurno ?? 0) > w.turno) return nao("reforcoCansado");
-    const vontade = R.lealdade[ia.personalidade][pedido.tipo] + (ia.opiniao[JOGADOR] ?? 0) * R.opiniaoAjuda;
-    if (hash(`${w.seed}|${sorte}|${id}`) / 4_294_967_296 >= vontade) return nao("reforcoNao");
-    const tropa = escolherReforco(w, ia, forcaBase);
-    if (!temBicho(tropa)) return nao("reforcoSemTropa");
-    return { ia: id, reforco: { ia: id, tropa }, fala: FALAS[ia.personalidade].reforcoVai };
-  });
 }
 
 /** Bichos prontos da IA, começando pela espécie favorita, sem passar da força combinada. */
@@ -629,70 +596,6 @@ function escolherReforco(w: WorldState, ia: PlayerIA, forca: number): Tropa {
   return tropa;
 }
 
-/** Tropa do jogador + aliados, para o createBattle. */
-export function somarReforcos(tropa: Tropa, reforcos: readonly Reforco[]): Tropa {
-  const total: Tropa = { ...tropa };
-  for (const r of reforcos) for (const id of SPECIES_IDS) if (r.tropa[id]) total[id] = (total[id] ?? 0) + r.tropa[id]!;
-  return total;
-}
-
-/**
- * Separa o relatório: devolve só a parte do jogador e o que volta para cada aliado.
- * As perdas são repartidas conforme quantos bichos cada um mandou. Capturados ficam com o jogador.
- */
-export function splitReport(
-  relatorio: RelatorioBatalha, lado: Lado, reforcos: readonly Reforco[],
-): { meu: RelatorioBatalha; aliados: Array<Reforco & { perdas: Tropa }> } {
-  const todos = relatorio[lado];
-  const meu: RelatorioLado = structuredClone(todos);
-  const aliados = reforcos.map((r) => ({ ia: r.ia, tropa: { ...r.tropa }, perdas: {} as Tropa }));
-  for (const id of SPECIES_IDS) {
-    const total = todos.enviados[id];
-    const partes = reforcos.map((r) => r.tropa[id] ?? 0);
-    const meus = total - partes.reduce((a, b) => a + b, 0);
-    if (meus < 0) throw new RangeError("Este relatório não é da batalha com estes reforços.");
-    const caidos = repartir(todos.caidos[id], partes, meus);
-    const perdas = repartir(todos.perdas[id], partes, meus);
-    aliados.forEach((a, i) => { if (perdas.partes[i]) a.perdas[id] = perdas.partes[i]!; });
-    const doGrupo = todos.perdas[id] - perdas.meu;
-    meu.enviados[id] = meus;
-    meu.caidos[id] = caidos.meu;
-    meu.perdas[id] = perdas.meu;
-    meu.sobreviventes[id] = meus - perdas.meu;
-    meu.saldo[id] += doGrupo; // o que os aliados perderam não sai da tropa do jogador
-  }
-  return { meu: { ...relatorio, [lado]: meu }, aliados };
-}
-
-function repartir(quantos: number, partes: readonly number[], meus: number): { meu: number; partes: number[] } {
-  const total = meus + partes.reduce((a, b) => a + b, 0);
-  let resto = quantos;
-  const saida = partes.map((n) => {
-    const x = total === 0 ? 0 : Math.min(resto, n, Math.round((quantos * n) / total));
-    resto -= x;
-    return x;
-  });
-  // Se sobrou mais do que o jogador mandou, os aliados ficam com o excesso.
-  for (let i = 0; i < saida.length && resto > meus; i++) {
-    const cabe = Math.min(resto - meus, partes[i]! - saida[i]!);
-    saida[i]! += cabe;
-    resto -= cabe;
-  }
-  return { meu: resto, partes: saida };
-}
-
-/** Depois da luta: aliados levam as perdas para casa, descansam e compram a briga do jogador. */
-export function voltarReforcos(w: WorldState, aliados: ReadonlyArray<Reforco & { perdas: Tropa }>, inimigo: PlayerId | null): void {
-  for (const a of aliados) {
-    const ia = getAi(w, a.ia);
-    juntar(ia.tropa, a.perdas, -1);
-    agendaDe(w, a.ia).ajudaAteTurno = w.turno + BALANCE.diplomacia.reforco.descanso;
-    falar(ia, "reforcoVai");
-    addNews(w, "reforco", `${ia.vila} mandou reforço para a sua batalha!`, a.ia, JOGADOR);
-    if (inimigo !== null && inimigo !== a.ia && !pactBetween(w, a.ia, inimigo)) declararGuerra(w, a.ia, inimigo, true);
-  }
-}
-
 /** IA atacada por IA: um aliado dela pode chegar com ajuda. Devolve a força extra e quem ajudou. */
 export function socorroEntreIas(w: WorldState, vitima: PlayerId, atacante: PlayerId, defesa: number): { forca: number; reforco: Reforco | null } {
   const R = BALANCE.diplomacia.reforco;
@@ -701,7 +604,7 @@ export function socorroEntreIas(w: WorldState, vitima: PlayerId, atacante: Playe
     const pacto = pactBetween(w, id, atacante)?.tipo;
     if (pacto === "alianca" || pacto === "tregua") continue;
     const ia = getAi(w, id);
-    const vontade = R.lealdade[ia.personalidade].defesa + (ia.opiniao[vitima] ?? 0) * R.opiniaoAjuda;
+    const vontade = R.lealdade[ia.personalidade] + (ia.opiniao[vitima] ?? 0) * R.opiniaoAjuda;
     if (hash(`${w.seed}|${w.turno}|${vitima}|${id}`) / 4_294_967_296 >= vontade) continue;
     const tropa = escolherReforco(w, ia, defesa * R.fracaoDaBatalha);
     if (!temBicho(tropa)) continue;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { marchaDeQuemEstudou } from "./ai";
 import { BALANCE } from "./balance";
-import { troopSlots, type Tropa } from "./battle";
+import { troopSlots, type Tropa } from "./tropa";
 import { hasWorld, type GameWithWorld } from "./diplomacy";
 import { createInitialGameState, parseGameState, SPECIES_IDS, type GameState } from "./game";
 import { emDia, jogar, type Acao } from "./jogada";
@@ -162,5 +162,5 @@ test("da segunda temporada em diante o rival escolhe quem bate no bicho preferid
   const depois = marchaDeQuemEstudou(g, prontos, 400);
   expect(depois[caca]!).toBeGreaterThan(antes[caca]!);
   for (const id of SPECIES_IDS) expect(depois[id] ?? 0).toBeLessThanOrEqual(prontos[id]!);
-  expect(troopSlots(marchaDeQuemEstudou(g, { coruja: 99, urso: 99 }, Infinity))).toBeLessThanOrEqual(BALANCE.batalha.vagasDaMarcha);
+  expect(troopSlots(marchaDeQuemEstudou(g, { coruja: 99, urso: 99 }, Infinity))).toBeLessThanOrEqual(BALANCE.ia.vagasDaMarcha);
 });

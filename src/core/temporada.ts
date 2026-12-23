@@ -86,6 +86,6 @@ export function proximaTemporada(state: GameWithWorld): GameWithWorld {
   for (const id of Object.keys(world.reputacao)) world.reputacao[id] = lembrar(world.reputacao[id]!, velho.reputacao[id]);
 
   // O relatório fala de uma terra que não existe mais, e na festa todo mundo descansou.
-  const { ultimoDesfecho: _, folgas: __, ...vila } = g;
+  const { ultimoDesfecho: _, ...vila } = g;
   return { ...vila, resources: somar(vila.resources, premio), world };
 }

@@ -3,7 +3,7 @@
  * Existe um só de cada espécie. Os números da luta ficam em BALANCE.tabuleiro; as regras, em tabuleiro.ts.
  */
 import { BALANCE } from "./balance";
-import { SPECIES_IDS, type ClasseId, type DuplaId, type SpeciesId } from "./game";
+import type { ClasseId, DuplaId, SpeciesId } from "./game";
 
 export type { ClasseId };
 
@@ -109,8 +109,6 @@ export const HEROIS: Record<SpeciesId, Heroi> = {
     fraqueza: "Pote de mel a uma casa: ele para e come", frase: "Já vou. Só mais uma colherada.",
   },
 };
-
-export const HEROI_IDS = SPECIES_IDS;
 
 const C = T.classes;
 

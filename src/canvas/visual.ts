@@ -14,27 +14,11 @@ export const VISUAL = {
   /** Acima de 2, o celular gasta bateria e ninguém nota. */
   densidadeMax: 2,
 
-  batalha: {
-    /** Quanto dura cada pose rápida, em ms. */
-    golpeMs: 380, poderMs: 900, quedaMs: 1_500,
-    /** Clarão branco e tranco de quem levou; achatadinha na troca de pose. */
-    claraoMs: 80, trancoMs: 220, trocaMs: 90,
-    /** Quanto o desenho pode afastar os bichos amontoados, em unidades do campo. A luta não muda. */
-    afastaMax: 40, afastaVeloz: 130,
-    /** Entrada em campo: começam esta distância atrás e correm até o lugar. */
-    entrada: 170,
-    /** Campo escurece e o poder ganha luz. */
-    holofoteMs: 750, barraMs: 2_600,
-    falaMs: 1_900, falasNaTela: 6, etiquetasPorFraqueza: 2,
-    /** Altura do voo da coruja, em unidades do campo. */
-    voo: 46,
-    maxParticulas: 90,
-    /** Acima de `apertoDesde` bichos, cada um a mais encolhe todos um pouco, até `apertoMin`. */
-    apertoDesde: 14, apertoPorBicho: 0.009, apertoMin: 0.7,
-  },
   aldeia: {
     /** Trabalhadores passeando, por espécie. O resto está "dentro dos prédios". */
     bichosPorEspecie: 4, guardasPorEspecie: 1,
+    /** Achatadinha na troca de pose. */
+    trocaMs: 90,
   },
   /**
    * Jeito de cada corpo. pulo e inclina em alturas do bicho; ginga em radianos; mole = quanto achata ao pisar;

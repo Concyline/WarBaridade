@@ -367,7 +367,6 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 .troop-heading { display: flex; justify-content: space-between; align-items: start; gap: 0.8rem; }
 .stars { color: #d98a10; letter-spacing: 0.04em; white-space: nowrap; }
 .troop-role { color: #8a4a10; font-weight: 800; }
-.weakness { color: var(--tinta-2); font-style: italic; }
 .troop-body label { color: var(--tinta); margin: 0.6rem 0 0.2rem; }
 .quick-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 .quick-row button {

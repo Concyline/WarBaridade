@@ -112,21 +112,11 @@
 .wb-alerta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 10px 0; padding: 12px 16px; border-radius: 12px; background: #a8322a; color: #fff; }
 .wb-alerta p { flex: 1 1 260px; margin: 0; }
 .cena-ficha .wb-btn { margin: 6px 8px 0 0; }
-.wb-risco { display: grid; gap: 4px; margin: 10px 0; padding: 12px; border-radius: 12px; border: 3px solid; }
-.wb-risco strong { font-size: 1.3rem; }
-.wb-risco.facil { border-color: #3f7d3a; background: #e3f1d3; }
-.wb-risco.equilibrado { border-color: #b67a10; background: #ffefc0; }
-.wb-risco.perigoso { border-color: #a8322a; background: #ffdcd2; }
-.wb-balanca { display: flex; height: 14px; overflow: hidden; border-radius: 7px; }
-.wb-balanca i:first-child { flex-basis: 0; background: #3b7dd8; }
-.wb-balanca i:last-child { flex-basis: 0; background: #d8372a; }
 .wb-cuidado { padding: 8px 10px; border-left: 5px solid #a8322a; background: #ffe9d9; }
 
 /* Batalha */
-/* A luta ocupa a tela toda: campo e superpoderes sempre à vista, sem rolar, até no celular. */
+/* A luta ocupa a tela toda: campo e gritos sempre à vista, sem rolar, até no celular. */
 .wb-luta { position: fixed; z-index: 50; inset: 0; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom)); background: linear-gradient(#0003, #0006), var(--madeira); color: #fff1cf; }
-.wb-luta .cena-batalha { flex: 1; height: auto; min-height: 140px; }
-.wb-luta .cena-poderes { margin: 0; }
 .wb-luta .wb-linha, .wb-luta .wb-nota { margin: 0; text-align: center; }
 .wb-placar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; }
 .wb-placar p { margin: 0; padding: 4px 18px; border: 2px solid var(--traco); border-radius: 10px; background: var(--pergaminho); color: var(--tinta); text-align: center; font-family: var(--titulo); font-size: 1.1rem; line-height: 1.15; }
@@ -140,11 +130,6 @@
 .wb-poder strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.05rem; line-height: 1.1; }
 .wb-poder small { font-weight: 700; }
 .wb-poder:disabled { opacity: 1; cursor: not-allowed; }
-/* A recarga é um anel que se fecha em volta do rosto. */
-.wb-poder-cara { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: conic-gradient(var(--especie) var(--carga), #4a2c18 0); box-shadow: 0 0 0 2px var(--traco); }
-.wb-poder-cara > span { overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: #fff6df; box-shadow: 0 0 0 2px var(--traco); }
-.wb-poder-cara .retrato { animation: none; margin: 3px 0 0 -10px; }
-.wb-poder:not(.pronto) .wb-poder-cara > span { filter: grayscale(.8) brightness(.8); }
 .wb-poder.pronto { background: linear-gradient(180deg, #ffe9a6, #f7b92f 60%, #e8971c); box-shadow: inset 0 2px 0 #fff6d4, 0 3px 0 #0008, 0 0 16px #ffd25799; animation: wb-pronto .45s cubic-bezier(.3,1.9,.6,1); }
 .wb-poder.pronto:hover { filter: brightness(1.07); transform: translateY(-2px); }
 .wb-poder.pronto:active { transform: translateY(2px); }
@@ -187,7 +172,6 @@
   .wb-guia-cara { display: none; }
   .wb-guia .wb-btn { padding: 6px 10px; font-size: .9rem; }
   .wb-guia .wb-linha { flex-wrap: nowrap; margin-bottom: 0; }
-  .wb-luta .cena-poderes { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .wb-luta .wb-poder { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px; font-size: .82rem; line-height: 1.1; text-align: center; }
   .wb-poder strong { font-size: .86rem; }
   .topo-logo { width: 112px; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { criarCenaMapa, type CenaMapa } from "../canvas";
 import { BALANCE } from "../core/balance";
-import type { Tropa } from "../core/battle";
+import type { Tropa } from "../core/tropa";
 import type { GameWithWorld } from "../core/diplomacy";
 import { SPECIES_IDS } from "../core/game";
 import { attackStatus, problemaDoAtaque, type OndeLutar } from "../core/invasao";

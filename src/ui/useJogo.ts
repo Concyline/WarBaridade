@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, SpeciesId, TroopGroup, TroopMap } from "../core/game";
-import { realocar } from "../core/descanso";
 import type { Acao } from "../core/jogada";
 import { abrirMotor, ApiError, type EstadoDoJogo, type Motor, type PublicUser, type RespostaDoJogo } from "./servico";
 
@@ -174,7 +173,7 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
       const g = { ...troops[id], ...muda, count: troops[id].count };
       troops[id] = { ...g, working: Math.min(g.count, Math.max(0, Math.floor(g.working))) };
     }
-    atual.current = { ...a, game: realocar(game, troops) };
+    atual.current = { ...a, game: { ...game, troops } };
     setJogo((j) => j && { ...j, game: atual.current!.game });
     window.clearTimeout(espera.current);
     espera.current = window.setTimeout(() => void gravarAlocacao(), ESPERA_ALOCAR_MS);

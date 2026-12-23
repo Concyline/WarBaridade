@@ -50,14 +50,15 @@ describe("primeira sessão de ponta a ponta", () => {
 
     g = fazer(g, { tipo: "construir", predio: "farm" });
     expect(passoAtual(g)).toBe("treinar");
-    g = fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 1 }, depois(0.2));
+    g = fazer(g, { tipo: "treinarHeroi", heroi: "galinha", atributo: "forca" }, depois(0.2));
+    expect(g.herois!.galinha.forca).toBe(1);
     expect(passoAtual(g)).toBe("turno");
-    expect([g.buildings.farm, g.troops.galinha.count]).toEqual([1, 8]);
+    expect(g.buildings.farm).toBe(1);
     const virou = jogar(g, { tipo: "passarTurno" }, depois(0.4));
-    expect(virou.mensagem).toBe("Turno 1, de dia. Ficou pronto: Fazenda no nível 2, 1 Galinha Guerreira.");
+    expect(virou.mensagem).toBe("Turno 1, de dia. Ficou pronto: Fazenda no nível 2.");
     g = virou.state;
     expect(passoAtual(g)).toBe("batalhar");
-    expect([g.buildings.farm, g.troops.galinha.count]).toEqual([2, 9]);
+    expect(g.buildings.farm).toBe(2);
 
     const alvo = alvoDoTutorial(mundo(g))!;
     const antes = g.resources.patacas;
@@ -75,12 +76,21 @@ describe("primeira sessão de ponta a ponta", () => {
     expect(passoAtual(d.state)).toBe("fim");
   });
 
-  test("mesmo gastando em outro prédio, sobra para a primeira galinha", () => {
+  test("mesmo gastando em outro prédio, dá para o primeiro treino de Força", () => {
     let g: GameState = {
       ...vila(), resources: { patacas: 90, madeira: 70, comida: 25 }, tutorial: { passo: "construir", revisao: false },
     };
     g = fazer(g, { tipo: "construir", predio: "commandCenter" });
-    fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 1 });
+    fazer(g, { tipo: "treinarHeroi", heroi: "urso", atributo: "forca" });
+  });
+  test("quem gasta tudo num ajudante passa o turno e treina o herói depois: ninguém trava", () => {
+    let g: GameState = { ...vila(), tutorial: { passo: "treinar", revisao: false } };
+    g = fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 2 });
+    expect(passoAtual(g)).toBe("treinar"); // recrutar pode, mas a lição é treinar um herói
+    expect(jogar(g, { tipo: "treinarHeroi", heroi: "lobo", atributo: "forca" }, T0).ok).toBe(false);
+    g = fazer(g, { tipo: "passarTurno" });
+    g = fazer(g, { tipo: "treinarHeroi", heroi: "lobo", atributo: "forca" });
+    expect(["turno", "batalhar"]).toContain(passoAtual(g));
   });
   test("refazer ensina, mas não dá recurso", () => {
     let g = fazer(vila(), { tipo: "tutorial", ir: "refazer" });

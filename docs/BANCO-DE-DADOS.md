@@ -95,7 +95,7 @@ apaga contas. Se um dia houver "excluir conta", confira antes.
 
 ## Dentro de `state_json`
 
-O tipo é `GameState` (`src/core/game.ts:102`) e a leitura passa por `parseGameState` (`src/core/game.ts:598`).
+O tipo é `GameState` (`src/core/game.ts:114`) e a leitura passa por `parseGameState` (`src/core/game.ts:616`).
 
 | Campo | Conteúdo | Se faltar |
 |---|---|---|
@@ -106,10 +106,11 @@ O tipo é `GameState` (`src/core/game.ts:102`) e a leitura passa por `parseGameS
 | `lastTickAt` | Última conta de produção | Save inválido |
 | `queues` | Filas de obra e treino | Filas vazias |
 | `world` | Mapa, IAs, marchas e diplomacia | `ensureWorld` cria outro |
-| `battle` | Batalha em andamento | Nenhuma |
+| `herois` | Treino e classe de cada herói | Convertido da tropa: 4 camas viram 1 treino |
+| `feitos` | Sonhos e amizade das duplas | Tudo no zero |
+| `battle` | Luta em andamento: arrumação, planos e gritos do chefe | Nenhuma |
 | `tutorial` | Passo do tutorial | Tutorial já feito |
-| `folgas` | Quem descansa ou troca de função | Ninguém |
-| `ultimoDesfecho` | Relatório da última batalha | Nenhum |
+| `ultimoDesfecho` | Resultado da última luta | Nenhum |
 | `ultimaJogada` | Id do último pedido que valeu | Nenhum |
 
 O mundo não tem tabela própria: cada conta carrega o seu dentro do save.

@@ -1,5 +1,5 @@
 import { BALANCE } from "../core/balance";
-import { getQueues, SPECIES_IDS, type GameState, type PassoTutorial } from "../core/game";
+import { SPECIES_IDS, type GameState, type PassoTutorial } from "../core/game";
 import { passoAtual } from "../core/jogada";
 import type { Aba } from "./Jogo";
 import { RetratoDoBicho } from "./RetratoDoBicho";
@@ -21,13 +21,13 @@ export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   },
   construir: {
     titulo: "Hora da obra!",
-    texto: "Gaste as Patacas: evolua a Fazenda. Exército anda com a barriga.",
+    texto: "Gaste as Patacas: evolua a Fazenda. A vila inteira anda com a barriga.",
     aba: "aldeia", alvo: "building-farm",
   },
   treinar: {
-    titulo: "Mais uma recruta!",
-    texto: "Treine uma Galinha Guerreira no Quartel. É barata, brava e barulhenta.",
-    aba: "aldeia", alvo: "treinar-galinha",
+    titulo: "Treine um herói!",
+    texto: "Quem luta são os seus seis heróis. Escolha um e treine a Força com Patacas. Comida treina Vida, e madeira treina Guarda.",
+    aba: "aldeia", alvo: "treinar-forca",
   },
   turno: {
     titulo: "Passe o turno!",
@@ -36,12 +36,12 @@ export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   },
   batalhar: {
     titulo: "Sua primeira batalha!",
-    texto: "Já marquei o alvo mais fácil no mapa. Arrume os heróis nas casas azuis e, na luta, mande um deles soltar o superpoder.",
+    texto: "Já marquei o alvo mais fácil no mapa. Arrume os heróis nas casas azuis. Eles brigam sozinhos, e você tem gritos para soltar os superpoderes na hora certa.",
     aba: "mapa", alvo: "preparar",
   },
   diplomacia: {
     titulo: "Conheça os vizinhos",
-    texto: "Terra conquistada, cofre cheio! Agora fale com um chefe: um presente ou uma troca já quebra o gelo.",
+    texto: "Terra conquistada, cofre cheio! Agora fale com um chefe: presente quebra o gelo, e aliado ajuda o bando nas lutas.",
     aba: "diplomacia", alvo: "dip-title",
   },
 };
@@ -70,8 +70,7 @@ export function GuiaDoTutorial({ game, aba, ocupado, onAba, onTutorial }: {
   const licao = LICOES[passo];
   const n = PASSOS.indexOf(passo) + 2; // o passo 1 foi dar nome à vila
   const trabalhando = SPECIES_IDS.reduce((soma, id) => soma + game.troops[id].working, 0);
-  const andamento = passo === "trabalhar" ? ` Agora: ${trabalhando} de ${BALANCE.tutorial.trabalhando}.`
-    : passo === "batalhar" && getQueues(game).train.length > 0 ? " A recruta fica pronta no próximo turno." : "";
+  const andamento = passo === "trabalhar" ? ` Agora: ${trabalhando} de ${BALANCE.tutorial.trabalhando}.` : "";
 
   return (
     <aside className="wb-guia" aria-label="Tutorial" aria-live="polite">

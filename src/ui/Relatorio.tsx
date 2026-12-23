@@ -68,7 +68,7 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
         {!venceu && (
           <p>
             <strong>Vergonha passageira</strong>Contra outros chefes, o bando bate {Math.round((1 - BALANCE.base.vergonhaForca) * 100)}% mais fraco
-            por {emTurnos(Math.ceil(BALANCE.resultado.vergonhaMin / BALANCE.mundo.turnoMin))}.
+            por {emTurnos(BALANCE.resultado.vergonhaTurnos)}.
           </p>
         )}
       </div>

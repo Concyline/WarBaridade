@@ -11,9 +11,7 @@ export type Momento =
   | "aliancaSim" | "naoGuerra" | "naoRaiva" | "naoFama" | "naoAmizade" | "naoLotado" | "naoForca"
   // Resposta a presente, troca, guerra, paz e despedida
   | "mimo" | "mimoGuerra" | "mimoEnjoo" | "trocaSim" | "trocaCara" | "trocaSemEstoque" | "trocaFama"
-  | "guerraRecebida" | "pazSim" | "pazCara" | "pazRaiva" | "despedida"
-  // Pedido de reforço
-  | "reforcoVai" | "reforcoCansado" | "reforcoAmigo" | "reforcoNao" | "reforcoSemTropa";
+  | "guerraRecebida" | "pazSim" | "pazCara" | "pazRaiva" | "despedida";
 
 export const FALAS: Record<Personalidade, Record<Momento, string>> = {
   amistoso: {
@@ -49,11 +47,6 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     pazCara: "Paz sim, mas e o meu vaso que você quebrou?",
     pazRaiva: "Paz? E o meu coraçãozinho? Volta outro dia!",
     despedida: "Tudo bem. Vou desfazer o seu cachecol... devagarinho.",
-    reforcoVai: "Estamos indo! Levei lanche para todo mundo!",
-    reforcoCansado: "As ovelhas ainda estão com o pé na bacia. Depois!",
-    reforcoAmigo: "Mas eles também são meus amigos! Não briguem!",
-    reforcoNao: "Hoje não dá, é dia de lavar a lã.",
-    reforcoSemTropa: "Só sobrou a vovó em casa. E ela está dormindo.",
   },
   oportunista: {
     ola: "Opa, amigo! Amigo mesmo ou só hoje?",
@@ -88,11 +81,6 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     pazCara: "Paz tem preço. E hoje não é dia de promoção.",
     pazRaiva: "Me passar para trás? Primeiro eu devolvo. Depois, paz.",
     despedida: "Já vai? Eu ia te trair só na quinta.",
-    reforcoVai: "Chego já! Pela porta dos fundos, claro.",
-    reforcoCansado: "Acabei de voltar da última. Coruja também dorme!",
-    reforcoAmigo: "Opa, desse lado também me devem favor. Não dá.",
-    reforcoNao: "Ih, meu mapa caiu na sopa. Que pena, né?",
-    reforcoSemTropa: "Mandaria todo mundo. Pena que todo mundo sou eu.",
   },
   agressivo: {
     ola: "GRRR! Digo... oi.",
@@ -127,11 +115,6 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     pazCara: "Paz? Tá barato demais. Meus dentes custaram caro!",
     pazRaiva: "Paz? PAZ? Primeiro a mordida. Depois a gente vê.",
     despedida: "Vai! Eu nem gostava de você. Snif. É alergia!",
-    reforcoVai: "BRIGA? Por que não chamou antes? AUUU!",
-    reforcoCansado: "Ainda estou lambendo a pata. Espera aí!",
-    reforcoAmigo: "Esse eu não mordo. É da minha matilha.",
-    reforcoNao: "Hoje não. Estou de castigo com a minha mãe.",
-    reforcoSemTropa: "Minha tropa toda está na enfermaria. Brigando lá.",
   },
   comerciante: {
     ola: "Bem-vindo! Tudo aqui tem preço, até o bom dia.",
@@ -166,10 +149,5 @@ export const FALAS: Record<Personalidade, Record<Momento, string>> = {
     pazCara: "Some a tenda, o mel e o susto. Dá mais que isso.",
     pazRaiva: "Quebrou o contrato e quer desconto? Aguarde na fila.",
     despedida: "Sociedade desfeita. Fico com a caneta.",
-    reforcoVai: "Entrega expressa de urso! O frete é cortesia.",
-    reforcoCansado: "Ursos em manutenção. Tente mais tarde.",
-    reforcoAmigo: "Não posso, eles também são clientes!",
-    reforcoNao: "Fechado para balanço. Eu balanço na rede.",
-    reforcoSemTropa: "Ursos esgotados! Reposição em breve.",
   },
 };

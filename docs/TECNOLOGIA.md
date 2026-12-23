@@ -10,9 +10,9 @@
 | Plataforma | **Web — navegador desktop/mobile (HTTPS)** | Sem instalação, sem loja de apps, sem build nativo. Abre pelo link, como os city builders de navegador clássicos |
 | Front/linguagem | **React + TypeScript + Vite** | React faz a UI em componentes; Vite é a ferramenta de desenvolvimento/build do front (ver nota abaixo). O mesmo TypeScript roda na API com Bun |
 | Engine/render 2D | **Canvas 2D do browser** (`requestAnimationFrame`, sprites das artes em `img/`) | Animação dos 6 bichos, aldeia, mapa e batalha. Canvas aguenta o escopo: dezenas de sprites 2D, sem 3D/física pesada |
-| UI (telas) | **HTML/CSS (DOM)** | Menu, HUD de recursos, nome da vila, grade de construções, alocação trabalhar/lutar, diplomacia e relatórios — telas de formulário/lista são DOM, com acessibilidade e responsivo de graça |
+| UI (telas) | **HTML/CSS (DOM)** | Menu, HUD de recursos, nome da vila, grade de construções, treino dos heróis, ajudantes, diplomacia e relatórios — telas de formulário/lista são DOM, com acessibilidade e responsivo de graça |
 | Áudio | **Web Audio API** | Sons-assinatura por espécie e efeitos, sem arquivos grandes |
-| Regras/IA | **Domínio em TypeScript puro, compartilhado front/API** | Economia, tropas, construção, IA dos players e batalha híbrida não dependem de Canvas/DOM — a API Bun roda esse mesmo core no servidor |
+| Regras/IA | **Domínio em TypeScript puro, compartilhado front/API** | Economia, tropas, construção, IA dos players e luta de tabuleiro não dependem de Canvas/DOM — a API Bun roda esse mesmo core no servidor |
 | API | **Bun + TypeScript (HTTP/JSON)** | Servidor em processo separado: `GET /` serve a tela principal do jogo; os endpoints JSON ficam sob `/api/*` (WebSocket autoritativo só na fase 2+, com o PvP real) |
 | Dados | **Turso (libSQL/SQLite) via `@libsql/client`** | Banco da API (contas, saves, mundo). Credenciais (`TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`) só no ambiente da API — nunca no front |
 | Save do starter | **Estado da vila na API** (conta do jogador; Turso em produção, arquivo local em dev) | A produção por tempo é calculada no servidor; o cliente envia só alocação/input, nunca o estado inteiro |
@@ -67,7 +67,7 @@ api/        # Bun + TypeScript: GET / serve a tela principal; /api/* HTTP/JSON, 
 ## 6. Cuidados
 
 - **Responsivo/toque:** Canvas com escala adaptativa; alvos de toque nas telas DOM.
-- **Performance:** se a batalha precisar de centenas de sprites/partículas, a camada Canvas pode migrar para PixiJS **sem mudar o core** — o domínio isolado protege essa troca.
+- **Performance:** a luta tem no máximo 12 peças. Se um dia precisar de centenas de sprites/partículas, a camada Canvas pode migrar para PixiJS **sem mudar o core** — o domínio isolado protege essa troca.
 - **Estado autoritativo na API:** o cliente envia só alocação (`working`/`standbyMode`) e pedidos de evolução; o servidor calcula a produção, preserva `count` das tropas e grava com concorrência otimista por `version` — duas escritas simultâneas não se sobrescrevem em silêncio.
 - **Moderação (público 10+):** filtro de nomes da vila no cliente desde o MVP; validação autoritativa no servidor depois.
 

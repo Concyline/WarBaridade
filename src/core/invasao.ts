@@ -25,7 +25,7 @@ import {
   addNews, canReach, changeOpinion, getAi, getTerritory, JOGADOR, pactBetween,
   type Marcha, type Personalidade, type PlayerId, type Territorio, type WorldState,
 } from "./world";
-import type { Tropa } from "./battle";
+import type { Tropa } from "./tropa";
 
 // ───────────────────────────── Tipos ─────────────────────────────
 
@@ -183,7 +183,7 @@ export const lutaGuardada = (g: GameWithWorld, b: BatalhaPendente): Luta => refa
 // ───────────────────────────── Depois da luta ─────────────────────────────
 
 export function envergonhar(w: WorldState, quem: PlayerId | null): void {
-  if (quem !== null) w.vergonhaAte[quem] = w.turno + Math.ceil(BALANCE.resultado.vergonhaMin / BALANCE.mundo.turnoMin);
+  if (quem !== null) w.vergonhaAte[quem] = w.turno + BALANCE.resultado.vergonhaTurnos;
 }
 
 /** Perdas de uma briga fora da tela. */

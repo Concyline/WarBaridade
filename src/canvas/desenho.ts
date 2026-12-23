@@ -18,23 +18,6 @@ export function elipse(ctx: Ctx, x: number, y: number, rx: number, ry: number, c
   ctx.fill();
 }
 
-export function arvore(ctx: Ctx, x: number, y: number, s: number, noite: boolean, variante = 0): void {
-  elipse(ctx, x, y, 13 * s, 4 * s, "#0003");
-  ctx.fillStyle = "#5a3519";
-  ctx.fillRect(x - 2.5 * s, y - 10 * s, 5 * s, 11 * s);
-  const [base, luz] = noite ? ["#22403a", "#2c4f45"] : variante % 2 ? ["#4c8040", "#5f9a4c"] : ["#5b9148", "#73ab58"];
-  for (const [dy, r] of [[-7, 14], [-18, 11], [-28, 7.5]] as const) {
-    for (const [cor, lado] of [[base, 1], [luz, 0]] as const) {
-      ctx.fillStyle = cor;
-      ctx.beginPath();
-      ctx.moveTo(x - r * s, y + dy * s);
-      ctx.lineTo(x, y + (dy - 16) * s);
-      ctx.lineTo(x + (lado ? r : -r * 0.15) * s, y + dy * s);
-      ctx.fill();
-    }
-  }
-}
-
 export function moita(ctx: Ctx, x: number, y: number, s: number, noite: boolean): void {
   elipse(ctx, x, y + 2 * s, 22 * s, 6 * s, "#0003");
   const cor = noite ? "#28483c" : "#3f7038";

@@ -20,10 +20,12 @@ const FAZ: Record<Atributo, string> = {
 const mostrar = (a: Atributo, n: number) => (a === "guarda" ? `${Math.round(n * 100)}%` : `${n}`);
 
 /** Os seis heróis e a ficha do escolhido, com treino e classe. */
-export function HeroisDaVila({ game, ocupado, quem, onQuem, jogada }: {
+export function HeroisDaVila({ game, ocupado, quem, ensinar, onQuem, jogada }: {
   game: GameState;
   ocupado: boolean;
   quem: SpeciesId;
+  /** Passo do tutorial: acende o treino de Força, que o tutorial garante. */
+  ensinar: boolean;
   onQuem(id: SpeciesId): void;
   jogada(acao: Acao): Promise<unknown>;
 }) {
@@ -92,7 +94,7 @@ export function HeroisDaVila({ game, ocupado, quem, onQuem, jogada }: {
             const problema = problemaDoTreino(game, quem, a);
             const depois = atributosDoHeroi(quem, { ...h, [a]: h[a] + 1 })[a];
             return (
-              <div className="wb-atributo" key={a}>
+              <div className={`wb-atributo${ensinar && a === "forca" ? " wb-alvo" : ""}`} id={`treinar-${a}`} key={a}>
                 <div><strong>{NOME_DO_ATRIBUTO[a]}</strong><small>{FAZ[a]}</small></div>
                 <span className="wb-bolinhas" role="img" aria-label={`${h[a]} de ${MAX_TREINO}`}>
                   {Array.from({ length: MAX_TREINO }, (_, i) => <i key={i} className={i < h[a] ? "cheia" : i < nivelLiberado(game) ? "" : "presa"} />)}

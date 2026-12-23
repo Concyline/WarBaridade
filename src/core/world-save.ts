@@ -3,11 +3,11 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Folga, type Resources } from "./game";
+import { parseGameState, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
-import type { Tropa } from "./battle";
+import type { Tropa } from "./tropa";
 import type { BatalhaPendente, Desfecho } from "./invasao";
 import type { Novidades } from "./sonhos";
 import type { GritoDado, HeroiNoTabuleiro, Peso, Plano } from "./tabuleiro";
@@ -111,21 +111,6 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
       }, 20),
       visto: int(b.visto, 0, 1_000),
     };
-  } catch (erro) {
-    if (erro instanceof SaveInvalido) return null;
-    throw erro;
-  }
-}
-
-/** Folgas validadas. Ausentes ou estragadas: ninguém descansa. */
-export function parseFolgas(raw: unknown): Folga[] | null {
-  if (raw === undefined) return null;
-  try {
-    return lista(raw, (f): Folga => {
-      const ate = texto(f.ate);
-      exige(Number.isFinite(Date.parse(ate)));
-      return { ate, motivo: um(f.motivo, ["lutou", "lutouNaRoca", "trocou"]), tropa: tropa(f.tropa) };
-    });
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;
     throw erro;
@@ -258,7 +243,7 @@ function ler(w: Obj): WorldState {
         const a = obj(v);
         return [iaId(id), {
           mimos: int(a.mimos), mimoTurno: int(a.mimoTurno), recusaAteTurno: int(a.recusaAteTurno),
-          trocaAteTurno: int(a.trocaAteTurno), ajudaAteTurno: int(a.ajudaAteTurno),
+          trocaAteTurno: int(a.trocaAteTurno),
           ...(a.conversaAteTurno === undefined ? {} : { conversaAteTurno: int(a.conversaAteTurno) }),
         }];
       })),

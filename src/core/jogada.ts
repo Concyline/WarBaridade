@@ -17,14 +17,13 @@
  *      e até que lance a pessoa já viu: recarregar a página continua dali, não dá para ensaiar;
  *   3. "fecharBatalha" manda a lista completa de gritos. A luta é refeita aqui, lance por lance, e vale este resultado.
  *
- * Ordem de imports: game < balance < (battle, turno) < descanso < (village, world < diplomacy < (base, terras) <
+ * Ordem de imports: game < balance < (tropa, turno) < (village, world < diplomacy < (base, terras) <
  * invasao < ai) < temporada < jogada.
  */
 import { answerProposal, attackStatus, callGuard, ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
 import { comHerois, escolherClasse, treinarHeroi } from "./base";
-import { troopSlots, troopStrength } from "./battle";
-import { realocar } from "./descanso";
+import { troopSlots, troopStrength } from "./tropa";
 import {
   betrayAlly, copiar, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
   RECURSOS, type GameWithWorld, type OfertaDeTroca, type Recurso,
@@ -41,7 +40,7 @@ import {
 import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro";
 import { aTurnos, relogio, TURNO_MS } from "./turno";
 import { contarLutas, diaDaIlha, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
-import { cancelJob, isSpeciesId, startBuilding, startTraining, trainCost } from "./village";
+import { cancelJob, isSpeciesId, startBuilding, startTraining } from "./village";
 import { dayOrNight, getTerritory, type Noticia, type PlayerId, type Territorio } from "./world";
 
 export type { BatalhaPendente, Desfecho } from "./invasao";
@@ -229,7 +228,7 @@ function passarDe<T extends GameState>(g: T, passo: PassoTutorial): T {
   // Ninguém trava no tutorial por falta de Pataca: completa o que faltar para o passo seguinte.
   if (g.tutorial.revisao) return novo;
   if (proximo === "construir") novo.resources = noMinimo(g.resources, buildingCost("farm", g.buildings.farm));
-  if (proximo === "treinar") novo.resources = noMinimo(g.resources, trainCost("galinha"));
+  if (proximo === "treinar") novo.resources = noMinimo(g.resources, { patacas: BALANCE.base.treino.custo[0], madeira: 0, comida: 0 });
   return novo;
 }
 
@@ -270,7 +269,7 @@ const NA_VILA = {
   alocar(g: GameState, a: Pedido): Resultado {
     const troops = parseTroopAllocation(a.tropa, g.troops);
     if (!troops) return nao(g, "A tropa mudou. Confira quem trabalha e tente de novo.");
-    const novo = realocar(g, troops);
+    const novo = { ...g, troops };
     const aprendeu = trabalhando(troops) >= Math.min(BALANCE.tutorial.trabalhando, total(troops));
     return { state: aprendeu ? passarDe(novo, "trabalhar") : novo, ok: true, mensagem: "" };
   },
@@ -278,12 +277,12 @@ const NA_VILA = {
     const r = startBuilding(g, a.predio);
     return r.ok ? { ...r, state: passarDe(r.state, "construir") } : r;
   },
-  treinar(g: GameState, a: Pedido): Resultado {
-    const r = startTraining(g, a.especie, a.quantidade ?? 1);
+  treinar: (g: GameState, a: Pedido): Resultado => startTraining(g, a.especie, a.quantidade ?? 1),
+  cancelar: (g: GameState, a: Pedido): Resultado => cancelJob(g, a.id),
+  treinarHeroi(g: GameState, a: Pedido): Resultado {
+    const r = treinarHeroi(g, a.heroi, a.atributo);
     return r.ok ? { ...r, state: passarDe(r.state, "treinar") } : r;
   },
-  cancelar: (g: GameState, a: Pedido): Resultado => cancelJob(g, a.id),
-  treinarHeroi: (g: GameState, a: Pedido): Resultado => treinarHeroi(g, a.heroi, a.atributo),
   escolherClasse: (g: GameState, a: Pedido): Resultado => escolherClasse(g, a.heroi, a.classe),
   tutorial(g: GameState, a: Pedido): Resultado {
     const ok = (state: GameState): Resultado => ({ state, ok: true, mensagem: "" });

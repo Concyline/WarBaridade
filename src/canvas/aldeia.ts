@@ -9,7 +9,7 @@ import { calculateRates, BUILDING_IDS, BUILDINGS, getQueues, SPECIES_IDS, type B
 import { comHerois, nivelDoHeroi } from "../core/base";
 import { jobProgress } from "../core/village";
 import { dayOrNight } from "../core/world";
-import type { DiaOuNoite } from "../core/battle";
+import type { DiaOuNoite } from "../core/tropa";
 import { audio } from "../audio/audio";
 import { andar, balancar, festejar, respirar, trocar, type Movimento } from "./animacao";
 import { acaso, barra, criarCache, elipse, estrela, letreiro, plaquinha } from "./desenho";
@@ -398,7 +398,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       const passo = p;
       if (passo.quadro !== quadro) {
         passo.quadro = quadro;
-        passo.trocaMs = VISUAL.batalha.trocaMs;
+        passo.trocaMs = VISUAL.aldeia.trocaMs;
       }
       passo.trocaMs = Math.max(0, passo.trocaMs - q.dt);
       const semente = Math.round(passo.faixa * 97);
@@ -407,7 +407,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       else if (quadro === "correndo") mov = andar(m.especie, (passo.x * w) / (altura * VISUAL.corpo[m.especie].passada) / 1.4 * passo.dir);
       else if (quadro === "tonto") mov = balancar(q.calmo ? 0 : q.t, semente);
       else mov = respirar(m.especie, q.calmo ? 0 : q.t, semente);
-      mov = trocar(mov, passo.trocaMs / VISUAL.batalha.trocaMs);
+      mov = trocar(mov, passo.trocaMs / VISUAL.aldeia.trocaMs);
       itens.push({
         y,
         pintar: () => {

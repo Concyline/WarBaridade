@@ -8,10 +8,10 @@
  * O tempo é o da ilha (turno.ts): nada aqui fica pronto antes de o turno passar. As ações não alteram o state
  * recebido e recebem os pedidos do cliente sem confiar neles.
  *
- * Ordem de imports: game < balance < (battle, turno) < village.
+ * Ordem de imports: game < balance < (tropa, turno) < village.
  */
 import { BALANCE } from "./balance";
-import { troopSlots } from "./battle";
+import { troopSlots } from "./tropa";
 import {
   BUILDING_IDS, buildingCost, BUILDINGS, canAfford, getQueues, MAX_BUILDING_LEVEL,
   MAX_RESOURCE, MAX_TROOP_COUNT, SPECIES, SPECIES_IDS,

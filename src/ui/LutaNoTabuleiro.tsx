@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { audio } from "../audio/audio";
 import type { EfeitoId } from "../audio/sons";
 import { carregarMovimentos, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
-import type { Terreno } from "../core/battle";
+import type { Terreno } from "../core/tropa";
 import type { SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
 import {
@@ -36,7 +36,7 @@ function somDe(e: EventoDoTabuleiro): EfeitoId | null {
     case "golpe": return e.motivos.includes("casulo") ? "boing" : e.deLonge ? "flecha" : e.motivos.includes("abraco") ? "abraco" : "golpe";
     case "caiu": return "caiu";
     case "empurrado": return "boing";
-    case "quebrou": return "golpe";
+    case "quebrou": return "parede";
     case "comeu": return "comendo";
     case "perdeuVez": return e.motivo === "medo" ? "panico" : e.motivo === "sono" ? "sono" : e.motivo === "mel" ? "comendo" : null;
     case "fim": return e.fim.venceu ? "vitoria" : "derrota";

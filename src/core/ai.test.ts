@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
-  answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, canAiAttack, createWorld,
-  ensureWorld, prepareAttack, prepareDefense, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
+  answerProposal, attackStatus, canAiAttack, createWorld, ensureWorld, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
 } from "./ai";
 import { BALANCE } from "./balance";
-import { createBattle, readyTroops, result, step, type BattleState, type Lado, type Tropa } from "./battle";
+import type { Tropa } from "./tropa";
 import {
   applyProduction, ATRIBUTOS, calculateRates, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState, type Resources,
 } from "./game";
@@ -47,13 +46,6 @@ function rodar(g: GameWithWorld, turnos: number, aCada?: (g: GameWithWorld, even
     g = aCada?.(g, r.eventos) ?? g;
   }
   return { g, eventos };
-}
-
-function lutar(p: { ataque: Tropa; defesa: Tropa; opcoes: Parameters<typeof createBattle>[2] }, vence?: Lado) {
-  const luta: BattleState = createBattle(p.ataque, p.defesa, { ...p.opcoes, ia: ["ataque", "defesa"] });
-  if (vence) for (const u of luta.unidades) if (u.lado !== vence) u.vida = 1;
-  step(luta, BALANCE.batalha.limiteMs + 100);
-  return result(luta)!;
 }
 
 function comMarcha(ia = "encrenca", tropa: Tropa = { lobo: 3 }): { g: GameWithWorld; marcha: Marcha } {
@@ -332,59 +324,10 @@ describe("jogador atacando", () => {
     expect(attackStatus(g, perto.id)).toContain("aliado");
     setPact(w, "cafune", JOGADOR, "tregua", 5);
     expect(attackStatus(g, perto.id)).toContain("trégua");
-    expect(() => prepareAttack(g, perto.id, { galinha: 1 })).toThrow();
-  });
-
-  test("vitória: território, saque e sobreviventes do vencido são do jogador", () => {
-    const g = novo();
-    const id = getTerritory(g.world, "capital").vizinhos[0]!;
-    const rel = lutar(prepareAttack(g, id, readyTroops(g.troops)), "ataque");
-    expect(rel.conquista).toBe(true);
-    const fim = applyPlayerAttack(g, id, rel);
-    expect(getTerritory(fim.world, id)).toMatchObject({ dono: JOGADOR, guarnicao: {} });
-    expect(fim.resources.patacas).toBe(120 + getTerritory(g.world, id).saque.patacas);
-    for (const e of SPECIES_IDS) expect(fim.troops[e].count).toBe(g.troops[e].count + rel.ataque.saldo[e]);
-    expect(() => applyPlayerAttack(fim, id, rel)).toThrow(); // o mesmo relatório não vale duas vezes
-    expect(parseGameState(JSON.parse(JSON.stringify(fim)))).toEqual(fim);
-  });
-
-  test("derrota: o dono fica, sobra guarda e o jogador luta com vergonha por um tempo", () => {
-    const g = novo();
-    const id = getTerritory(g.world, "capital").vizinhos[0]!;
-    getTerritory(g.world, id).dono = "encrenca";
-    const rel = lutar(prepareAttack(g, id, { galinha: 1 }), "defesa");
-    const fim = applyPlayerAttack(g, id, rel);
-    expect(getTerritory(fim.world, id).dono).toBe("encrenca");
-    expect(Object.values(getTerritory(fim.world, id).guarnicao).some((n) => n! > 0)).toBe(true);
-    expect(pactBetween(fim.world, "encrenca", JOGADOR)!.tipo).toBe("guerra");
-    expect(prepareAttack(fim, id, { galinha: 1 }).opcoes.envergonhados).toContain("ataque");
-    expect(prepareAttack(rodar(fim, 2).g, id, { galinha: 1 }).opcoes.envergonhados).not.toContain("ataque");
-    expect(fim.buildings).toEqual(g.buildings);
   });
 });
 
 describe("jogador defendendo", () => {
-  test("defesa ao vivo vencida: a terra fica, a marcha volta para casa", () => {
-    const { g, marcha } = comMarcha();
-    const rel = lutar(prepareDefense(g, marcha.id), "defesa");
-    const fim = applyPlayerDefense(g, marcha.id, rel);
-    expect(getTerritory(fim.world, marcha.alvo).dono).toBe(JOGADOR);
-    expect(fim.world.marchas).toEqual([]);
-    expect(getAi(fim.world, "encrenca").tropa.lobo.count)
-      .toBe(getAi(g.world, "encrenca").tropa.lobo.count + rel.ataque.sobreviventes.lobo);
-    expect(() => applyPlayerDefense(fim, marcha.id, rel)).toThrow();
-  });
-
-  test("defesa perdida: perde a terra e alguns bichos, mas ninguém é capturado", () => {
-    const { g, marcha } = comMarcha();
-    const rel = lutar(prepareDefense(g, marcha.id, { galinha: 2, ovelha: 1 }), "ataque");
-    expect(rel.conquista).toBe(true);
-    const fim = applyPlayerDefense(g, marcha.id, rel);
-    expect(getTerritory(fim.world, marcha.alvo).dono).toBe("encrenca");
-    for (const e of SPECIES_IDS) expect(fim.troops[e].count).toBe(g.troops[e].count - rel.defesa.perdas[e]);
-    expect(fim.resources).toEqual(g.resources);
-  });
-
   test("sem resposta, o bando se defende sozinho; sem treino contra marcha forte, a terra cai e a vila fica igual", () => {
     const forte = comMarcha("encrenca", { galinha: 1 });
     const a = runWorldTurn(comTreino(forte.g, 5));

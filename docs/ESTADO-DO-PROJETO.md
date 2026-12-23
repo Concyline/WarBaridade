@@ -2,13 +2,17 @@
 
 > Arquivo vivo. Depois de cada thread, cole aqui o bloco PASSAGEM e reenvie este arquivo ao conhecimento do Projeto (substituindo o antigo).
 
-## Já existe no repositório (starter da branch TEC, v0.1.0)
-- Login na API Bun (nickname + senha, Argon2id, sessão por cookie), save da vila na API (arquivo local em dev, Turso em produção), concorrência por `version`.
-- `src/core/game.ts`: 6 espécies (`galinha, ovelha, coruja, javali, lobo, urso`) com produção por trabalhador e comida; `GameState { villageName, resources{patacas,madeira,comida}, troops, buildings, lastTickAt }`; prédios `commandCenter, farm, sawmill, mint` (nível máx. 10); produção por tempo (máx. 8 h), filtro de nomes.
-- Tela React (`src/App.tsx`): conta, nomear vila, alocar tropa (trabalhando / pronta / reserva), evoluir prédios.
+## Como o jogo está hoje (22/12/2026, depois do passo 8 do tabuleiro)
+- MVP jogável de ponta a ponta na branch TEC: conta, vila, 6 prédios, ajudantes, 6 heróis, mapa de 30 terras, luta de tabuleiro, diplomacia com 4 vilas de IA, temporadas e tutorial.
+- Quem luta são os heróis (`tabuleiro.ts`, `herois.ts`, `sonhos.ts`, `base.ts`, `terras.ts`, `invasao.ts`). A tropa numerosa trabalha na vila; nas vilas rivais, também marcha e guarda terras (`tropa.ts`, `ai.ts`).
+- O jogo anda por turnos (`turno.ts`) e em temporadas de 42 turnos (`temporada.ts`). Tudo passa por `jogar()` em `jogada.ts`, no servidor e no modo local.
+- Regras e telas estão descritas no GDD v0.4. Números: `BALANCE` em `src/core/balance.ts`.
+- **As passagens abaixo são histórico.** As das Threads 1 a 7 falam da luta antiga (`battle.ts`, `descanso.ts`, createBattle, prepareAttack, reforços), que saiu do projeto no passo 8. `prototipo` e `warbaridade.html` também são da versão antiga e não fazem parte do jogo.
 
-## Falta para o MVP (GDD §11)
-- Batalha híbrida, mapa, players de IA, diplomacia, tutorial, Quartel/Alojamento, treino e tempo de construção, render Canvas, áudio.
+## Falta
+- Áureo validar os números. Teste com jogadores de verdade.
+- Escolher outros nomes para dois chefes que repetem os dos heróis: Barão Melado (Porto Pataquinha) e Dona Lãzinha (Vila Cafuné).
+- Fase 2+: jogador contra jogador, Cidade e Império, Rei do Mundo e imposto.
 
 ## Passagens das threads
 
@@ -293,3 +297,20 @@
 - Valores provisórios: `BALANCE.tabuleiro.sonhos` (metas e prêmios acima), `BALANCE.tabuleiro.duplas` (lutas 0, 6 e 18; golpe 1,15, 1,25 e 1,35) e `BALANCE.base.rivaisTreinam` (reta 20, porTurnoNaReta 0,012, porTemporada 0,45, maximo 2,2).
 - Medido (temporadas inteiras, casas sorteadas), vitórias no começo, meio e fim. 1ª temporada: sem gastar, 64%, 20% e 7%; só treinando, 83%, 55% e 28%; com tudo, 87%, 94% e 68%. Com tudo, 2ª temporada: 98%, 97% e 88%; 3ª: 94%, 69% e 64%. Quem só treina e ignora a diplomacia sofre na 3ª: 41%, 9% e 15%. Com tudo, o sonho típico se realiza entre o turno 17 e o começo da 2ª temporada.
 - Pendente / próximo passo: passo 8, limpeza (tirar a luta antiga, atualizar GDD, tutorial e este arquivo). O herói Barão Melado e o chefe do Porto Pataquinha ainda têm o mesmo nome.
+
+### PASSAGEM — Tabuleiro com heróis, passo 8: limpeza — 22/12/2026
+- Entregue: a luta antiga saiu do código, dos testes, dos sons e do visual. O tutorial agora ensina a treinar um herói. GDD (v0.4), README, TECNOLOGIA, BANCO-DE-DADOS e este arquivo descrevem o jogo de hoje. Com isso, os 8 passos do tabuleiro estão prontos.
+- Arquivos:
+  - Removidos: src/core/{battle,descanso}.ts e os testes deles, src/canvas/{batalha,baloes,efeitos}.ts, src/ui/BatalhaAoVivo.tsx, src/ui/treino.ts e treino.test.ts.
+  - Novos: src/core/tropa.ts e tropa.test.ts.
+  - Alterados: core (ai, balance, diplomacy, diplomacy-text, game, herois, invasao, jogada, leitura, temporada, turno, village, world, world-save e outros imports), canvas (aldeia, desenho, index, pintura, visual), audio/sons.ts, telas (HeroisDaVila, LutaNoTabuleiro, Relatorio, TelaAldeia, Tutorial, textos, useJogo), CSS, testes e docs.
+- Contratos/tipos novos que outras threads devem usar:
+  - `Tropa`, `DiaOuNoite`, `Terreno`, troopStrength, troopSlots e readyTroops agora vêm de `tropa.ts` (antes, `battle.ts`).
+  - Saíram: createBattle e tudo de battle.ts; prepareAttack, applyPlayerAttack, prepareDefense, applyPlayerDefense; askAllies e splitReport; prontosParaLutar, realocar e cansar. No lugar: invasao.ts.
+  - Saíram de SPECIES: speedLabel, role, power, powerDescription, weakness e image. Os textos dos heróis estão em HEROIS.
+  - BALANCE: saíram `batalha`, `poderes`, `descanso`, `previsao` e os campos de luta de `especies`. Mudaram de lugar, com o mesmo valor: `ia.vagasDaMarcha`, `mundo.forcaDaCoruja` e `resultado.vergonhaTurnos`.
+  - GameState.folgas e a data de ajuda de cada chefe (`ajudaAteTurno`) deixaram de existir: só serviam à luta antiga.
+- Saves antigos: abrem iguais. Os dois campos acima são ignorados na leitura. Quem estava no meio do tutorial continua no mesmo passo.
+- Tutorial: o passo "treinar" agora se completa treinando qualquer herói. O jogo completa as Patacas até 120, o preço do primeiro treino de Força. Recrutar ajudante continua possível, mas não passa a lição. Com a arrumação sugerida e um treino de Força, a primeira luta foi vencida em 359 de 360 simulações.
+- Valores provisórios: nenhum número novo. Continuam valendo os dos passos 1 a 7.
+- Pendente / próximo passo: validar números, testar com gente e resolver o nome repetido.

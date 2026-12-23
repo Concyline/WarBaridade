@@ -9,7 +9,7 @@ import { relogio, turnosAte } from "../core/turno";
 import { jobProgress, trainCost, trainStatus, villageOverview } from "../core/village";
 import { AldeiaViva } from "./AldeiaViva";
 import type { RespostaDoJogo } from "./servico";
-import { costSummary, emTurnos, nomeDaEspecie } from "./textos";
+import { costSummary, emTurnos, nomeDaEspecie, porTurno } from "./textos";
 import { LICOES, mostrar } from "./Tutorial";
 import type { Jogo } from "./useJogo";
 import { COR_ESPECIE } from "../canvas/visual";
@@ -29,7 +29,7 @@ const LEVAS = [1, 3];
 const PAINEIS = { herois: "Heróis", predios: "Prédios", ajudantes: "Ajudantes" } as const;
 type Painel = keyof typeof PAINEIS;
 const painelDoPasso = (passo: PassoTutorial): Painel =>
-  passo === "construir" ? "predios" : passo === "trabalhar" || passo === "treinar" ? "ajudantes" : "herois";
+  passo === "construir" ? "predios" : passo === "trabalhar" ? "ajudantes" : "herois";
 
 export function TelaAldeia({ jogo, jogada, passo }: {
   jogo: Jogo;
@@ -83,7 +83,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
       </div>
 
       <div className="wb-painel-da-vila" role="tabpanel" id="conteudo-herois" aria-labelledby="painel-herois" hidden={painel !== "herois"}>
-        <HeroisDaVila game={game} ocupado={ocupado} quem={quem} onQuem={setQuem} jogada={jogada} />
+        <HeroisDaVila game={game} ocupado={ocupado} quem={quem} ensinar={passo === "treinar"} onQuem={setQuem} jogada={jogada} />
       </div>
 
       <section className="section-block" role="tabpanel" id="conteudo-predios" aria-labelledby="painel-predios" hidden={painel !== "predios"}>
@@ -168,7 +168,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                     <h3>{species.name}</h3>
                     <span className="stars" aria-label={`${species.stars} de 5 de força`}>{stars(species.stars)}</span>
                   </div>
-                  <p className="troop-role">{species.role} · {species.speedLabel}</p>
+                  <p className="troop-role">Cada um rende {costSummary(porTurno(species.productionPerWorker))} por turno.</p>
 
                   <label htmlFor={`work-${species.id}`}>
                     Trabalhando: <strong>{group.working}</strong> de {group.count}
@@ -192,7 +192,7 @@ export function TelaAldeia({ jogo, jogada, passo }: {
                       : group.standbyMode === "reserve" ? `${parados} descansando e comendo metade.` : `${parados} sem fazer nada, só comendo.`}
                   </p>
 
-                  <div className={`wb-treino${aceso(`treinar-${species.id}`)}`} id={`treinar-${species.id}`}>
+                  <div className="wb-treino">
                     <p>
                       <Custo custo={item.cost} tem={game.resources} />{" "}
                       <span className="custo"><span><Icone nome="cama" />{item.slots}<span className="wb-so-leitor"> {item.slots === 1 ? "cama" : "camas"} cada</span></span></span>

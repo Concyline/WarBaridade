@@ -3,7 +3,7 @@
  * Fazenda no campo aberto, mata fechada na floresta, serra com paliçada no forte e pradaria dourada na terra do mel.
  */
 import { casaDoJogador, CASAS, colunaDe, linhaDe, TODAS_AS_CASAS, type TerraDeLuta } from "../core/tabuleiro";
-import type { Terreno } from "../core/battle";
+import type { Terreno } from "../core/tropa";
 import {
   barrilzinho, carvalho, cerca, estradas, feno, florzinha, mata, moitaRica, nuvemRica, pinceladas, pinheiro, ripa, rocha, serra, sombra, sorteio,
   tintas, tufo, type Tintas,

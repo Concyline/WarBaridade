@@ -1,13 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import {
-  answerProposal, applyPlayerAttack, applyPlayerDefense, canAiAttack, ensureWorld, prepareAttack, prepareDefense, runWorldTurn,
-} from "./ai";
+import { answerProposal, canAiAttack, ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
-import { createBattle, result, step, type Lado, type Tropa } from "./battle";
 import {
-  actionStatus, askAllies, betrayalLoot, betrayAlly, declareWar, diplomacyContacts, giftEffect, giveGift, leaveAlliance,
-  peacePrice, proposeAlliance, proposePeace, proposeTrade, splitReport, tradePrice, wouldAlly,
-  type GameWithWorld, type Reforco,
+  actionStatus, betrayalLoot, betrayAlly, declareWar, diplomacyContacts, fightsAshamed, fullStrength, giftEffect, giveGift,
+  leaveAlliance, peacePrice, proposeAlliance, proposePeace, proposeTrade, tradePrice, wouldAlly, type GameWithWorld,
 } from "./diplomacy";
 import { FALAS } from "./diplomacy-text";
 import { ATRIBUTOS, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState, type Resources } from "./game";
@@ -15,6 +11,9 @@ import {
   alliesOf, betray, getAi, getTerritory, isBetrayed, JOGADOR, pactBetween, relation, setPact, territoriesOf,
   type Noticia,
 } from "./world";
+import { aplicarLuta, bandoSugerido, prepararBatalha, refazerLuta, terraDaLuta } from "./invasao";
+import { vagasDoBando } from "./base";
+import type { Tropa } from "./tropa";
 
 const AGORA = new Date("2026-12-21T12:00:00.000Z");
 const IDS = ["cafune", "jeitinho", "pataquinha", "encrenca"] as const;
@@ -30,7 +29,6 @@ const so = (r: Partial<Resources>): Resources => ({ patacas: 0, madeira: 0, comi
 const reputacao = (g: GameWithWorld, id: string = JOGADOR) => g.world.reputacao[id]!;
 const opiniao = (g: GameWithWorld, ia: string, sobre: string = JOGADOR) => getAi(g.world, ia).opiniao[sobre]!;
 const salvar = (g: GameWithWorld) => parseGameState(JSON.parse(JSON.stringify(g))) as GameWithWorld;
-const total = (t: Tropa) => SPECIES_IDS.reduce((a, id) => a + (t[id] ?? 0), 0);
 
 function tropaDe(g: GameWithWorld, tropa: Tropa): void {
   for (const id of SPECIES_IDS) g.troops[id] = { count: tropa[id] ?? 0, working: 0, standbyMode: "ready" };
@@ -54,24 +52,8 @@ function aliado(ia: string, seed = 1): GameWithWorld {
   getAi(g.world, ia).opiniao[JOGADOR] = 50;
   return g;
 }
-/** Aliado que com certeza topa ajudar. */
-function aliadoFiel(ia: string, seed = 1): GameWithWorld {
-  const g = aliado(ia, seed);
-  tropaDaIa(g, ia, 6);
-  for (let turno = 0; turno < 200; turno++) {
-    g.world.turno = turno;
-    if (askAllies(g, { tipo: "ataque", territorioId: alvoLivre(g), enviados: { lobo: 6 } })[0]!.reforco) return g;
-  }
-  throw new Error("Aliado nunca topou.");
-}
 const alvoLivre = (g: GameWithWorld) => getTerritory(g.world, "capital").vizinhos[0]!;
 
-function lutar(p: { ataque: Tropa; defesa: Tropa; opcoes: Parameters<typeof createBattle>[2] }, vence: Lado) {
-  const luta = createBattle(p.ataque, p.defesa, { ...p.opcoes, ia: ["ataque", "defesa"] });
-  for (const u of luta.unidades) if (u.lado !== vence) u.vida = 1;
-  step(luta, BALANCE.batalha.limiteMs + 100);
-  return result(luta)!;
-}
 function rodar(g: GameWithWorld, turnos: number) {
   const eventos: Noticia[] = [];
   for (let i = 0; i < turnos; i++) {
@@ -267,7 +249,14 @@ describe("guerra e paz", () => {
     const g = novo();
     const id = alvoLivre(g);
     getTerritory(g.world, id).dono = "encrenca";
-    const atacar = (s: GameWithWorld) => applyPlayerAttack(s, id, lutar(prepareAttack(s, id, { lobo: 1 }), "ataque"));
+    const atacar = (antes: GameWithWorld) => {
+      const s = structuredClone(antes);
+      const onde = { territorio: id, marcha: null };
+      const b = prepararBatalha(s, onde, bandoSugerido(s, terraDaLuta(s, onde), vagasDoBando(s)), AGORA.toISOString());
+      if (typeof b === "string") throw new Error(b);
+      aplicarLuta(s, onde, refazerLuta(s, b, [])!, AGORA.toISOString());
+      return s;
+    };
     const surpresa = reputacao(atacar(g)) - reputacao(g);
     const avisada = reputacao(atacar(declareWar(g, "encrenca").state)) - reputacao(g);
     expect([surpresa, avisada]).toEqual([D.guerra.reputacaoSurpresa, D.guerra.reputacaoAvisou]);
@@ -292,6 +281,15 @@ describe("guerra e paz", () => {
     comTreino(forte, 5);
     expect(peacePrice(forte, "encrenca")).toBeLessThan(preco);
     expect(actionStatus(novo(), "encrenca", "paz")).not.toBeNull();
+  });
+
+  test("tirar gente da roça não barateia a paz", () => {
+    const g = novo();
+    setPact(g.world, "encrenca", JOGADOR, "guerra");
+    const naRoca = structuredClone(g);
+    for (const id of SPECIES_IDS) naRoca.troops[id].working = naRoca.troops[id].count;
+    expect(fullStrength(naRoca, JOGADOR)).toBe(fullStrength(g, JOGADOR));
+    expect(peacePrice(naRoca, "encrenca")).toBe(peacePrice(g, "encrenca"));
   });
 });
 
@@ -334,27 +332,21 @@ describe("traição", () => {
     expect(proposePeace(r, "cafune").ok).toBe(true);
   });
 
-  test("vantagem do traído: a tropa do traidor luta com vergonha, só contra ele e só por um tempo", () => {
+  test("vantagem do traído: o traidor luta com vergonha, só contra ele e só por um tempo", () => {
     const g = betrayAlly(aliado("cafune"), "cafune").state;
-    const id = alvoLivre(g);
-    const contra = (dono: string | null) => {
-      getTerritory(g.world, id).dono = dono;
-      return prepareAttack(g, id, { lobo: 1 }).opcoes.envergonhados!;
-    };
-    expect(contra("cafune")).toContain("ataque");
-    expect(contra("encrenca")).not.toContain("ataque");
-    expect(contra(null)).not.toContain("ataque");
+    expect(fightsAshamed(g.world, JOGADOR, "cafune")).toBe(true);
+    expect(fightsAshamed(g.world, JOGADOR, "encrenca")).toBe(false);
+    expect(fightsAshamed(g.world, JOGADOR, null)).toBe(false);
     g.world.turno += I.vingancaDura;
-    expect(contra("cafune")).not.toContain("ataque");
+    expect(fightsAshamed(g.world, JOGADOR, "cafune")).toBe(false);
   });
 
   test("vale para os dois lados: se a IA trai, a vantagem é do jogador", () => {
     const g = aliado("jeitinho");
     betray(g.world, "jeitinho", JOGADOR);
     expect(isBetrayed(g.world, JOGADOR, "jeitinho")).toBe(true);
-    const id = alvoLivre(g);
-    getTerritory(g.world, id).dono = "jeitinho";
-    expect(prepareAttack(g, id, { lobo: 1 }).opcoes.envergonhados).toEqual(["defesa"]);
+    expect(fightsAshamed(g.world, "jeitinho", JOGADOR)).toBe(true);
+    expect(fightsAshamed(g.world, JOGADOR, "jeitinho")).toBe(false);
   });
 
   test("a vingança vem mesmo, até de vila longe e do vizinho mais calmo, mas nunca na capital", () => {
@@ -388,94 +380,7 @@ describe("traição", () => {
   });
 });
 
-describe("reforço dos aliados", () => {
-  test("sem aliado ninguém vem; perguntar duas vezes dá a mesma resposta e não muda nada", () => {
-    expect(askAllies(novo(), { tipo: "ataque", territorioId: alvoLivre(novo()), enviados: { lobo: 3 } })).toEqual([]);
-    const g = aliado("cafune");
-    const foto = structuredClone(g);
-    const pedido = { tipo: "ataque", territorioId: alvoLivre(g), enviados: { lobo: 3 } } as const;
-    expect(askAllies(g, pedido)).toEqual(askAllies(g, pedido));
-    expect(g).toEqual(foto);
-  });
-
-  test("o reforço traz a espécie favorita e acompanha a tropa enviada: mandar só uma galinha não rende exército", () => {
-    const g = aliadoFiel("cafune");
-    const pedir = (enviados: Tropa) => askAllies(g, { tipo: "ataque", territorioId: alvoLivre(g), enviados })[0]!;
-    const r = pedir({ lobo: 6 }).reforco!;
-    expect(r.tropa.ovelha!).toBeGreaterThan(0);
-    const forca = SPECIES_IDS.reduce((a, id) => a + (r.tropa[id] ?? 0) * BALANCE.especies[id].forca, 0);
-    expect(forca).toBeLessThanOrEqual(6 * BALANCE.especies.lobo.forca * D.reforco.fracaoDaBatalha);
-    expect(pedir({ galinha: 1 }).reforco).toBeNull();
-  });
-
-  test("ninguém briga com o próprio aliado, e quem ajudou descansa", () => {
-    const g = aliadoFiel("cafune");
-    const id = alvoLivre(g);
-    const resposta = () => askAllies(g, { tipo: "ataque", territorioId: id, enviados: { lobo: 6 } })[0]!;
-    getTerritory(g.world, id).dono = "encrenca";
-    setPact(g.world, "cafune", "encrenca", "alianca");
-    expect(resposta()).toMatchObject({ reforco: null, fala: FALAS.amistoso.reforcoAmigo });
-    setPact(g.world, "cafune", "encrenca", null);
-    g.world.agenda = { cafune: { mimos: 0, mimoTurno: 0, recusaAteTurno: 0, trocaAteTurno: 0, ajudaAteTurno: g.world.turno + 1 } };
-    expect(resposta()).toMatchObject({ reforco: null, fala: FALAS.amistoso.reforcoCansado });
-  });
-
-  test("ataque conjunto: cada lado leva só as próprias perdas, o jogador fica com a terra e o aliado compra a briga", () => {
-    const g = aliadoFiel("cafune");
-    tropaDe(g, { lobo: 6, galinha: 4 });
-    g.buildings.housing = 5; // cama para os capturados
-    const id = alvoLivre(g);
-    getTerritory(g.world, id).dono = "encrenca";
-    const enviados: Tropa = { lobo: 6, galinha: 4 };
-    const reforcos: Reforco[] = [{ ia: "cafune", tropa: { ovelha: 3, lobo: 1 } }];
-    const p = prepareAttack(g, id, enviados, reforcos);
-    expect(p.ataque).toEqual({ lobo: 7, galinha: 4, ovelha: 3 });
-    for (const vence of ["ataque", "defesa"] as const) {
-      const rel = lutar(p, vence);
-      const { meu, aliados } = splitReport(rel, "ataque", reforcos);
-      const fim = applyPlayerAttack(g, id, rel, reforcos);
-      for (const e of SPECIES_IDS) {
-        expect((aliados[0]!.perdas[e] ?? 0) + meu.ataque.perdas[e]).toBe(rel.ataque.perdas[e]);
-        expect(meu.ataque.perdas[e]).toBeLessThanOrEqual(enviados[e] ?? 0);
-        expect(fim.troops[e].count).toBe(g.troops[e].count - meu.ataque.perdas[e] + rel.capturados[e]);
-        expect(getAi(fim.world, "cafune").tropa[e].count).toBe(6 - (aliados[0]!.perdas[e] ?? 0));
-      }
-      if (vence === "defesa") expect(total(aliados[0]!.perdas)).toBeGreaterThan(0);
-      expect(getTerritory(fim.world, id).dono).toBe(vence === "ataque" ? JOGADOR : "encrenca");
-      expect(pactBetween(fim.world, "cafune", "encrenca")!.tipo).toBe("guerra");
-      expect(fim.world.noticias.some((n) => n.tipo === "reforco")).toBe(true);
-      expect(askAllies(fim, { tipo: "ataque", territorioId: alvoLivre(fim), enviados })[0]!.reforco).toBeNull();
-      expect(salvar(fim)).toEqual(fim);
-    }
-  });
-
-  test("esquecer os reforços no preparo é erro, não tropa de graça", () => {
-    const g = aliadoFiel("cafune");
-    const id = alvoLivre(g);
-    const rel = lutar(prepareAttack(g, id, { galinha: 2 }), "ataque");
-    expect(() => applyPlayerAttack(g, id, rel, [{ ia: "cafune", tropa: { ovelha: 3 } }])).toThrow("reforços");
-  });
-
-  test("na defesa o aliado também entra", () => {
-    const g = comTerras(aliadoFiel("cafune"));
-    tropaDe(g, {});
-    setPact(g.world, "encrenca", JOGADOR, "guerra");
-    let vieram = 0;
-    for (let id = 900; id < 940; id++) {
-      const s = structuredClone(g);
-      s.world.marchas.push({ id, ia: "encrenca", alvo: alvoLivre(g), tropa: { lobo: 3 }, chegaNoTurno: s.world.turno + 1, motivo: "ambicao" });
-      const reforcos = askAllies(s, { tipo: "defesa", marchaId: id }).flatMap((r) => r.reforco ?? []);
-      if (reforcos.length === 0) continue;
-      vieram++;
-      const rel = lutar(prepareDefense(s, id, {}, reforcos), "defesa");
-      const fim = applyPlayerDefense(s, id, rel, reforcos);
-      expect(getTerritory(fim.world, alvoLivre(g)).dono).toBe(JOGADOR);
-      expect(fim.troops).toEqual(s.troops);
-    }
-    expect(vieram).toBeGreaterThan(20); // o amistoso é o mais leal na defesa
-    expect(vieram).toBeLessThan(41);
-  });
-
+describe("presentes dos aliados", () => {
   test("aliados de qualquer personalidade mandam presentes de vez em quando", () => {
     for (const ia of IDS) {
       let presentes = 0;
