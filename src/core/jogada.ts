@@ -2,7 +2,7 @@
  * Jogadas: a porta única para mexer no save. O servidor (api/jogo.ts) e o modo local do navegador
  * chamam as mesmas duas funções:
  *
- *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, cria os heróis e o mundo, troca a ilha oval
+ *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, põe os parados para descansar, cria os heróis e o mundo, troca a ilha oval
  *   jogar(state, acao, agora)    // emDia + uma ação do jogador, validada do zero
  *
  * O jogo é por turnos: o tempo da ilha só anda na ação "passarTurno". `agora` é a hora de verdade, e só serve para
@@ -41,7 +41,7 @@ import {
 import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro";
 import { aTurnos, relogio, TURNO_MS } from "./turno";
 import { contarLutas, diaDaIlha, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
-import { cancelJob, isSpeciesId, startBuilding, startTraining } from "./village";
+import { cancelJob, isSpeciesId, ninguemParado, startBuilding, startTraining } from "./village";
 import { dayOrNight, getTerritory, type Noticia, type PlayerId, type Territorio } from "./world";
 
 export type { BatalhaPendente, Desfecho } from "./invasao";
@@ -88,7 +88,7 @@ export interface Resultado {
 
 /** Deixa o save pronto para jogar. O tempo da ilha não anda aqui. `mudou` = vale gravar. */
 export function emDia(state: GameState, agora: Date = new Date()): { state: GameState; mudou: boolean } {
-  const g = comHerois(aTurnos(state, agora));
+  const g = ninguemParado(comHerois(aTurnos(state, agora)));
   // O mundo só nasce depois do nome.
   const comMundo = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
   const pronto = irParaOContinente(comChefesDeHoje(comMundo));

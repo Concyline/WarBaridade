@@ -12,6 +12,7 @@ export const SPECIES_IDS = [
 ] as const;
 
 export type SpeciesId = (typeof SPECIES_IDS)[number];
+/** "reserve" = descansando. "ready" = de elmo, e só vale nas vilas dos chefes. */
 export type StandbyMode = "ready" | "reserve";
 
 export interface Species {
@@ -247,12 +248,12 @@ export function createInitialGameState(now: Date = new Date()): GameState {
     resources: { patacas: 120, madeira: 60, comida: 80 },
     troops: {
       // Só os três primeiros: um poder novo por vez. Javali, Lobo e Urso vêm com o Quartel ou com a conquista.
-      galinha: { count: 8, working: 4, standbyMode: "ready" },
-      ovelha: { count: 5, working: 2, standbyMode: "ready" },
-      coruja: { count: 3, working: 1, standbyMode: "ready" },
-      javali: { count: 0, working: 0, standbyMode: "ready" },
-      lobo: { count: 0, working: 0, standbyMode: "ready" },
-      urso: { count: 0, working: 0, standbyMode: "ready" },
+      galinha: { count: 8, working: 4, standbyMode: "reserve" },
+      ovelha: { count: 5, working: 2, standbyMode: "reserve" },
+      coruja: { count: 3, working: 1, standbyMode: "reserve" },
+      javali: { count: 0, working: 0, standbyMode: "reserve" },
+      lobo: { count: 0, working: 0, standbyMode: "reserve" },
+      urso: { count: 0, working: 0, standbyMode: "reserve" },
     },
     buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
     herois: heroisNovos(),
@@ -303,7 +304,7 @@ function splitRates(state: GameState): SplitRates {
     species.patacas += item.productionPerWorker.patacas * group.working;
     species.madeira += item.productionPerWorker.madeira * group.working;
     species.comida += item.productionPerWorker.comida * group.working;
-    // Reserva descansa e consome metade da comida; quem está pronto/trabalhando, come cheio.
+    // Quem descansa come metade. "ready" só existe nas vilas dos chefes: é a tropa que espera a guerra, e come cheio.
     const resting = group.count - group.working;
     const fullRations = group.working + (group.standbyMode === "reserve" ? resting * 0.5 : resting);
     foodConsumption += item.foodPerAnimal * fullRations;
@@ -525,7 +526,7 @@ export function parseTroopMap(raw: unknown): TroopMap | null {
 }
 
 /**
- * Alocação enviada pelo cliente: só `working` e `standbyMode` têm valor.
+ * Alocação enviada pelo cliente: só `working` tem valor. Quem não trabalha descansa.
  * `count` sempre vem do estado salvo no servidor — o cliente nunca inventa tropa.
  */
 export function parseTroopAllocation(raw: unknown, current: TroopMap): TroopMap | null {
@@ -536,12 +537,11 @@ export function parseTroopAllocation(raw: unknown, current: TroopMap): TroopMap 
   for (const id of SPECIES_IDS) {
     const group = input[id] as Partial<TroopGroup> | undefined;
     if (!group || typeof group !== "object") return null;
-    const { working, standbyMode } = group;
+    const { working } = group;
     const count = current[id].count;
     if (typeof working !== "number" || !Number.isInteger(working)) return null;
     if (working < 0 || working > count) return null;
-    if (standbyMode !== "ready" && standbyMode !== "reserve") return null;
-    result[id] = { count, working, standbyMode };
+    result[id] = { count, working, standbyMode: "reserve" };
   }
   return result;
 }

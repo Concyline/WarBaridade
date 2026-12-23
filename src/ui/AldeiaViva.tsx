@@ -7,18 +7,18 @@ import "./cenas.css";
 
 interface Props {
   game: GameState;
-  onBuilding(id: BuildingId): void;
-  onSpecies(id: SpeciesId): void;
-  onHero(id: SpeciesId): void;
+  /** O presente do dia está esperando na praça? */
+  temPresente(): boolean;
+  onPredio(id: BuildingId): void;
+  onHeroi(id: SpeciesId): void;
+  onPresente(): void;
   /** Tocou no chão. */
   onNada(): void;
   /** Herói ou prédio com a janela aberta: ganha luz no chão. */
   escolhido: SpeciesId | BuildingId | null;
 }
 
-const DICA: Record<string, string> = { heroi: "Ver ficha e treinar", predio: "Abrir", ajudante: "Ver ajudantes" };
-
-/** A vila desenhada, na tela inteira. Prédios, heróis e ajudantes se abrem com o mouse, o dedo ou o teclado. */
+/** A vila desenhada, na tela inteira. Prédios e heróis se abrem com o mouse, o dedo ou o teclado. */
 export function AldeiaViva(props: Props) {
   const { game, escolhido } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -37,9 +37,10 @@ export function AldeiaViva(props: Props) {
     };
     const nova = criarCenaAldeia(canvas.current!, atual.current.game, {
       agora: () => relogio(atual.current.game),
-      aoTocarPredio: comSom((id) => atual.current.onBuilding(id)),
-      aoTocarBicho: comSom((id) => atual.current.onSpecies(id)),
-      aoTocarHeroi: comSom((id) => atual.current.onHero(id)),
+      aoTocarPredio: comSom((id) => atual.current.onPredio(id)),
+      aoTocarHeroi: comSom((id) => atual.current.onHeroi(id)),
+      aoTocarPresente: () => { audio.efeito("moeda"); atual.current.onPresente(); },
+      temPresente: () => atual.current.temPresente(),
       aoTocarNada: () => atual.current.onNada(),
       aoPassar: setEmCima,
       aoMedir: setLugares,
@@ -62,14 +63,14 @@ export function AldeiaViva(props: Props) {
           key={l.id}
           type="button"
           className="wb-atalho"
-          aria-label={l.nome}
+          aria-label={`${l.nome}. ${l.dica}`}
           style={{ left: l.x, top: l.y, width: l.w, height: l.h }}
-          onClick={() => (l.id in game.buildings ? props.onBuilding(l.id as BuildingId) : props.onHero(l.id as SpeciesId))}
+          onClick={() => (l.id === "presente" ? props.onPresente() : l.id in game.buildings ? props.onPredio(l.id as BuildingId) : props.onHeroi(l.id as SpeciesId))}
         />
       ))}
       {emCima && (
         <div className="wb-balao" aria-hidden="true" style={{ left: `clamp(110px, ${emCima.x + emCima.w / 2}px, calc(100% - 110px))`, top: Math.max(118, emCima.y + emCima.h * 0.22) }}>
-          <strong>{emCima.nome}</strong><span>{DICA[emCima.nome === "Ajudantes" ? "ajudante" : emCima.id in game.buildings ? "predio" : "heroi"]}</span>
+          <strong>{emCima.nome}</strong><span>{emCima.dica}</span>
         </div>
       )}
     </div>

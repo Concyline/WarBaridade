@@ -3,7 +3,7 @@ import { ensureWorld } from "../core/ai";
 import { applyProduction, createInitialGameState, SPECIES_IDS, type SpeciesId } from "../core/game";
 import { mapCells } from "../core/world";
 import { startBuilding, startTraining } from "../core/village";
-import { LOTES, moradores, mudancas } from "./aldeia";
+import { LOTES, moradores, mudancas, prontosParaEvoluir } from "./aldeia";
 import { duasLinhas, origemDaMarcha, retrato } from "./mapa";
 import { SPRITES } from "./sprites";
 import { aplicarCamera, dentro, encaixar, formatoDe, paraMundo, paraTela, prenderCamera, zoomNoPonto } from "./vista";
@@ -126,12 +126,17 @@ describe("aldeia", () => {
     expect(mudancas(rica, mais).chegou).toEqual([]);
   });
 
-  test("a rua não lota: tropa enorme vira só alguns por espécie, e reserva não monta guarda", () => {
+  test("a vila não lota: tropa enorme vira poucos trabalhando e poucos cochilando", () => {
     const g = { count: 500, working: 300, standbyMode: "reserve" as const };
-    const lotada = { ...rica, troops: Object.fromEntries(SPECIES_IDS.map((id) => [id, g])) as typeof rica.troops };
-    const m = moradores(lotada);
-    expect(m.length).toBeLessThanOrEqual(24);
-    expect(m.some((x) => x.tipo === "guarda")).toBe(false);
+    const m = moradores({ ...rica, troops: Object.fromEntries(SPECIES_IDS.map((id) => [id, g])) as typeof rica.troops });
+    expect(m.filter((x) => x.tipo === "trabalha").length).toBeLessThanOrEqual(18);
+    expect(m.filter((x) => x.tipo === "descansa").length).toBeLessThanOrEqual(4);
+  });
+
+  test("a seta verde só aparece no que dá para evoluir agora", () => {
+    expect([...prontosParaEvoluir(rica)].sort()).toEqual(Object.keys(rica.buildings).sort());
+    expect(prontosParaEvoluir(startBuilding(rica, "farm").state).has("farm")).toBe(false);
+    expect(prontosParaEvoluir({ ...rica, resources: { patacas: 0, madeira: 0, comida: 0 } }).size).toBe(0);
   });
 
   test("os seis prédios têm lote nas duas orientações, dentro da tela", () => {

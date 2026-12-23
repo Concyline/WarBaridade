@@ -26,18 +26,18 @@ export function alvoFacil(game: GameState): JanelaAberta | null {
 export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   trabalhar: {
     titulo: "Bota esse povo para trabalhar!",
-    texto: `Bicho trabalhando gera Patacas a cada turno. Deixe ${BALANCE.tutorial.trabalhando} no batente e olhe o número lá em cima.`,
-    aba: "aldeia", janela: () => ({ tipo: "ajudantes" }), alvo: "trabalhar-galinha",
+    texto: `Bicho trabalhando gera Patacas a cada turno. Abra o Alojamento, ponha ${BALANCE.tutorial.trabalhando} no batente e olhe o número lá em cima.`,
+    aba: "aldeia", janela: () => ({ tipo: "predio", id: "housing" }), alvo: "todos-trabalhando",
   },
   construir: {
     titulo: "Hora da obra!",
-    texto: "Gaste as Patacas: evolua a Fazenda. A vila inteira anda com a barriga.",
+    texto: "Gaste as Patacas: toque na Fazenda e evolua. A seta verde mostra o que já dá para evoluir.",
     aba: "aldeia", janela: () => ({ tipo: "predio", id: "farm" }), alvo: "building-farm",
   },
   treinar: {
     titulo: "Treine um herói!",
-    texto: "Quem luta são os seus seis heróis. Escolha um e treine a Força com Patacas. Comida treina Vida, e madeira treina Guarda.",
-    aba: "aldeia", janela: () => ({ tipo: "herois", quem: "galinha" }), alvo: "treinar-forca",
+    texto: "Quem luta são os seus seis heróis. Toque em um deles e treine a Força com Patacas. Comida treina Vida, e madeira treina Guarda.",
+    aba: "aldeia", janela: () => ({ tipo: "heroi", quem: "galinha" }), alvo: "treinar-forca",
   },
   turno: {
     titulo: "Passe o turno!",

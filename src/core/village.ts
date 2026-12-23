@@ -56,6 +56,13 @@ export function housing(state: GameState): Housing {
   return { used, reserved, total, free: Math.max(0, total - used - reserved) };
 }
 
+/** Na vila do jogador só há dois estados: trabalhando ou descansando. Save antigo podia ter bicho parado, comendo inteiro. */
+export function ninguemParado<T extends GameState>(state: T): T {
+  if (SPECIES_IDS.every((id) => state.troops[id].standbyMode === "reserve")) return state;
+  const troops = Object.fromEntries(SPECIES_IDS.map((id) => [id, { ...state.troops[id], standbyMode: "reserve" }])) as T["troops"];
+  return { ...state, troops };
+}
+
 // ───────────────────────────── Custos e tempos ─────────────────────────────
 
 /** Turnos da obra que tira o prédio de `level` e leva ao nível seguinte. */

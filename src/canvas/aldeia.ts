@@ -1,6 +1,6 @@
 /**
- * Cena da aldeia: prédios que crescem com o nível, obra com andaime e barra, tropa trabalhando,
- * de guarda ou com fome. Só lê o GameState.
+ * Cena da aldeia: prédios que crescem com o nível, obra com andaime e barra, os heróis na praça
+ * e os ajudantes no prédio deles, trabalhando ou descansando. Só lê o GameState.
  *
  *   const cena = criarCenaAldeia(canvas, state, { aoTocarPredio: (id) => abrirPredio(id) });
  *   cena.atualizar(novoState);   // toda vez que o state mudar; ela percebe obra e treino prontos
@@ -8,11 +8,12 @@
 import { calculateRates, BUILDING_IDS, BUILDINGS, getQueues, SPECIES_IDS, type BuildingId, type GameState, type SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
 import { comHerois, nivelDoHeroi } from "../core/base";
-import { jobProgress } from "../core/village";
+import { jobProgress, villageOverview } from "../core/village";
 import { dayOrNight } from "../core/world";
 import type { DiaOuNoite } from "../core/tropa";
 import { audio } from "../audio/audio";
-import { andar, balancar, festejar, respirar, trocar, type Movimento } from "./animacao";
+import { CARGA, desenharAjudante, PREDIO_DO_AJUDANTE } from "./ajudante";
+import { balancar, festejar, respirar } from "./animacao";
 import { acaso, barra, criarCache, elipse, estrela, letreiro, plaquinha } from "./desenho";
 import { criarPalco, type Tique } from "./palco";
 import {
@@ -25,13 +26,15 @@ import { formatoDe, type Formato } from "./vista";
 import { VISUAL } from "./visual";
 
 /** Um pedaço clicável do desenho, em pixels CSS. */
-export interface Lugar { id: string; nome: string; x: number; y: number; w: number; h: number }
+export interface Lugar { id: string; nome: string; /** O que acontece ao tocar, em poucas palavras. */ dica: string; x: number; y: number; w: number; h: number }
 
 export interface OpcoesCenaAldeia {
   aoTocarPredio?(id: BuildingId): void;
-  aoTocarBicho?(id: SpeciesId): void;
   /** Com isto, os seis heróis ficam na frente da vila, cada um no seu posto. */
   aoTocarHeroi?(id: SpeciesId): void;
+  /** Com isto, a caixa do presente do dia aparece na praça quando `temPresente` diz que sim. */
+  aoTocarPresente?(): void;
+  temPresente?(): boolean;
   /** Tocou no chão: feche a janela. */
   aoTocarNada?(): void;
   /** O que está embaixo do mouse, para a dica. */
@@ -52,6 +55,9 @@ export interface CenaAldeia {
   escolher(id: SpeciesId | BuildingId | null): void;
   destruir(): void;
 }
+
+/** Onde fica a caixa do presente do dia. */
+const PRESENTE: Record<Formato, readonly [number, number]> = { largo: [0.598, 0.65], pe: [0.76, 0.375], baixo: [0.598, 0.65] };
 
 /** Lugar de cada prédio: x e y da base (0 a 1 da tela) e tamanho relativo. Deixam livres a barra de cima e os botões de baixo. */
 type Lotes = Record<BuildingId, readonly [number, number, number]>;
@@ -87,20 +93,24 @@ export const LOTES: Record<Formato, Lotes> = { largo: LOTES_DEITADO, pe: LOTES_E
 const POSTOS: Record<Formato, Postos> = { largo: POSTOS_DEITADO, pe: POSTOS_EM_PE, baixo: POSTOS_BAIXO };
 const lotesDe = (w: number, h: number): Lotes => LOTES[formatoDe(w, h)];
 
-interface Morador { especie: SpeciesId; tipo: "trabalha" | "guarda" }
+/** Até onde o andaime sobe em cada prédio, em partes do desenho. */
+const ALTURA_DO_ANDAIME: Record<BuildingId, number> = { commandCenter: 0.95, mint: 0.9, farm: 0.8, sawmill: 0.68, barracks: 0.68, housing: 0.68 };
 
-/** Quem aparece passeando. O resto da tropa conta nos números da tela, não no desenho. */
+interface Morador { especie: SpeciesId; tipo: "trabalha" | "descansa" }
+
+/** Quem aparece: alguns de cada bicho trabalhando e poucos cochilando. O resto conta nos números das janelas, não no desenho. */
 export function moradores(state: GameState): Morador[] {
-  const { bichosPorEspecie, guardasPorEspecie } = VISUAL.aldeia;
-  return SPECIES_IDS.flatMap((especie): Morador[] => {
-    const g = state.troops[especie];
-    const varios = (n: number, tipo: Morador["tipo"]) => Array.from({ length: n }, () => ({ especie, tipo }));
-    return [
-      ...varios(Math.min(bichosPorEspecie, g.working), "trabalha"),
-      ...varios(g.standbyMode === "ready" ? Math.min(guardasPorEspecie, g.count - g.working) : 0, "guarda"),
-    ];
-  });
+  const { trabalhandoPorEspecie, cochilandoPorEspecie, cochilando } = VISUAL.aldeia;
+  const varios = (especie: SpeciesId, n: number, tipo: Morador["tipo"]) => Array.from({ length: Math.max(0, n) }, () => ({ especie, tipo }));
+  return [
+    ...SPECIES_IDS.flatMap((id) => varios(id, Math.min(trabalhandoPorEspecie, state.troops[id].working), "trabalha")),
+    ...SPECIES_IDS.flatMap((id) => varios(id, Math.min(cochilandoPorEspecie, state.troops[id].count - state.troops[id].working), "descansa")).slice(0, cochilando),
+  ];
 }
+
+/** Os prédios que já dá para evoluir agora: ganham a seta verde. */
+export const prontosParaEvoluir = (state: GameState): Set<string> =>
+  new Set(villageOverview(state).buildings.filter((b) => b.blocked === null).map((b) => b.id));
 
 export interface Mudancas { prontos: BuildingId[]; chegou: SpeciesId[] }
 
@@ -114,10 +124,67 @@ export function mudancas(antes: GameState, depois: GameState): Mudancas {
   };
 }
 
-/** Um bicho andando. Posição de 0 a 1 na rua. */
-interface Passo { x: number; faixa: number; dir: 1 | -1; veloz: number; pausaMs: number; puloMs: number; quadro: QuadroId; trocaMs: number }
+const AJUDANTE = "Ver ajudantes";
 
 const nomeDo = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!.name;
+
+function caixaDePresente(ctx: CanvasRenderingContext2D, x: number, y: number, lado: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = VISUAL.tinta;
+  const partes = [["#d8372a", -0.45, -0.62, 0.9, 0.62], ["#f2b632", -0.1, -0.62, 0.2, 0.62], ["#e8573f", -0.52, -0.8, 1.04, 0.22], ["#f2b632", -0.1, -0.8, 0.2, 0.22]] as const;
+  for (const [cor, bx, by, bw, bh] of partes) {
+    ctx.fillStyle = cor;
+    ctx.beginPath();
+    ctx.rect(bx * lado, by * lado, bw * lado, bh * lado);
+    ctx.fill();
+    ctx.stroke();
+  }
+  for (const s of [-1, 1]) { // o laço
+    ctx.beginPath();
+    ctx.ellipse(s * lado * 0.17, -lado * 0.92, lado * 0.17, lado * 0.1, s * -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#f2b632";
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Bolinha verde com seta para cima: já dá para evoluir. */
+function setaDeEvoluir(ctx: CanvasRenderingContext2D, x: number, y: number, raio: number): void {
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = VISUAL.tinta;
+  elipse(ctx, x, y, raio, raio, "#6fb63a");
+  ctx.beginPath();
+  ctx.arc(x, y, raio, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  for (const [dx, dy] of [[0, -0.62], [0.58, 0.02], [0.24, 0.02], [0.24, 0.56], [-0.24, 0.56], [-0.24, 0.02], [-0.58, 0.02]] as const) ctx.lineTo(x + dx * raio, y + dy * raio);
+  ctx.closePath();
+  ctx.fillStyle = "#fffdf3";
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+}
+
+/** Tábua com o nome da vila. */
+function placaDaVila(ctx: CanvasRenderingContext2D, nome: string, x: number, y: number, tamanho: number): void {
+  ctx.font = `${tamanho}px ${VISUAL.fonteTitulo}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const [w, h] = [ctx.measureText(nome).width + tamanho * 1.4, tamanho + 11];
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y, w, h, 7);
+  ctx.fillStyle = "#8a5429";
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = VISUAL.tinta;
+  ctx.stroke();
+  for (const s of [-1, 1]) elipse(ctx, x + s * (w / 2 - tamanho * 0.32), y + h / 2, 1.8, 1.8, "#f2c14e");
+  ctx.fillStyle = "#ffe9a6";
+  ctx.fillText(nome, x, y + h / 2 + 1);
+}
 
 export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o: OpcoesCenaAldeia = {}): CenaAldeia {
   void carregarSprites();
@@ -130,7 +197,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   let emCima: string | null = null;
   let medido = "";
   const alegrias = new Map<SpeciesId, number>();
-  const passos = new Map<string, Passo>();
+  let podeEvoluir = prontosParaEvoluir(inicial);
   let festas: Array<{ predio: BuildingId; t: number }> = [];
   let alvos: Array<Lugar & { tocar(): void }> = [];
 
@@ -144,6 +211,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     const obrasNovas = getQueues(novo).build.length > getQueues(state).build.length;
     state = novo;
     gente = moradores(novo);
+    podeEvoluir = prontosParaEvoluir(novo);
     fome = calculateRates(novo).hunger;
     if (obrasNovas) audio.efeito("construcao");
     if (chegou.length) audio.efeito("treinoPronto");
@@ -247,14 +315,14 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     }
     ctx.stroke();
     if (espera) {
-      letreiro(ctx, "na fila", x, y - alt - 6, 12, "#ffe9b0", false);
+      letreiro(ctx, "na fila", x, y - alt * 0.82 - 14, 12, "#ffe9b0", false);
       return;
     }
     if (!q.calmo) {
       const bate = (q.t / 420) % 1;
       if (bate < 0.35) estrela(ctx, x + larg * 0.3, y - alt * 0.5, 5 + bate * 16, "#ffe27a", bate * 3);
     }
-    barra(ctx, x, y - alt - 8, larg * 0.8, parte, "#f2b632", 7);
+    barra(ctx, x, y - alt * 0.82 - 18, larg * 0.8, parte, "#f2b632", 7);
   }
 
   /** Pás do moinho, serra girando, fumaça e janela acesa: o que faz a vila parecer viva. */
@@ -376,89 +444,54 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
           const obra = obras.find((j) => j.building === id);
           if (obra) {
             const { progress, waiting } = jobProgress(obra, agora);
-            desenharObra(q, x, y, larg, alt * 0.95, progress, waiting);
+            desenharObra(q, x, y, larg, alt * ALTURA_DO_ANDAIME[id], Math.max(0.06, progress), waiting);
           }
         },
       });
-      alvos.push({ x: x - larg / 2, y: y - alt, w: larg, h: alt + 20, id, nome: `${nomeDo(id)}, nível ${nivel}`, tocar: () => o.aoTocarPredio?.(id) });
+      alvos.push({ x: x - larg / 2, y: y - alt, w: larg, h: alt + 20, id,
+        nome: `${nomeDo(id)}, nível ${nivel}`,
+        dica: obras.some((j) => j.building === id) ? "Em obra" : podeEvoluir.has(id) ? "Já dá para evoluir" : "Abrir",
+        tocar: () => o.aoTocarPredio?.(id),
+      });
     }
 
-    const contagem = new Map<string, number>();
-    const vivos = new Set<string>();
-    let guardas = 0;
     const placasDosHerois: Array<() => void> = [];
-    for (const m of gente) {
-      const n = contagem.get(m.especie + m.tipo) ?? 0;
-      contagem.set(m.especie + m.tipo, n + 1);
-      const chave = `${m.especie}:${m.tipo}:${n}`;
-      vivos.add(chave);
-      let p = passos.get(chave);
-      if (!p) {
-        const r = acaso(passos.size * 13 + n * 7 + m.especie.length);
-        p = { x: 0.08 + r * 0.84, faixa: acaso(passos.size * 31 + n + 9), dir: r < 0.5 ? -1 : 1, veloz: 0.02 + acaso(n + m.especie.length * 5) * 0.022, pausaMs: r * 2_000, puloMs: 0, quadro: "parado", trocaMs: 0 };
-        passos.set(chave, p);
+    const noPosto = new Map<BuildingId, number>();
+    gente.forEach((m, i) => {
+      const casa: BuildingId = m.tipo === "descansa" ? "housing" : PREDIO_DO_AJUDANTE[m.especie];
+      const n = noPosto.get(casa) ?? 0;
+      noPosto.set(casa, n + 1);
+      const [lx, ly, tam] = lotes[casa];
+      const raio = unidade * tam * 0.5;
+      const altura = Math.max(24, unidade * 0.21);
+      const t2 = q.calmo ? 0 : q.t;
+      let [x, y, passo, virado] = [0, 0, 0, false];
+      if (m.tipo === "descansa") {
+        x = lx * w + raio * 0.58 + (n % 2) * altura * 1.2;
+        y = ly * h - altura * 0.3 + Math.floor(n / 2) * altura * 0.72;
+      } else { // vai e volta na frente do prédio dele
+        const fase = (t2 / (5_200 + (i % 4) * 900) + acaso(i + 3)) % 1;
+        const vai = fase < 0.5 ? fase * 2 : 2 - fase * 2;
+        const largo = (emPe ? 0.62 : 0.8) * raio;
+        x = lx * w - largo + vai * largo * 2;
+        y = ly * h + altura * (0.85 + (n % 3) * 0.3);
+        virado = fase >= 0.5;
+        passo = q.calmo ? 0 : t2 / 95 + i;
       }
-      p.puloMs = Math.max(0, p.puloMs - q.dt);
-      const altura = Math.max(30, unidade * 0.34) * (SPRITES[m.especie].tamanho / 80);
-      let x: number;
-      let y: number;
-      let quadro: QuadroId;
-      let virado = false;
-      if (m.tipo === "guarda") {
-        // Prontos para a guerra: em fila na frente do Quartel.
-        const [qx, qy] = lotes.barracks;
-        const i = guardas++;
-        x = qx * w + ((i % 3) - (emPe ? 2.1 : 1)) * unidade * 0.3;
-        y = qy * h + 24 + unidade * (0.22 + Math.floor(i / 3) * 0.24);
-        quadro = fome ? "tonto" : "parado";
-        virado = i % 3 === 2;
-      } else {
-        const anda = !q.calmo && !fome && p.pausaMs <= 0 && p.puloMs <= 0;
-        if (anda) p.x += (p.dir * p.veloz * q.dt) / 1_000;
-        else p.pausaMs -= q.dt;
-        if (p.x < 0.06) p.dir = 1;
-        if (p.x > 0.94) p.dir = -1;
-        // De vez em quando alguém para no meio da rua. Ninguém é de ferro.
-        if (anda && Math.random() < q.dt / 9_000) p.pausaMs = 900 + Math.random() * 1_600;
-        x = p.x * w;
-        y = h * (emPe ? 0.6 + p.faixa * 0.22 : 0.74 + p.faixa * 0.2);
-        quadro = fome ? "tonto" : anda ? "correndo" : "parado";
-        virado = p.dir < 0;
-      }
-      if (p.puloMs > 0) quadro = "festa";
-      const passo = p;
-      if (passo.quadro !== quadro) {
-        passo.quadro = quadro;
-        passo.trocaMs = VISUAL.aldeia.trocaMs;
-      }
-      passo.trocaMs = Math.max(0, passo.trocaMs - q.dt);
-      const semente = Math.round(passo.faixa * 97);
-      let mov: Movimento;
-      if (quadro === "festa") mov = festejar(m.especie, q.t, semente);
-      else if (quadro === "correndo") mov = andar(m.especie, (passo.x * w) / (altura * VISUAL.corpo[m.especie].passada) / 1.4 * passo.dir);
-      else if (quadro === "tonto") mov = balancar(q.calmo ? 0 : q.t, semente);
-      else mov = respirar(m.especie, q.calmo ? 0 : q.t, semente);
-      mov = trocar(mov, passo.trocaMs / VISUAL.aldeia.trocaMs);
+      const dormindo = m.tipo === "descansa";
       itens.push({
         y,
         pintar: () => {
-          sombra(ctx, x, y, altura * 0.36, altura * 0.09, 0.3 + mov.dy);
-          desenharBicho(ctx, m.especie, quadro, x, y + mov.dy * altura, {
-            altura, densidade: q.densidade, virado, angulo: mov.angulo * (virado ? -1 : 1), esticaX: mov.esticaX, esticaY: mov.esticaY, curva: mov.curva, pernas: mov.pernas,
-          });
+          sombra(ctx, x, y, altura * 0.3, altura * 0.08, 0.3);
+          // Com fome ninguém carrega nada: deita e reclama.
+          desenharAjudante(ctx, m.especie, x, y, altura, { passo, virado, dormindo: dormindo || fome, carga: virado ? null : CARGA[casa] ?? null, t: t2 });
+          if (dormindo) letreiro(ctx, "z", x + altura * (0.5 + Math.sin(t2 / 600 + i) * 0.08), y - altura * (0.65 + ((t2 / 2_400 + i * 0.3) % 1) * 0.3), Math.max(11, altura * 0.36), "#fff6df");
         },
       });
-      alvos.push({
-        x: x - Math.max(22, altura * 0.45), y: y - Math.max(44, altura), w: Math.max(44, altura * 0.9), h: Math.max(44, altura),
-        id: chave, nome: "Ajudantes",
-        tocar: () => {
-          passo.puloMs = 850;
-          audio.especie(m.especie);
-          o.aoTocarBicho?.(m.especie);
-        },
-      });
-    }
-    for (const chave of passos.keys()) if (!vivos.has(chave)) passos.delete(chave);
+      // Tocar no ajudante abre o prédio em que ele está.
+      const predio = alvos.find((a) => a.id === casa)!;
+      alvos.push({ ...predio, x: x - Math.max(22, altura * 0.5), y: y - Math.max(44, altura), w: Math.max(44, altura), h: Math.max(44, altura), dica: AJUDANTE });
+    });
 
     if (o.aoTocarHeroi) {
       const { herois } = comHerois(state);
@@ -491,7 +524,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
         placasDosHerois.push(() => plaquinha(ctx, `Nv ${nivelDoHeroi(herois[id])}`, x, y + 2, w < 520 ? 11 : w >= 1600 ? 16 : 12));
         alvos.push({
           x: x - Math.max(24, altura * 0.5), y: y - altura, w: Math.max(48, altura), h: altura + 18,
-          id, nome: `${HEROIS[id].nome}, nível ${nivelDoHeroi(herois[id])}`,
+          id, nome: `${HEROIS[id].nome}, nível ${nivelDoHeroi(herois[id])}`, dica: "Ver a ficha",
           tocar: () => {
             alegrias.set(id, 850);
             audio.especie(id);
@@ -501,13 +534,30 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       }
     }
 
+    if (o.aoTocarPresente && o.temPresente?.()) {
+      const [px, py] = PRESENTE[formatoDe(w, h)];
+      const [x, y, lado] = [px * w, py * h, Math.max(26, unidade * 0.17)];
+      const pulo = q.calmo ? 0 : Math.abs(Math.sin(q.t / 420)) * lado * 0.14;
+      itens.push({
+        y,
+        pintar: () => {
+          sombra(ctx, x, y, lado * 0.6, lado * 0.16, 0.35);
+          caixaDePresente(ctx, x, y - pulo, lado);
+        },
+      });
+      alvos.push({
+        id: "presente", nome: "Presente do dia", dica: "Abrir", x: x - Math.max(22, lado * 0.6), y: y - Math.max(44, lado * 1.1), w: Math.max(44, lado * 1.2), h: Math.max(48, lado * 1.2),
+        tocar: () => o.aoTocarPresente?.(),
+      });
+    }
+
     if (o.aoMedir) {
       // Os ajudantes andam: o Tab para só no que fica parado.
-      const parados = alvos.filter((a) => a.nome !== "Ajudantes");
-      const chave = `${w}x${h}|${parados.map((a) => a.nome).join()}`;
+      const parados = alvos.filter((a) => a.dica !== AJUDANTE);
+      const chave = `${w}x${h}|${parados.map((a) => a.nome + a.dica).join()}`;
       if (chave !== medido) {
         medido = chave;
-        o.aoMedir(parados.map(({ id, nome, x, y, w: larg, h: alt }) => ({ id, nome, x, y, w: larg, h: alt })));
+        o.aoMedir(parados.map(({ tocar: _, ...lugar }) => lugar));
       }
     }
     itens.sort((a, b) => a.y - b.y);
@@ -520,7 +570,14 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     const letra = w < 520 ? 11 : w >= 1600 ? 17 : 13;
     for (const id of o.semPlacas ? [] : BUILDING_IDS) {
       const [lx, ly] = lotes[id];
-      plaquinha(ctx, `${nomeDo(id)} ${state.buildings[id]}`, lx * w, ly * h + 2, letra);
+      const y = ly * h + 2;
+      // A placa da vila é pregada no pé do Centro do Chefe.
+      if (id === "commandCenter" && state.villageName) placaDaVila(ctx, state.villageName, lx * w, y - letra * 1.35 - 14, letra * 1.35);
+      const larguraDaPlaca = plaquinha(ctx, `${nomeDo(id)} ${state.buildings[id]}`, lx * w, y, letra);
+      if (podeEvoluir.has(id)) {
+        const raio = letra + 1;
+        setaDeEvoluir(ctx, lx * w + larguraDaPlaca / 2 + raio * 0.8, y + (letra + 6) / 2 - (q.calmo ? 0 : Math.abs(Math.sin(q.t / 480 + lx * 5)) * 4), raio);
+      }
     }
     for (const placa of placasDosHerois) placa();
     for (const f of festas) {

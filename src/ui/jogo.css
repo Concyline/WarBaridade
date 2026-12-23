@@ -68,18 +68,6 @@
 .wb-alvo { outline: 4px solid #f2b632; outline-offset: 3px; animation: wb-pulsa 1.2s ease-in-out infinite alternate; }
 @keyframes wb-pulsa { to { outline-color: #d8372a; outline-offset: 6px; } }
 
-/* Filas */
-.wb-fila { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
-.wb-fila li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(60px, 2fr) auto auto; gap: 10px; align-items: center; padding: 8px 12px; border: 2px solid var(--traco); border-radius: 10px; background: #fff0c2; color: #3a2414; font-weight: 700; }
-.wb-fila progress { appearance: none; width: 100%; height: 16px; border: 2px solid var(--traco); border-radius: 8px; overflow: hidden; background: #5a3519; }
-.wb-fila progress::-webkit-progress-bar { background: #5a3519; }
-.wb-fila progress::-webkit-progress-value { background: linear-gradient(#a5e06a, #5fa835); }
-.wb-fila progress::-moz-progress-bar { background: #6fb83f; }
-.wb-treino { margin-top: auto; padding: 10px; border: 2px dashed #b98a4a; border-radius: 10px; background: #fffaf0; color: var(--tinta); font-weight: 800; }
-.wb-treino .wb-linha { margin: 8px 0 0; }
-.wb-treino .wb-btn { flex: 1; }
-.standby-note { margin-bottom: 10px !important; }
-.wb-treino p { margin: 0; }
 
 /* Mapa e preparação */
 
@@ -139,7 +127,5 @@
   .wb-luta .wb-linha .wb-btn { flex: 1; padding: 6px; font-size: .85rem; }
   .wb-placar { grid-template-columns: 1fr 1fr; gap: 4px 12px; }
   .wb-placar p { grid-row: 1; grid-column: 1 / -1; }
-  .wb-fila li { grid-template-columns: 1fr auto; }
-  .wb-fila progress { grid-column: 1 / -1; grid-row: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .wb-alvo, .wb-btn.jogar, .wb-logo img, .wb-poder.pronto { animation: none; } }

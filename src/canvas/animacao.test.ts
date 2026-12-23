@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { SPECIES_IDS } from "../core/game";
-import { andar, apanhar, cair, festejar, golpear, PARADO, respirar, trocar, type Movimento } from "./animacao";
+import { andar, apanhar, cair, festejar, golpear, PARADO, respirar, type Movimento } from "./animacao";
 
 const valido = (m: Movimento) => {
   for (const v of Object.values(m)) expect(Number.isFinite(v)).toBe(true);
@@ -37,11 +37,5 @@ describe("animação dos bichos", () => {
       // Sem salto entre um quadro e outro.
       for (let i = 1; i <= 200; i++) expect(Math.abs(golpear(id, i / 200).dx - golpear(id, (i - 1) / 200).dx)).toBeLessThan(0.05);
     }
-  });
-
-  test("trocar de pose começa e termina sem deformar", () => {
-    expect(trocar(PARADO, 1).esticaX).toBeCloseTo(1, 5);
-    expect(trocar(PARADO, 0).esticaX).toBeCloseTo(1, 5);
-    expect(trocar(PARADO, 0.5).esticaY).toBeLessThan(1);
   });
 });

@@ -7,9 +7,7 @@ export type Aba = "aldeia" | "mapa" | "diplomacia";
 /** O que está aberto por cima da cena. Só uma janela por vez: abrir outra fecha a primeira. */
 export type JanelaAberta =
   | { tipo: "predio"; id: BuildingId }
-  | { tipo: "herois"; quem: SpeciesId }
-  | { tipo: "ajudantes"; quem?: SpeciesId }
-  | { tipo: "nome" }
+  | { tipo: "heroi"; quem: SpeciesId }
   | { tipo: "terra"; id: string }
   | { tipo: "busca" }
   /** Arrumar o bando ocupa a tela inteira, como a luta. */

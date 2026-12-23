@@ -15,10 +15,8 @@ export const VISUAL = {
   densidadeMax: 2,
 
   aldeia: {
-    /** Trabalhadores passeando, por espécie. O resto está "dentro dos prédios". */
-    bichosPorEspecie: 4, guardasPorEspecie: 1,
-    /** Achatadinha na troca de pose. */
-    trocaMs: 90,
+    /** Quantos ajudantes de cada bicho aparecem trabalhando, e quantos cochilam no Alojamento. */
+    trabalhandoPorEspecie: 3, cochilandoPorEspecie: 2, cochilando: 4,
   },
   /**
    * Jeito de cada corpo. pulo e inclina em alturas do bicho; ginga em radianos; mole = quanto achata ao pisar;

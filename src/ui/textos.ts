@@ -31,6 +31,9 @@ export const emTerras = (n: number): string => `${n} ${n === 1 ? "terra" : "terr
 
 export const nomeDaEspecie = (id: SpeciesId): string => SPECIES.find((s) => s.id === id)!.name;
 
+/** Sem o sobrenome: "Galinha", e não "Galinha Guerreira". */
+export const nomeCurto = (id: SpeciesId): string => nomeDaEspecie(id).split(" ")[0]!;
+
 /** "3 Galinha Guerreira, 1 Urso" */
 export const listarTropa = (tropa: Tropa): string =>
   SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0).map((id) => `${tropa[id]} ${nomeDaEspecie(id)}`).join(", ");

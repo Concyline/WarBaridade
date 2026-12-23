@@ -1,4 +1,4 @@
-/* Heróis: a arrumação, a luta, o resultado e a ficha de cada um. */
+/* Heróis: a arrumação, a luta, e o resultado. */
 .wb-rosto { display: block; flex: none; width: 58px; height: 58px; border: 3px solid var(--traco); border-radius: 50%; background: #cfe3a8 center / cover no-repeat; box-sizing: border-box; }
 
 /* ── O campo ── */
@@ -96,47 +96,17 @@
 .wb-turma q { font-style: italic; }
 
 /* ── Vila ── */
-.wb-intro { margin: 0 0 10px; color: #ffeec6; font-weight: 700; text-align: center; }
-.wb-cartas.seis { grid-template-columns: repeat(6, 1fr); }
-.wb-ficha { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px 22px; margin-top: 14px; padding: 18px; border: 6px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); color: var(--tinta); box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 18px #0007; }
-.wb-ficha p { margin: 6px 0; }
-.wb-ficha h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.7rem; line-height: 1.1; }
-.wb-ficha h3 small { display: block; font-family: "Alegreya Sans", sans-serif; font-weight: 700; font-size: 1.05rem; }
-.wb-ficha h4 { grid-column: 1 / -1; margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.25rem; }
-.wb-ficha-retrato { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 10px 10px; border: 3px solid var(--traco); border-radius: 14px; background: radial-gradient(circle at 50% 45%, #fff8dc, var(--especie)); }
-.wb-ficha-retrato q { padding: 3px 12px; border-radius: 9px; background: #fffdf6; font-style: italic; font-weight: 700; text-align: center; }
-.wb-treinos, .wb-classes { grid-column: 1 / -1; }
-.wb-treinos { display: grid; gap: 8px; }
-.wb-atributo { display: grid; grid-template-columns: minmax(0, 1.4fr) auto 118px minmax(220px, auto); align-items: center; gap: 6px 20px; padding: 10px 14px; border-radius: 12px; background: #f3e3bf; }
-.wb-atributo strong, .wb-classes strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; }
-.wb-atributo small { font-weight: 700; }
-.wb-valor { font-weight: 800; font-size: 1.1rem; white-space: nowrap; }
-.wb-valor b { color: #2f6b2b; }
 .wb-bolinhas { display: flex; gap: 5px; }
 .wb-bolinhas i { width: 19px; height: 19px; box-sizing: border-box; border: 2.5px solid var(--traco); border-radius: 50%; background: #fffdf6; }
 .wb-bolinhas i.cheia { background: #6fb63a; }
 .wb-bolinhas i.presa { border-style: dashed; border-color: #9b8358; background: none; }
-.wb-comprar { display: grid; gap: 4px; justify-items: stretch; }
-.wb-comprar small { font-weight: 700; }
-.wb-classes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.wb-classes > div { display: flex; flex-direction: column; padding: 12px 14px; border: 3px solid #b9975a; border-radius: 14px; background: #f3e3bf; }
-.wb-classes > div.atual { border-color: #2f66b8; background: #dcebff; }
-.wb-classes .wb-comprar { margin-top: auto; }
-.wb-classes .wb-selo { align-self: flex-start; margin-top: auto; }
 
 /* ── Sonhos e duplas ── */
-.wb-sonho, .wb-dupla { border: 3px solid #b9975a; }
-.wb-vida-do-heroi { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.wb-vida-do-heroi > section { padding: 12px 14px; border-radius: 14px; background: #fff6df; }
-.wb-vida-do-heroi p { margin: 6px 0 0; }
-.wb-sonho.realizado { border-color: #d98a0b; background: #fff3a0; }
 .wb-barra-do-sonho { display: grid; gap: 4px; margin-top: 6px; font-weight: 700; }
 .wb-barra-do-sonho em { color: #2f6b2b; font-style: normal; }
 .wb-barra-do-sonho .wb-vidinha { display: flex; height: 13px; }
 .wb-barra-do-sonho .wb-vidinha i { flex: none; background: #f2ab27; }
 .wb-barra-do-sonho .wb-vidinha i.novo { background: #6fb63a; }
-.wb-dupla .wb-quem { flex-direction: row; gap: 8px; min-height: 48px; margin-top: 6px; text-align: left; }
-.wb-dupla .wb-quem strong { font-size: 1.02rem; }
 .wb-lutador { position: relative; }
 .wb-estrela { position: absolute; top: 2px; right: 8px; color: #d98a0b; font-size: 1.2rem; line-height: 1; }
 .wb-coracoes, .wb-coracao, .wb-dupla-vai > span { color: #c2272d; }
@@ -154,15 +124,8 @@
   .wb-arrumar .wb-moldura { position: sticky; top: -4px; z-index: 3; flex: none; height: min(46dvh, 66vw); min-height: 300px; }
   .wb-arrumar-lado { flex: 1; overflow: visible; }
   .wb-arrumar-pe { bottom: calc(-1 * max(10px, env(safe-area-inset-bottom))); z-index: 4; border-radius: 0 0 11px 11px; }
-  .wb-atributo { grid-template-columns: minmax(0, 1fr) auto; }
-  .wb-atributo .wb-comprar { grid-column: 1 / -1; }
-  .wb-valor { grid-column: 2; grid-row: 1; justify-self: end; }
-  .wb-atributo .wb-bolinhas { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
-  .wb-cartas.seis { grid-template-columns: repeat(3, 1fr); }
-  .wb-ficha { grid-template-columns: minmax(0, 1fr); padding: 12px; }
-  .wb-classes, .wb-vida-do-heroi { grid-template-columns: minmax(0, 1fr); }
   .wb-sonho-feito.dupla { flex-wrap: wrap; }
   .wb-rosto { width: 50px; height: 50px; }
   .wb-arrumar .wb-cartas .wb-rosto { width: 40px; height: 40px; }

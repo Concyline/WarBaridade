@@ -40,7 +40,7 @@ describe("produção e fome", () => {
     expect(applyProduction(state, start)).toBe(state);
   });
 
-  test("reserva consome metade da comida de quem está pronto", () => {
+  test("quem descansa come metade de quem espera de elmo", () => {
     const ready = stateWithUrsos(50, new Date());
     ready.troops.urso = { count: 1, working: 0, standbyMode: "ready" };
     const reserve = stateWithUrsos(50, new Date());
@@ -81,6 +81,8 @@ describe("tropas no servidor", () => {
     expect(valid?.galinha.count).toBe(8);
     expect(valid?.urso.count).toBe(1);
     expect(valid?.urso.working).toBe(1);
+    // Quem não trabalha descansa, diga o cliente o que disser.
+    for (const id of SPECIES_IDS) expect(valid![id].standbyMode).toBe("reserve");
   });
 });
 

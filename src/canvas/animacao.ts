@@ -111,9 +111,3 @@ export function festejar(id: SpeciesId, t: number, semente: number): Movimento {
 export function balancar(t: number, semente: number): Movimento {
   return { ...PARADO, angulo: Math.sin(t / 210 + semente) * 0.07, curva: Math.sin(t / 210 + semente - 0.8) * 0.11 };
 }
-
-/** Achatadinha que esconde a troca de desenho. `k` de 1 (acabou de trocar) a 0. */
-export function trocar(m: Movimento, k: number): Movimento {
-  const a = Math.sin(k * Math.PI) * 0.09;
-  return { ...m, esticaX: m.esticaX * (1 + a), esticaY: m.esticaY * (1 - a) };
-}

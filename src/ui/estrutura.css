@@ -61,6 +61,7 @@
 .wb-aviso small { font-size: .95rem; font-weight: 700; }
 @keyframes wb-aviso { from { opacity: 0; transform: translate(-50%, 16px); } }
 .baixo .wb-aviso { bottom: 78px; }
+.baixo.com-janela:not(:has(.larga)) .wb-aviso { left: 486px; right: 8px; top: 58px; bottom: auto; width: auto; transform: none; animation-name: wb-chega; }
 .wb-virada { position: absolute; z-index: 10; inset: 0; display: grid; place-items: center; background: #3a1d0a66; pointer-events: none; animation: wb-virada 2.6s ease both; }
 .wb-virada.noite { background: #0d143d80; }
 .wb-virada > div { width: 100%; box-sizing: border-box; padding: 18px 20px 22px; border-block: 5px solid var(--traco); background: var(--madeira); color: #fff1cf; text-align: center; }
@@ -113,9 +114,6 @@
 .wb-janela-pe > * + * { margin-top: 8px !important; }
 .wb-janela-pe .wb-btn .custo { font-family: "Alegreya Sans", sans-serif; font-weight: 800; }
 .wb-dentro form .wb-btn { margin-top: 12px; }
-.wb-dentro input[type="range"] { width: 100%; min-height: 34px; padding: 0; border: 0; accent-color: #d98a10; }
-.wb-dentro .wb-fila li { grid-template-columns: 1fr auto; }
-.wb-dentro .wb-fila progress { grid-column: 1 / -1; grid-row: 2; }
 .wb-acoes + .wb-nota { margin-top: 14px; }
 .wb-dentro .wb-efeito { color: #2f6b1f; font-weight: 800; }
 .wb-dentro .cena-tropa { flex-wrap: wrap; padding: 0; margin-bottom: 8px; }
@@ -124,20 +122,73 @@
 .wb-dentro .wb-proposta { margin: 0 0 12px; border: 3px solid #d98a0b; }
 .wb-dentro .wb-jornal { margin: 0; padding-left: 20px; }
 
-/* O miolo das janelas largas nasceu para a página inteira: aqui os cartões perdem a moldura de fora. */
-.wb-dentro .wb-intro { color: inherit; }
-.wb-dentro .wb-ficha { margin-top: 12px; padding: 0; border: 0; background: none; box-shadow: none; }
-.wb-dentro .troop-card { border-width: 3px; box-shadow: none; }
-
 /* ── Placas da vila e da diplomacia ── */
-.wb-placas { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; order: -1; margin-left: auto; }
-.wb-placa.vila span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-placa.vila { font-size: 1.3rem; color: #ffe08a; padding-inline: 18px 14px; }
-.wb-placa.vila svg { width: 19px; stroke: #f3d9a4; stroke-width: 2.6; stroke-linejoin: round; }
 .wb-placa.fixa { margin: 0; font-weight: 400; cursor: default; }
-.wb-placa.presente { background: linear-gradient(180deg, #ffe08a, #f7b92f 55%, #e8971c); color: var(--traco); }
-.wb-placa.presente .custo { font-family: "Alegreya Sans", sans-serif; font-weight: 800; font-size: 1rem; }
 .wb-placa .icone { width: 24px; height: 24px; }
+
+/* ── Dentro das janelas da vila: ajudantes, camas, obra e ficha do herói ── */
+.wb-ajudante, .wb-melhoria { padding: 8px 0; border-bottom: 2px solid #e2c892; }
+.wb-ajudante:last-child, .wb-melhoria:last-child { border: 0; }
+.wb-ajudante strong, .wb-melhoria strong, .wb-pessoa strong { font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; }
+.wb-ajudante { display: flex; align-items: center; gap: 10px; }
+.wb-ajudante > div:not(.wb-passos) { flex: 1; min-width: 0; }
+.wb-ajudante small .custo { gap: 6px; vertical-align: -3px; }
+.wb-ajudante small .icone { width: 19px; height: 19px; }
+.wb-ajudante > .wb-btn { flex: none; max-width: 47%; padding-inline: 9px; font-size: 1rem; }
+.wb-tem { display: inline-block; min-width: 14px; padding: 0 7px; border-radius: 9px; background: #3a2414; color: #ffe9b0; font-size: .92rem; text-align: center; }
+.wb-passos { display: flex; align-items: center; gap: 6px; }
+.wb-passos .wb-btn { width: 46px; padding: 0 0 5px; font-size: 1.5rem; line-height: 1; }
+.wb-passos b { min-width: 24px; font-family: var(--titulo); font-weight: 400; font-size: 1.3rem; text-align: center; }
+.wb-em-treino { margin: 0; padding: 0; list-style: none; }
+.wb-em-treino li { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 6px 4px 10px; border-radius: 12px; background: #f0dbaa; font-weight: 800; }
+.wb-em-treino span { flex: 1; }
+.wb-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.wb-dois .wb-btn { padding-inline: 6px; }
+.wb-camas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.wb-camas i { width: 16px; height: 12px; border: 2px solid var(--traco); border-radius: 4px; background: #fffdf6; }
+.wb-camas .cheia { background: #c8322a; }
+.wb-camas .guardada { background: #f2b632; }
+.wb-vagas { display: flex; gap: 6px; margin-bottom: 8px; }
+.wb-vagas span { padding: 4px 8px; border: 2px solid var(--traco); border-radius: 10px; background: #dcebff; }
+.wb-vagas .icone { display: block; width: 32px; height: 32px; }
+.wb-vagas .fechada { border-style: dashed; border-color: #9b8358; background: none; }
+.wb-vagas .fechada .icone { opacity: .25; filter: grayscale(1); }
+.wb-placa-da-vila { display: flex; gap: 8px; }
+.wb-dentro .wb-placa-da-vila .wb-btn { margin: 0; }
+.wb-obra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; font-weight: 700; }
+.wb-obra strong { grid-column: 1 / -1; font-family: var(--titulo); font-weight: 400; }
+.wb-obra progress { grid-column: 1 / -1; appearance: none; width: 100%; height: 18px; border: 2px solid var(--traco); border-radius: 9px; overflow: hidden; background: #5a3519; }
+.wb-obra progress::-webkit-progress-bar { background: #5a3519; }
+.wb-obra progress::-webkit-progress-value { background: linear-gradient(#ffd25e, #e8971c); }
+.wb-obra progress::-moz-progress-bar { background: #f2b632; }
+.wb-janela-pe .wb-motivo + .wb-btn { margin-top: 8px; }
+
+.wb-heroi { display: grid; grid-template-columns: 1fr 1.12fr; gap: 4px 26px; }
+.wb-heroi > div > section:first-child { margin-top: 0; }
+.wb-heroi q { display: block; margin: 0 0 12px; padding: 10px 14px; border: 2px solid var(--traco); border-radius: 14px; background: color-mix(in srgb, var(--especie) 22%, #fffdf6); font-size: 1.08rem; font-style: italic; font-weight: 700; quotes: none; }
+.wb-heroi dl { margin: 0 0 8px; }
+.wb-heroi dt { margin-top: 8px; font-family: var(--titulo); font-size: 1.03rem; }
+.wb-heroi dd { margin: 0; }
+.wb-heroi dd::first-letter { text-transform: uppercase; }
+.wb-sonho { padding: 12px 14px; border-radius: 14px; background: #f0dbaa; }
+.wb-sonho.realizado { background: #fff3a0; box-shadow: inset 0 0 0 3px #d98a0b; }
+.wb-sonho p:last-child { margin: 8px 0 0; }
+.wb-melhoria { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-radius: 6px; }
+.wb-melhoria > div:first-child { flex: 1; }
+.wb-melhoria > div:last-child { width: 176px; flex: none; text-align: center; }
+.wb-melhoria .wb-btn { width: 100%; padding-inline: 8px; font-size: 1rem; }
+.wb-melhoria .wb-bolinhas { margin-top: 5px; }
+.wb-melhoria .wb-bolinhas i { width: 16px; height: 16px; }
+.wb-pessoa { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 2px; border: 0; border-radius: 30px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-pessoa:hover strong { text-decoration: underline; }
+.wb-pessoa strong { display: block; }
+.wb-pessoa .wb-rosto { width: 50px; height: 50px; }
+.wb-outros { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 14px; padding-top: 12px; border-top: 3px solid #d2b178; }
+.wb-outros button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 0; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wb-outros button:hover { background: #f0dbaa; }
+.wb-outros [aria-current] { background: #ffe08a; }
+.wb-outros .wb-rosto { width: 52px; height: 52px; }
+.wb-outros small { font-size: .9rem; }
 
 /* ── Diplomacia: os chefes em pé na clareira ── */
 .wb-clareira { display: grid; place-items: end center; box-sizing: border-box; padding: calc(var(--topo) + 60px) 16px calc(var(--pe) + 26px); background: radial-gradient(60% 30% at 50% 82%, #a8d468, transparent), linear-gradient(180deg, #8fd0ee, #d9efe0 46%, #8cc152 47%, #5f9438); }
@@ -197,10 +248,7 @@
 .pe .wb-alerta { flex: 1 1 100%; order: -2; box-sizing: border-box; }
 .pe .wb-alerta p { flex: 1; }
 .pe .wb-placa { min-height: 46px; padding-inline: 12px; }
-.pe .wb-placa.vila { flex: 1 1 0; min-width: 100px; font-size: 1.1rem; }
-.pe .wb-placas { display: contents; }
-.pe .wb-placa.presente { order: 1; margin-left: auto; }
-.pe .wb-placa.presente .custo, .pe .wb-alerta em, .baixo .wb-alerta em { display: none; }
+.pe .wb-alerta em, .baixo .wb-alerta em { display: none; }
 .pe .wb-roda { grid-template-columns: 1fr 1fr; gap: 8px; }
 .pe .wb-clareira { padding: calc(var(--topo) + 142px) 6px calc(var(--pe) + 8px); }
 .pe.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia-texto { display: none; }
@@ -217,6 +265,8 @@
 .pe.com-janela.com-guia .wb-janela, .pe.com-janela.com-guia .wb-janela.larga { max-height: calc(100% - 88px - 104px - 128px) !important; }
 .pe.com-guia:not(.com-janela) .wb-aviso { bottom: 270px; }
 .pe .wb-virada strong { font-size: 2.2rem; }
+
+.pe .wb-heroi { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
 /* ── Celular deitado: botões em coluna no polegar esquerdo, janela ao lado deles ── */
 .baixo .wb-topo { gap: 6px; }
@@ -242,7 +292,6 @@
 .baixo .wb-figura > * { transform: translateY(52px) scale(.58); transform-origin: 50% 100%; }
 
 .baixo .wb-placa { min-height: 44px; padding: 2px 13px 4px; }
-.baixo .wb-placa.vila { font-size: 1.1rem; }
 .baixo .wb-alerta { padding: 4px 6px 6px 12px; }
 .baixo .wb-clareira { place-items: start center; padding: 118px 10px 0 100px; }
 .baixo .wb-roda { margin: 0; gap: 6px; }

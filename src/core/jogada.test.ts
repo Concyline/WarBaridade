@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { attackStatus } from "./ai";
 import { BALANCE } from "./balance";
 import { hasWorld, type GameWithWorld } from "./diplomacy";
-import { createInitialGameState, parseGameState, type GameState, type SpeciesId } from "./game";
+import { calculateRates, createInitialGameState, parseGameState, SPECIES_IDS, type GameState, type SpeciesId } from "./game";
 import { bandoSugerido, terraDaLuta, type OndeLutar } from "./invasao";
 import { alvoDoTutorial, emDia, jogar, lutaEmAndamento, passoAtual, presentePronto, type Acao } from "./jogada";
 import { gritar, proximoLance, type GritoDado, type Luta } from "./tabuleiro";
@@ -260,5 +260,23 @@ describe("presente do dia", () => {
     expect(jogar(virou, { tipo: "presenteDoDia" }, depois(horas * 60)).ok).toBe(true);
     expect(jogar(virou, { tipo: "presenteDoDia" }, depois(-600)).ok).toBe(false); // relógio para trás não engana
     expect(parseGameState(JSON.parse(JSON.stringify(virou)))).toEqual(virou);
+  });
+});
+
+describe("ajudante só trabalha ou descansa", () => {
+  test("save antigo com bicho parado: todos passam a descansar, comem menos e ninguém some", () => {
+    const antigo = vila();
+    antigo.troops = Object.fromEntries(SPECIES_IDS.map((id) => [id, { ...antigo.troops[id], standbyMode: "ready" }])) as typeof antigo.troops;
+    const { state, mudou } = emDia(antigo, T0);
+    expect(mudou).toBe(true);
+    for (const id of SPECIES_IDS) expect(state.troops[id]).toEqual({ ...antigo.troops[id], standbyMode: "reserve" });
+    expect(calculateRates(state).comida).toBeGreaterThan(calculateRates(antigo).comida);
+    expect(emDia(state, T0)).toEqual({ state, mudou: false });
+  });
+  test("cliente antigo não consegue deixar ninguém parado, e os chefes continuam com guerreiro de elmo", () => {
+    const g = vila();
+    const tropa = { ...g.troops, galinha: { count: 8, working: 2, standbyMode: "ready" as const } };
+    expect(fazer(g, { tipo: "alocar", tropa }).troops.galinha).toEqual({ count: 8, working: 2, standbyMode: "reserve" });
+    for (const ia of g.world.ias) for (const id of SPECIES_IDS) expect(ia.tropa[id].standbyMode).toBe("ready");
   });
 });

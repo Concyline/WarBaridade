@@ -261,7 +261,8 @@ describe("leitura do save", () => {
     const vila = createInitialGameState(AGORA);
     for (const ia of mundo().ias) {
       expect(ia.predios).toEqual(vila.buildings);
-      expect(ia.tropa).toEqual(vila.troops);
+      // Os mesmos bichos. Só que lá quem não trabalha põe o elmo em vez de descansar.
+      for (const id of SPECIES_IDS) expect(ia.tropa[id]).toEqual({ ...vila.troops[id], standbyMode: "ready" });
     }
   });
 });

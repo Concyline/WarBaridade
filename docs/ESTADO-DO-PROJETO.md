@@ -359,3 +359,18 @@
   - O clique dos botões toca em App.tsx. Botão novo não precisa chamar o som.
 - Valores provisórios: tamanho e lugar de prédios e heróis nas três formas de tela, quanto tempo duram a faixa do turno (2,6 s) e os avisos (4,5 s, ou 7 s com dica), tudo 22% maior em telas a partir de 1600x800.
 - Pendente / próximo passo: o miolo das janelas de heróis e ajudantes ainda é o antigo. Passo 4: prédios e heróis com a janela nova, ajudantes novos e só dois estados.
+
+### PASSAGEM — Telas com cara de jogo, passo 4: aldeia — 22/12/2026
+- Entregue: a vila se joga tocando nos lugares. Cada prédio abre a janela dele, com quem ajuda ali e o botão de evoluir. O Quartel cuida do treino dos ajudantes; o Alojamento mostra as camas, quem descansa e as vagas do bando. Cada herói abre a própria ficha: história, sonho, treino, classe e dupla. O presente do dia é uma caixa no chão e o nome da vila é uma placa no Centro do Chefe. Prédio em obra ganha andaime e barra; prédio que já dá para evoluir ganha uma seta verde. Os ajudantes têm desenho próprio, menor e de chapéu de palha, e ficam junto do prédio.
+- Regra alterada: ajudante só trabalha ou descansa. O "de prontidão" virou descanso, que come metade. Save antigo é ajustado sozinho ao abrir.
+- Arquivos:
+  - Novos: src/canvas/ajudante.ts, src/ui/{Ajudante,JanelaDoPredio}.tsx.
+  - Alterados: src/core/{game,village,jogada,ai}.ts, src/canvas/{aldeia,animacao,visual,index}.ts, src/ui/{TelaAldeia,AldeiaViva,HeroisDaVila,Janela,Tutorial}.tsx, src/ui/textos.ts, src/ui/{estrutura,jogo,tabuleiro}.css, src/styles.css, seis arquivos de teste e este arquivo.
+  - A api não mudou. 378 testes.
+- Contratos/tipos novos que outras threads devem usar:
+  - ninguemParado(state), em core/village.ts, troca "ready" por "reserve" na vila do jogador; emDia chama. O campo standbyMode continua no GameState por causa dos saves e da tropa dos chefes. Tela nova não oferece "ready".
+  - JanelaAberta agora tem { tipo: "heroi"; quem } no lugar das janelas de heróis, ajudantes e nome da vila.
+  - PREDIO_DO_AJUDANTE, em canvas/ajudante.ts, diz em qual prédio cada bicho aparece. É só desenho: o que ele produz não mudou.
+  - Tutorial: a lição de trabalhar aponta para o Alojamento (id todos-trabalhando); a de treinar abre a ficha de um herói.
+- Valores provisórios: em qual prédio cada bicho ajuda, até 3 trabalhando por bicho e até 4 cochilando desenhados na vila, tamanho do ajudante, lugar do presente e da placa.
+- Pendente / próximo passo: passo 5, mapa em tela cheia, com a ficha da terra ao lado ou subindo de baixo, marcha com botão Defender e a lista virando busca.

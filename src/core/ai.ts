@@ -87,7 +87,7 @@ export function createWorld(seed: number, now: Date = new Date(), temporada = 1)
     for (const outro of players) if (outro !== p.id) opiniao[outro] = jeito.opiniaoBase;
     return {
       id: p.id, vila: p.vila, chefe: p.chefe, cor: p.cor, personalidade: p.personalidade,
-      especieFavorita: p.especieFavorita, recursos: vila.resources, tropa: vila.troops, predios: vila.buildings,
+      especieFavorita: p.especieFavorita, recursos: vila.resources, tropa: deElmo(vila.troops), predios: vila.buildings,
       opiniao, agirNoTurno: rollInt(sorteio, 2, jeito.folgaDoAtaque[1]), obraAteTurno: 0, vinganca: null, fala: FALAS[p.personalidade].ola,
     };
   });
@@ -253,6 +253,10 @@ const comoVila = (ia: PlayerIA): GameState => ({
 });
 
 type PredioDaIA = keyof (typeof BALANCE.ia.personalidades)["amistoso"]["predios"];
+
+/** Nas vilas dos chefes ninguém descansa: quem não trabalha põe o elmo e espera a marcha. */
+const deElmo = (tropas: TroopMap): TroopMap =>
+  Object.fromEntries(SPECIES_IDS.map((id) => [id, { ...tropas[id], standbyMode: "ready" }])) as TroopMap;
 
 const contar = (tropas: TroopMap): Tropa =>
   Object.fromEntries(SPECIES_IDS.map((id) => [id, tropas[id].count])) as Tropa;

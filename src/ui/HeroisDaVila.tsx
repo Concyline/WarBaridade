@@ -1,6 +1,6 @@
+import { useEffect, useRef, type CSSProperties } from "react";
 import {
   atributosDoHeroi, comHerois, custoDaClasse, custoDoTreino, nivelDoHeroi, nivelLiberado, NOME_DO_ATRIBUTO, problemaDaClasse, problemaDoTreino,
-  vagasDoBando,
 } from "../core/base";
 import { ATRIBUTOS, MAX_TREINO, SPECIES_IDS, type Atributo, type GameState, type SpeciesId } from "../core/game";
 import { classesDe, CLASSES, duplaDe, HEROIS, parceiroDe } from "../core/herois";
@@ -8,19 +8,16 @@ import type { Acao } from "../core/jogada";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
 import { COR_ESPECIE } from "../canvas/visual";
 import { Custo } from "./Icone";
+import { Janela } from "./Janela";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import { Rosto } from "./Rosto";
 import "./tabuleiro.css";
 
-const FAZ: Record<Atributo, string> = {
-  vida: "Aguenta mais golpes. Gasta comida.",
-  forca: "Bate mais forte. Gasta Patacas.",
-  guarda: "Leva menos dano. Gasta madeira.",
-};
+const FAZ: Record<Atributo, string> = { vida: "Aguenta mais golpes", forca: "Bate mais forte", guarda: "Leva menos dano" };
 const mostrar = (a: Atributo, n: number) => (a === "guarda" ? `${Math.round(n * 100)}%` : `${n}`);
 
-/** Os seis heróis e a ficha do escolhido, com treino e classe. */
-export function HeroisDaVila({ game, ocupado, quem, ensinar, onQuem, jogada }: {
+/** A ficha de um herói: história, sonho, treino, classe e dupla. Embaixo, os outros cinco. */
+export function FichaDoHeroi({ game, ocupado, quem, ensinar, onQuem, jogada, onFechar }: {
   game: GameState;
   ocupado: boolean;
   quem: SpeciesId;
@@ -28,6 +25,7 @@ export function HeroisDaVila({ game, ocupado, quem, ensinar, onQuem, jogada }: {
   ensinar: boolean;
   onQuem(id: SpeciesId): void;
   jogada(acao: Acao): Promise<unknown>;
+  onFechar(): void;
 }) {
   const { herois } = comHerois(game);
   const h = herois[quem];
@@ -39,46 +37,89 @@ export function HeroisDaVila({ game, ocupado, quem, ensinar, onQuem, jogada }: {
   const amigo = parceiroDe(quem);
   const amizade = amizadeDe(game, dupla.id);
 
+  // Trocou de herói: a ficha nova começa do começo.
+  const miolo = useRef<HTMLDivElement>(null);
+  useEffect(() => { miolo.current?.parentElement?.scrollTo(0, 0); }, [quem]);
+
   return (
-    <>
-      <p className="wb-intro">São eles que lutam. Vão {vagasDoBando(game)} por luta: evolua o Alojamento para levar mais.</p>
-      <div className="wb-cartas seis">
-        {SPECIES_IDS.map((id) => (
-          <button key={id} type="button" className={`wb-carta${id === quem ? " escolhida" : ""}`} aria-pressed={id === quem} onClick={() => onQuem(id)}>
-            <Rosto id={id} />
-            <strong>{HEROIS[id].nome}</strong>
-            <small>Nível {nivelDoHeroi(herois[id])}{sonhoDe(game, id).realizado && <span role="img" aria-label=", sonho realizado"> ★</span>}</small>
-          </button>
-        ))}
-      </div>
-
-      <article className="wb-ficha" aria-labelledby="ficha-nome">
-        <div className="wb-ficha-retrato" style={{ "--especie": COR_ESPECIE[quem] } as React.CSSProperties}>
-          <RetratoDoBicho key={quem} id={quem} altura={176} />
+    <Janela
+      titulo={ficha.nome}
+      sub={`Nível ${nivelDoHeroi(h)}, ${h.classe ? CLASSES[h.classe].nome : ficha.apelido}`}
+      figura={<RetratoDoBicho id={quem} altura={128} pose="festa" />}
+      lado="meio"
+      larga
+      onFechar={onFechar}
+    >
+      <div ref={miolo} className="wb-heroi" style={{ "--especie": COR_ESPECIE[quem] } as CSSProperties}>
+        <div>
           <q>{ficha.frase}</q>
-        </div>
-        <div className="wb-ficha-quem">
-          <h3 id="ficha-nome">{ficha.nome} <small>{h.classe ? CLASSES[h.classe].nome : ficha.apelido}</small></h3>
           <p>{ficha.historia}</p>
-          <p><strong>Na luta:</strong> {ficha.papel}.</p>
-          <p><strong>{ficha.poder}:</strong> {ficha.poderFaz}.</p>
-          {sonho.realizado && ficha.superaFraqueza
-            ? <p><strong>Fraqueza superada:</strong> <s>{ficha.fraqueza}.</s></p>
-            : <p><strong>Fraqueza:</strong> {ficha.fraqueza}.</p>}
-        </div>
-
-        <div className="wb-vida-do-heroi">
-          <section className={`wb-sonho${sonho.realizado ? " realizado" : ""}`} aria-labelledby="sonho-titulo">
-            <h4 id="sonho-titulo">{sonho.realizado ? "★ Sonho realizado!" : "O sonho"}</h4>
+          <dl>
+            <dt>Na luta</dt><dd>{ficha.papel}.</dd>
+            <dt>{ficha.poder}</dt><dd>{ficha.poderFaz}.</dd>
+            {sonho.realizado && ficha.superaFraqueza
+              ? <><dt>Fraqueza superada</dt><dd><s>{ficha.fraqueza}.</s></dd></>
+              : <><dt>Fraqueza</dt><dd>{ficha.fraqueza}.</dd></>}
+          </dl>
+          <section className={`wb-sonho${sonho.realizado ? " realizado" : ""}`}>
+            <h3>{sonho.realizado ? "★ Sonho realizado!" : "O sonho"}</h3>
             <p>{sonho.realizado ? ficha.final : ficha.objetivo}</p>
             <BarraDoSonho heroi={quem} feito={sonho.feito} meta={sonho.meta} />
             {!sonho.realizado && <p>{ficha.conta}.</p>}
             <p><strong>{sonho.realizado ? "Prêmio" : "Prêmio ao realizar"}:</strong> {ficha.premio}.</p>
           </section>
-
-          <section className="wb-dupla" aria-labelledby="dupla-titulo">
-            <h4 id="dupla-titulo">Dupla: {dupla.nome}</h4>
-            <button type="button" className="wb-quem" onClick={() => onQuem(amigo)}>
+        </div>
+        <div>
+          <section>
+            <h3>Treino</h3>
+            {ATRIBUTOS.map((a) => {
+              const custo = custoDoTreino(game, quem, a);
+              const problema = problemaDoTreino(game, quem, a);
+              const depois = atributosDoHeroi(quem, { ...h, [a]: h[a] + 1 })[a];
+              return (
+                <div className={`wb-melhoria${ensinar && a === "forca" ? " wb-alvo" : ""}`} id={`treinar-${a}`} key={a}>
+                  <div>
+                    <strong>{NOME_DO_ATRIBUTO[a]} {mostrar(a, agora[a])}</strong>
+                    <small>{FAZ[a]}</small>
+                    <span className="wb-bolinhas" role="img" aria-label={`${h[a]} de ${MAX_TREINO}`}>
+                      {Array.from({ length: MAX_TREINO }, (_, i) => <i key={i} className={i < h[a] ? "cheia" : i < nivelLiberado(game) ? "" : "presa"} />)}
+                    </span>
+                  </div>
+                  <div>
+                    <button type="button" className="wb-btn forte" disabled={problema !== null || ocupado}
+                      aria-label={`Treinar ${NOME_DO_ATRIBUTO[a]} de ${ficha.nome}`} onClick={() => void jogada({ tipo: "treinarHeroi", heroi: quem, atributo: a })}>
+                      {custo ? <>Subir para {mostrar(a, depois)} <Custo custo={custo} tem={game.resources} /></> : "Completo"}
+                    </button>
+                    {custo && problema && <small className="wb-motivo">{problema}</small>}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+          <section>
+            <h3>{h.classe ? "Classe" : "Escolha uma classe"}</h3>
+            {classesDe(quem).map((c) => {
+              const problema = problemaDaClasse(game, quem, c.id);
+              return (
+                <div className="wb-melhoria" key={c.id}>
+                  <div><strong>{c.nome}</strong><small>{c.faz}.</small></div>
+                  <div>
+                    {h.classe === c.id ? <b>Classe atual</b> : (
+                      <>
+                        <button type="button" className="wb-btn forte" disabled={problema !== null || ocupado} onClick={() => void jogada({ tipo: "escolherClasse", heroi: quem, classe: c.id })}>
+                          {h.classe ? "Trocar" : "Escolher"} <Custo custo={custoClasse} tem={game.resources} />
+                        </button>
+                        {problema && <small className="wb-motivo">{problema}</small>}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+          <section>
+            <h3>Dupla: {dupla.nome}</h3>
+            <button type="button" className="wb-pessoa" onClick={() => onQuem(amigo)}>
               <Rosto id={amigo} />
               <span><strong>{HEROIS[amigo].nome}</strong><small>Amizade nível {amizade.nivel} <span className="wb-coracoes" aria-hidden="true">{"♥".repeat(amizade.nivel)}{"♡".repeat(3 - amizade.nivel)}</span></small></span>
             </button>
@@ -87,55 +128,16 @@ export function HeroisDaVila({ game, ocupado, quem, ensinar, onQuem, jogada }: {
             <p>{amizade.proximo === null ? "Amigos para a vida toda." : `Lutas juntos: ${amizade.lutas} de ${amizade.proximo} para o próximo nível.`}</p>
           </section>
         </div>
-
-        <div className="wb-treinos">
-          {ATRIBUTOS.map((a) => {
-            const custo = custoDoTreino(game, quem, a);
-            const problema = problemaDoTreino(game, quem, a);
-            const depois = atributosDoHeroi(quem, { ...h, [a]: h[a] + 1 })[a];
-            return (
-              <div className={`wb-atributo${ensinar && a === "forca" ? " wb-alvo" : ""}`} id={`treinar-${a}`} key={a}>
-                <div><strong>{NOME_DO_ATRIBUTO[a]}</strong><small>{FAZ[a]}</small></div>
-                <span className="wb-bolinhas" role="img" aria-label={`${h[a]} de ${MAX_TREINO}`}>
-                  {Array.from({ length: MAX_TREINO }, (_, i) => <i key={i} className={i < h[a] ? "cheia" : i < nivelLiberado(game) ? "" : "presa"} />)}
-                </span>
-                <span className="wb-valor">{mostrar(a, agora[a])}{custo && <> <span aria-label="vai para">→</span> <b>{mostrar(a, depois)}</b></>}</span>
-                <div className="wb-comprar">
-                  <button type="button" className="wb-btn forte" disabled={problema !== null || ocupado}
-                    aria-label={`Treinar ${NOME_DO_ATRIBUTO[a]} de ${ficha.nome}`} onClick={() => void jogada({ tipo: "treinarHeroi", heroi: quem, atributo: a })}>
-                    {custo ? <>Treinar <Custo custo={custo} tem={game.resources} /></> : "Completo"}
-                  </button>
-                  {custo && problema && <small>{problema}</small>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="wb-classes">
-          <h4>{h.classe ? "Classe" : "Escolha uma classe"}</h4>
-          {classesDe(quem).map((c) => {
-            const problema = problemaDaClasse(game, quem, c.id);
-            const atual = h.classe === c.id;
-            return (
-              <div key={c.id} className={atual ? "atual" : ""}>
-                <strong>{c.nome}</strong>
-                <p>{c.faz}.</p>
-                {atual ? <span className="wb-selo">Classe atual</span> : (
-                  <div className="wb-comprar">
-                    <button type="button" className="wb-btn forte" disabled={problema !== null || ocupado}
-                      onClick={() => void jogada({ tipo: "escolherClasse", heroi: quem, classe: c.id })}>
-                      {h.classe ? "Trocar" : "Escolher"} <Custo custo={custoClasse} tem={game.resources} />
-                    </button>
-                    {problema && <small>{problema}</small>}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </article>
-    </>
+      </div>
+      <nav className="wb-outros" aria-label="Outros heróis">
+        {SPECIES_IDS.map((id) => (
+          <button key={id} type="button" aria-label={`${HEROIS[id].nome}, nível ${nivelDoHeroi(herois[id])}`} aria-current={id === quem ? "true" : undefined} onClick={() => onQuem(id)}>
+            <Rosto id={id} />
+            <small>Nv {nivelDoHeroi(herois[id])}{sonhoDe(game, id).realizado && " ★"}</small>
+          </button>
+        ))}
+      </nav>
+    </Janela>
   );
 }
 

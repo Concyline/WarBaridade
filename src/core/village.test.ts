@@ -113,7 +113,7 @@ describe("fila de treino", () => {
   });
   test("recém-treinado não vai trabalhar sozinho", () => {
     const g = applyProduction(startTraining(rica(), "galinha", 1).state, at(10));
-    expect(g.troops.galinha).toEqual({ count: 9, working: 4, standbyMode: "ready" });
+    expect(g.troops.galinha).toEqual({ count: 9, working: 4, standbyMode: "reserve" });
   });
   test("mais forte custa mais e cabe menos por turno; Quartel melhor treina mais", () => {
     for (let i = 1; i < SPECIES_IDS.length; i++) {

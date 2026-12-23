@@ -251,49 +251,6 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
   font-weight: 700;
 }
 
-/* O nome da vila é uma placa pendurada na própria cena. */
-
-.troop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1.2rem; }
-.troop-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  border: 6px solid #8a5a33;
-  border-radius: 1.1rem;
-  background: var(--pergaminho);
-  color: var(--tinta);
-  box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 18px #0007;
-  overflow: hidden;
-}
-.troop-vitrine { position: relative; display: grid; place-items: end center; height: 9.4rem; border-bottom: 3px solid var(--traco); overflow: hidden; }
-.troop-body { display: flex; flex: 1; flex-direction: column; padding: 0.7rem 0.95rem 1.05rem; }
-.troop-body p { margin: 0.28rem 0; line-height: 1.35; }
-.troop-heading h3 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.32rem; line-height: 1.1; }
-
-.troop-vitrine { background: radial-gradient(75% 90% at 50% 100%, color-mix(in srgb, var(--especie) 30%, #fffbe9), var(--especie)); }
-.troop-vitrine::before { content: ""; position: absolute; inset: -60% -20%; background: repeating-conic-gradient(from 0deg at 50% 62%, #ffffff2e 0 9deg, transparent 9deg 18deg); }
-.troop-vitrine::after { content: ""; position: absolute; bottom: 0.55rem; width: 7.5rem; height: 1rem; border-radius: 50%; background: #2a180d4d; }
-.troop-vitrine .retrato { z-index: 1; margin-bottom: 0.9rem; }
-.troop-conta { position: absolute; z-index: 2; left: 0.5rem; top: 0.5rem; border: 2px solid var(--traco); border-radius: 0.6rem; background: var(--papel); padding: 0.05rem 0.5rem; font-family: var(--titulo); font-size: 1.05rem; box-shadow: 0 2px 0 var(--traco); }
-.troop-heading { display: flex; justify-content: space-between; align-items: start; gap: 0.8rem; }
-.stars { color: #d98a10; letter-spacing: 0.04em; white-space: nowrap; }
-.troop-role { color: #8a4a10; font-weight: 800; }
-.troop-body label { color: var(--tinta); margin: 0.6rem 0 0.2rem; }
-.quick-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
-.quick-row button {
-  min-height: 44px;
-  border: 2px solid #8a5a2c;
-  border-radius: 0.65rem;
-  background: var(--papel-2);
-  color: var(--tinta);
-  padding: 0.3rem 0.65rem;
-  font-size: 0.92rem;
-  font-weight: 800;
-  box-shadow: 0 2px 0 #8a5a2c;
-}
-.quick-row button:hover { background: #ffe9b8; }
-.standby-note { font-size: 0.95rem; color: var(--tinta-2); }
-
 .icone { width: 1.5em; height: 1.5em; flex: none; }
 .custo { display: inline-flex; vertical-align: middle; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.1rem 0.6rem; }
 .custo > span { display: inline-flex; align-items: center; gap: 0.15rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
