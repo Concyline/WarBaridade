@@ -172,13 +172,13 @@ describe("geração do mapa", () => {
     }
   });
 
-  test("save de antes do continente fica com a ilha oval até a próxima temporada", () => {
+  test("save de antes do continente é lido com a ilha oval, e o core não troca o mapa sozinho", () => {
     const g = ensureWorld(createInitialGameState(AGORA), { seed: 7, now: AGORA });
     const { costa: _, ...antigo } = g.world;
     const lido = parseWorld(JSON.parse(JSON.stringify(antigo)))!;
     expect(lido).toEqual(antigo);
     expect(mapaDe(lido)).toMatchObject({ largura: 1_000, altura: 700 });
-    // Abrir o jogo e passar o turno não troca o mapa dele.
+    // Quem troca é continente.ts, chamado por emDia e jogar.
     const aberto = ensureWorld({ ...g, world: lido }, { seed: 99, now: AGORA });
     expect(aberto.world.costa).toBeUndefined();
     expect(runWorldTurn(aberto).state.world.costa).toBeUndefined();

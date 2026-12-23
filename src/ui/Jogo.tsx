@@ -208,7 +208,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         terra={getTerritory(jogo.game.world!, desfecho.territorio)}
         onClose={(destino) => {
           setLido(desfecho.quando);
-          void agir({ tipo: "lerRelatorio" });
+          // Quase sempre volta sem frase; ela vem quando a luta estava segurando a chegada do mapa novo.
+          void agir({ tipo: "lerRelatorio" }).then((r) => r?.mensagem && setAviso({ texto: r.mensagem }));
           irPara(destino);
         }}
       />
@@ -218,6 +219,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   } else if (aba === "mapa" && jogo.game.world) {
     tela = (
       <MapaDeGuerra
+        key={jogo.game.world.seed} // mapa novo: a terra escolhida era do outro
         jogo={jogo}
         tutorial={passo === "batalhar"}
         jogada={jogada}

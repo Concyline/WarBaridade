@@ -105,7 +105,7 @@ Existe **um só herói de cada espécie**, com nome, história, sonho e amigo de
 
 - **Duplas:** Cinco da Manhã (Dona Crista e Sargento Pestana), Lobo e Cordeira (Uivaldo e Lãzinha) e Trator de Mel (Tião e Barão). Quando os dois batem no mesmo inimigo na mesma rodada, o segundo golpe sai 15% mais forte. A amizade sobe com 6 e 18 lutas juntos, para 25% e 35%, e cada nível conta uma cena nova.
 - **Não se compra:** sonho e amizade só andam lutando. Perder também conta nas ações de luta. O progresso continua de uma temporada para outra.
-- **Pendente:** dois chefes têm nome de herói: Barão Melado (Porto Pataquinha) e Dona Lãzinha (Vila Cafuné). Falta escolher outros nomes.
+- **Chefes vizinhos:** Dona Cafuné (Vila Cafuné), Corujão Migué (Toca do Jeitinho), Barão Pataquinha (Porto Pataquinha) e Capitão Rosnado (Forte Encrenca).
 
 ## 4. Público-alvo e sessões
 
@@ -319,7 +319,7 @@ Objetivo: provar o loop completo jogável em escala mínima, divertido, antes de
 5. **Modelo de receita (decidido: grátis, sem pay-to-win):** quais cosméticos/conveniências entram depois, sem vender vitória, poder ou trono (§6.2)?
 6. **Referências:** quais jogos são a inspiração direta (city builders, estratégia de navegador, mobile)?
 7. **Escopo de equipe/prazo:** solo ou com equipe? Primeira entrega jogável em quanto tempo?
-8. **Bárbaros-animais (decidido):** seis espécies com um herói de cada (§3.2). Falta escolher outros nomes para os chefes Barão Melado e Dona Lãzinha, que repetem os dos heróis.
+8. **Bárbaros-animais (decidido):** seis espécies com um herói de cada (§3.2).
 9. **Rei do Mundo:** conquistado pelo maior domínio em mundo contínuo por temporadas (§6.6). A temporada tem 7 dias da ilha (§6.7, provisório). Falta definir quando entra o posto, como se perde, e a periodicidade e o percentual do imposto.
 10. **Vila → Cidade → Império:** Vila→Cidade exige construções/população + territórios, e Império é liberado principalmente pelo domínio de muitos territórios (§6.1) — faltam os limites exatos e o que muda/oferece cada estágio.
 

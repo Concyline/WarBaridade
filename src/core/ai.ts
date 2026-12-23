@@ -56,9 +56,9 @@ export interface PerfilIA {
 
 /** Os mesmos vizinhos do protótipo, um de cada personalidade. */
 export const AI_PROFILES: readonly PerfilIA[] = [
-  { id: "cafune", vila: "Vila Cafuné", chefe: "Dona Lãzinha", personalidade: "amistoso", especieFavorita: "ovelha", terreno: "campo", cor: "#d9829a" },
+  { id: "cafune", vila: "Vila Cafuné", chefe: "Dona Cafuné", personalidade: "amistoso", especieFavorita: "ovelha", terreno: "campo", cor: "#d9829a" },
   { id: "jeitinho", vila: "Toca do Jeitinho", chefe: "Corujão Migué", personalidade: "oportunista", especieFavorita: "coruja", terreno: "floresta", cor: "#4f8f7a" },
-  { id: "pataquinha", vila: "Porto Pataquinha", chefe: "Barão Melado", personalidade: "comerciante", especieFavorita: "urso", terreno: "mel", cor: "#d99a2b" },
+  { id: "pataquinha", vila: "Porto Pataquinha", chefe: "Barão Pataquinha", personalidade: "comerciante", especieFavorita: "urso", terreno: "mel", cor: "#d99a2b" },
   { id: "encrenca", vila: "Forte Encrenca", chefe: "Capitão Rosnado", personalidade: "agressivo", especieFavorita: "lobo", terreno: "forte", cor: "#a8322a" },
 ];
 
@@ -123,6 +123,26 @@ export interface AvancoDoMundo {
 /**
  * Roda um turno: vencem os prazos, chegam as marchas e cada rival joga. Não chame com batalha em andamento.
  */
+/** O nome do chefe mora no save, também dentro de recados e notícias: se ele mudou no jogo, muda aqui. Devolve o mesmo objeto se já está certo. */
+export function comChefesDeHoje<T extends GameState>(state: T): T {
+  const w = state.world;
+  const trocas = (w?.ias ?? []).flatMap((ia) => {
+    const hoje = AI_PROFILES.find((p) => p.id === ia.id)?.chefe;
+    return hoje && hoje !== ia.chefe ? [{ id: ia.id, antes: ia.chefe, hoje }] : [];
+  });
+  if (!w || trocas.length === 0) return state;
+  const corrigir = (texto: string) => trocas.reduce((t, { antes, hoje }) => t.replaceAll(antes, hoje), texto);
+  return {
+    ...state,
+    world: {
+      ...w,
+      ias: w.ias.map((ia) => ({ ...ia, chefe: trocas.find((t) => t.id === ia.id)?.hoje ?? ia.chefe })),
+      propostas: w.propostas.map((p) => ({ ...p, texto: corrigir(p.texto) })),
+      noticias: w.noticias.map((n) => ({ ...n, texto: corrigir(n.texto), ...(n.porque ? { porque: corrigir(n.porque) } : {}) })),
+    },
+  };
+}
+
 export function runWorldTurn(state: GameState): AvancoDoMundo {
   if (!hasWorld(state)) throw new Error("Este save ainda não tem mundo. Chame ensureWorld antes.");
   const novo = copiar(state);

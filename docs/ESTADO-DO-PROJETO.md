@@ -5,13 +5,14 @@
 ## Como o jogo está hoje (22/12/2026, depois do passo 8 do tabuleiro)
 - MVP jogável de ponta a ponta na branch TEC: conta, vila, 6 prédios, ajudantes, 6 heróis, mapa de 30 terras, luta de tabuleiro, diplomacia com 4 vilas de IA, temporadas e tutorial.
 - Quem luta são os heróis (`tabuleiro.ts`, `herois.ts`, `sonhos.ts`, `base.ts`, `terras.ts`, `invasao.ts`). A tropa numerosa trabalha na vila; nas vilas rivais, também marcha e guarda terras (`tropa.ts`, `ai.ts`).
+- O mapa é sempre o continente. Save da ilha oval muda ao abrir (`continente.ts`).
 - O jogo anda por turnos (`turno.ts`) e em temporadas de 42 turnos (`temporada.ts`). Tudo passa por `jogar()` em `jogada.ts`, no servidor e no modo local.
 - Regras e telas estão descritas no GDD v0.4. Números: `BALANCE` em `src/core/balance.ts`.
 - **As passagens abaixo são histórico.** As das Threads 1 a 7 falam da luta antiga (`battle.ts`, `descanso.ts`, createBattle, prepareAttack, reforços), que saiu do projeto no passo 8. `prototipo` e `warbaridade.html` também são da versão antiga e não fazem parte do jogo.
 
 ## Falta
 - Áureo validar os números. Teste com jogadores de verdade.
-- Escolher outros nomes para dois chefes que repetem os dos heróis: Barão Melado (Porto Pataquinha) e Dona Lãzinha (Vila Cafuné).
+- Telas com cara de jogo (aldeia, mapa e diplomacia): passo 1 de 7 feito, ver a última passagem.
 - Fase 2+: jogador contra jogador, Cidade e Império, Rei do Mundo e imposto.
 
 ## Passagens das threads
@@ -314,3 +315,17 @@
 - Tutorial: o passo "treinar" agora se completa treinando qualquer herói. O jogo completa as Patacas até 120, o preço do primeiro treino de Força. Recrutar ajudante continua possível, mas não passa a lição. Com a arrumação sugerida e um treino de Força, a primeira luta foi vencida em 359 de 360 simulações.
 - Valores provisórios: nenhum número novo. Continuam valendo os dos passos 1 a 7.
 - Pendente / próximo passo: validar números, testar com gente e resolver o nome repetido.
+
+### PASSAGEM — Telas com cara de jogo, passo 1: mapa novo para save antigo — 22/12/2026
+- Entregue: ao abrir, um save com a ilha oval recebe o continente na hora. Vila, heróis, sonhos, recursos, dia, acordos e amizades ficam iguais. Cada um (jogador e rivais) fica com a mesma quantidade de terras, perto da própria vila, e a guarda delas vai junto. As do jogador ficam sempre ligadas à vila. Dois chefes mudaram de nome: Barão Pataquinha e Dona Cafuné, também nos saves.
+- Quando espera: com luta aberta, marcha a caminho ou relatório ainda não lido, o mapa só troca depois. Na festa, a temporada nova já traz o continente.
+- Arquivos:
+  - Novos: src/core/continente.ts e src/core/continente.test.ts (11 testes; 375 no total).
+  - Alterados: src/core/{ai,jogada,world,world-save}.ts, src/core/world.test.ts, src/ui/Jogo.tsx, docs/GDD.md e este arquivo.
+- Contratos/tipos novos que outras threads devem usar:
+  - irParaOContinente(state) devolve o mesmo objeto se não há o que mudar. emDia e jogar já chamam; tela nenhuma precisa chamar.
+  - comChefesDeHoje(state), em ai.ts, atualiza no save o nome de chefe que mudou em AI_PROFILES.
+  - GameState não mudou. Ordem de imports: temporada < continente < jogada.
+  - Tela aberta desde antes da mudança: o primeiro pedido de mapa é recusado com um aviso, porque falava de uma terra do mapa velho.
+- Valores provisórios: nenhum número novo. As terras do mapa novo têm a dificuldade e a produção do lugar onde estão, então a produção por turno pode mudar um pouco para quem tinha terras longe.
+- Pendente / próximo passo: passo 2, modelo clicável de vila, mapa e diplomacia para aprovar antes de mudar as telas.

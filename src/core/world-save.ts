@@ -257,7 +257,7 @@ function ler(w: Obj): WorldState {
       return { heroisDesde: { temporada: int(d.temporada, 1), turno: int(d.turno) } };
     })()),
     ...(w.ataqueNoTurno === undefined ? {} : { ataqueNoTurno: int(w.ataqueNoTurno) }),
-    // Sem contorno: mundo de antes do continente, que fica com a ilha oval até a próxima temporada.
+    // Sem contorno: mundo de antes do continente, com a ilha oval. Quem troca o mapa é continente.ts.
     ...(w.costa === undefined ? {} : (() => {
       const costa = lista(w.costa, (p) => ({ x: num(p.x, 0, 2_000), y: num(p.y, 0, 2_000) }));
       exige(costa.length >= 3);

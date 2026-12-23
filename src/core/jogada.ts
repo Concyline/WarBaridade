@@ -2,7 +2,7 @@
  * Jogadas: a porta única para mexer no save. O servidor (api/jogo.ts) e o modo local do navegador
  * chamam as mesmas duas funções:
  *
- *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, cria os heróis e o mundo
+ *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, cria os heróis e o mundo, troca a ilha oval
  *   jogar(state, acao, agora)    // emDia + uma ação do jogador, validada do zero
  *
  * O jogo é por turnos: o tempo da ilha só anda na ação "passarTurno". `agora` é a hora de verdade, e só serve para
@@ -18,11 +18,12 @@
  *   3. "fecharBatalha" manda a lista completa de gritos. A luta é refeita aqui, lance por lance, e vale este resultado.
  *
  * Ordem de imports: game < balance < (tropa, turno) < (village, world < diplomacy < (base, terras) <
- * invasao < ai) < temporada < jogada.
+ * invasao < ai) < temporada < continente < jogada.
  */
-import { answerProposal, attackStatus, callGuard, ensureWorld, runWorldTurn } from "./ai";
+import { answerProposal, attackStatus, callGuard, comChefesDeHoje, ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
 import { comHerois, escolherClasse, treinarHeroi } from "./base";
+import { irParaOContinente, MAPA_CHEGOU } from "./continente";
 import { troopSlots, troopStrength } from "./tropa";
 import {
   betrayAlly, copiar, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
@@ -89,7 +90,8 @@ export interface Resultado {
 export function emDia(state: GameState, agora: Date = new Date()): { state: GameState; mudou: boolean } {
   const g = comHerois(aTurnos(state, agora));
   // O mundo só nasce depois do nome.
-  const pronto = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
+  const comMundo = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
+  const pronto = irParaOContinente(comChefesDeHoje(comMundo));
   return { state: pronto, mudou: pronto !== state };
 }
 
@@ -355,6 +357,17 @@ const tem = (tabela: object, tipo: string) => Object.prototype.hasOwnProperty.ca
 /** Faz uma jogada. Não altera o state recebido e nunca confia em `acao`. */
 export function jogar(state: GameState, acao: unknown, agora: Date = new Date()): Resultado {
   const g = emDia(state, agora).state;
+  const tipo = String((acao as Pedido | null | undefined)?.tipo);
+  // A tela ainda mostrava a ilha oval: "atacar t6" falava de outra terra. O pedido não vale, mas o mapa novo fica.
+  if (state.world && !state.world.costa && g.world?.costa && tem(NO_MAPA, tipo)) return nao(g, MAPA_CHEGOU);
+  const r = fazer(g, acao, agora);
+  // A luta que segurava a mudança acabou nesta jogada: o mapa novo chega junto com a resposta.
+  const depois = irParaOContinente(r.state);
+  if (depois === r.state) return r;
+  return { ...r, state: depois, mensagem: r.mensagem ? `${r.mensagem} ${MAPA_CHEGOU}` : MAPA_CHEGOU };
+}
+
+function fazer(g: GameState, acao: unknown, agora: Date): Resultado {
   const a = (acao && typeof acao === "object" ? acao : {}) as Pedido;
   const tipo = String(a.tipo);
 

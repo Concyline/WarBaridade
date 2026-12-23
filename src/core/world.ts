@@ -211,7 +211,7 @@ const CABOS = emPontos([
   [152, 590], [66, 566],
 ]);
 
-/** A ilha oval dos saves de antes do continente. Ela fica até a próxima temporada. */
+/** A ilha oval dos saves de antes do continente. Só aparece enquanto uma luta ou marcha segura a mudança (continente.ts). */
 const ILHA_ANTIGA: Mapa = {
   largura: 1_000, altura: 700,
   costa: emPontos([
