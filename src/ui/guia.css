@@ -55,3 +55,5 @@
 .baixo .wb-guia-do-jogo { grid-template-columns: 158px minmax(0, 1fr); }
 .baixo .wb-indice { gap: 5px; padding: 6px; }
 .baixo .wb-indice nav button { min-height: 44px; }
+.wb-fregueses .wb-alvos { display: flex; flex: none !important; gap: 3px; }
+.wb-fregueses .wb-alvos .wb-rosto { width: 36px; height: 36px; }

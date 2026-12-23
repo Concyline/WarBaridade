@@ -7,7 +7,7 @@ import { habilidadesDe } from "../core/habilidades";
 import { classesDe, DUPLAS, HEROIS, parceiroDe } from "../core/herois";
 import { RODADAS } from "../core/tabuleiro";
 import { TURNOS_DA_TEMPORADA } from "../core/temporada";
-import { eVilao, nomeDoCorpo, SERVOS, VILAO_IDS, VILOES, vilaoDoChefe, type CorpoId } from "../core/viloes";
+import { classeDoCorpo, eVilao, nomeDoCorpo, SERVOS, VILAO_IDS, VILOES, vilaoDoChefe, type CorpoId } from "../core/viloes";
 import { maiuscula } from "../core/world";
 import { fonteDoPredio } from "../canvas/predios";
 import { NOME_DO_PLANO } from "./ArrumarBando";
@@ -35,10 +35,20 @@ const A = BALANCE.ajudantes;
 const I = BALANCE.ia;
 const pct = (n: number) => `${Math.round(Math.abs(n) * 100)}%`;
 
+// Na luta, herói só enfrenta vilão e servo: o guia nunca fala de freguês entre heróis.
+const INIMIGOS: readonly CorpoId[] = VILAO_IDS.flatMap((v) => [v, ...VILOES[v].servos]);
+const nomeDoInimigo = (c: CorpoId) => (eVilao(c) ? VILOES[c].bicho : SERVOS[c].nome).toLowerCase();
+/** Os vilões e servos contra quem este herói tem vantagem. */
+export const freguesesDe = (id: SpeciesId): CorpoId[] => INIMIGOS.filter((c) => classeDoCorpo(c) === BALANCE.especies[id].fregues);
+/** O herói contra quem este vilão ou servo tem vantagem. */
+export const heroiQueApanha = (c: CorpoId): SpeciesId => BALANCE.especies[classeDoCorpo(c)].fregues;
+const emLista = (l: readonly string[]) => l.join(", ").replace(/, ([^,]*)$/, " e $1");
+const comMaiuscula = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
 /** O que dá vantagem e o que atrapalha: nome e explicação. */
 const VANTAGENS: ReadonlyArray<readonly [string, string]> = [
   ["Alvo cercado", "tem um amigo do outro lado do alvo, e ele fica no meio dos dois"],
-  ["Freguês", "cada bicho assusta mais um outro. A lista está logo abaixo"],
+  ["Freguês", "cada herói assusta mais alguns vilões e servos, e o contrário também. A lista está logo abaixo"],
   ["Do morro", "quem bate está no morro, e o alvo não"],
   ["Alvo caído", "ele está no chão, e o golpe é de perto"],
   ["Alvo preso", "ele está amarrado e não consegue desviar"],
@@ -112,7 +122,7 @@ export const VERBETES: readonly Verbete[] = [
   { titulo: "Gritos do chefe", pagina: "luta", parte: "gritos", texto: "superpoder, trocar plano" },
   { titulo: "Planos", pagina: "luta", parte: "planos", texto: "avançar, proteger, flanquear" },
   { titulo: "Duplas", pagina: "luta", parte: "duplas", texto: "amizade, golpe em dupla" },
-  { titulo: "Freguês", pagina: "vantagens", parte: "fregues", texto: "quem assusta quem" },
+  { titulo: "Freguês", pagina: "vantagens", parte: "fregues", texto: "heróis contra vilões e servos" },
   ...lista("vantagens", "vantagem", VANTAGENS), ...lista("vantagens", "desvantagem", DESVANTAGENS),
   ...lista("vantagens", "condicoes", CONDICOES), ...lista("vantagens", "chao", CHAO),
   ...VILAO_IDS.flatMap((id): Verbete[] => [
@@ -338,7 +348,7 @@ function PaginaDoHeroi({ game, quem, ir }: { game: GameState; quem: SpeciesId; i
       <p>{h.historia}</p>
       <Regras itens={[
         ["Na luta", h.papel], ["Sem treino", `vida ${f.vida}, força ${f.forca}, anda ${f.passos} casas`],
-        ["Freguês", `tem vantagem contra ${nomeCurto(BALANCE.especies[quem].fregues).toLowerCase()} e quem luta como esse bicho`],
+        ["Freguês", `tem vantagem contra ${emLista(freguesesDe(quem).map(nomeDoInimigo))}`],
         ["Fraqueza", h.fraqueza], ["Sonho", `${h.objetivo} Prêmio: ${h.premio}`.replace(/\.$/, "")],
       ]} />
       <Parte titulo="Habilidades"><Habilidades de={quem} /></Parte>
@@ -390,9 +400,12 @@ function PaginaDasVantagens() {
       </Parte>
       <Parte id="fregues" titulo="Quem é freguês de quem">
         <ul className="wb-fregueses">
-          {SPECIES_IDS.map((id) => <li key={id}><Rosto id={id} /><span>{nomeCurto(id)} tem vantagem contra <strong>{nomeCurto(BALANCE.especies[id].fregues).toLowerCase()}</strong></span><Rosto id={BALANCE.especies[id].fregues} /></li>)}
+          {SPECIES_IDS.map((id) => <li key={id}><Rosto id={id} /><span>{HEROIS[id].nome} tem vantagem contra <strong>{emLista(freguesesDe(id).map(nomeDoInimigo))}</strong></span><span className="wb-alvos">{freguesesDe(id).map((c) => <Rosto key={c} id={c} />)}</span></li>)}
         </ul>
-        <p>Vilões e servos contam como um destes bichos. A página dos vilões diz qual.</p>
+        <h4>Quem tem vantagem contra os seus heróis</h4>
+        <ul className="wb-fregueses">
+          {SPECIES_IDS.map((id) => [id, INIMIGOS.filter((c) => heroiQueApanha(c) === id)] as const).filter(([, quem]) => quem.length).map(([id, quem]) => <li key={id}><Rosto id={id} /><span><strong>{comMaiuscula(emLista(quem.map(nomeDoInimigo)))}</strong> têm vantagem contra {HEROIS[id].nome}</span><span className="wb-alvos">{quem.map((c) => <Rosto key={c} id={c} />)}</span></li>)}
+        </ul>
       </Parte>
       <Parte id="chao" titulo="O chão"><Regras itens={CHAO} /></Parte>
     </>
@@ -402,16 +415,16 @@ function PaginaDasVantagens() {
 function PaginaDoVilao({ game, quem, ir }: { game: GameState; quem: (typeof VILAO_IDS)[number]; ir: Ir }) {
   const v = VILOES[quem];
   const chefe = game.world?.ias.find((ia) => vilaoDoChefe(ia.id) === quem);
-  const conta = (corpo: CorpoId) => nomeCurto(eVilao(corpo) ? VILOES[corpo].classe : SERVOS[corpo].classe).toLowerCase();
+  const freguesia = (c: CorpoId) => `Tem vantagem contra ${HEROIS[heroiQueApanha(c)].nome}. Quem tem vantagem contra ele: ${emLista(SPECIES_IDS.filter((id) => freguesesDe(id).includes(c)).map((id) => HEROIS[id].nome))}.`;
   return (
     <>
       <Escolher ids={VILAO_IDS} atual={quem} nome={(id) => VILOES[id].bicho} onQuem={(id) => ir("viloes", id)} />
       <h2>{chefe?.chefe ?? v.bicho} <small>{v.bicho}{chefe && `, manda em ${chefe.vila}`}</small></h2>
-      <p>Entra na luta em pessoa quando você ataca uma terra desta vila. Terra livre é guardada só pelos servos. Na lista de fregueses, conta como {conta(quem)}.</p>
+      <p>Entra na luta em pessoa quando você ataca uma terra desta vila. Terra livre é guardada só pelos servos. {freguesia(quem)}</p>
       <Habilidades de={quem} />
       {v.servos.map((s) => (
         <Parte key={s} id={s} titulo={`Servo: ${nomeDoCorpo(s)}`}>
-          <p>Vida {T.viloes.fichas[s].vida}, força {T.viloes.fichas[s].forca}, anda {T.viloes.fichas[s].passos} casas. Na lista de fregueses, conta como {conta(s)}.</p>
+          <p>Vida {T.viloes.fichas[s].vida}, força {T.viloes.fichas[s].forca}, anda {T.viloes.fichas[s].passos} casas. {freguesia(s)}</p>
           <Habilidades de={s} />
         </Parte>
       ))}
