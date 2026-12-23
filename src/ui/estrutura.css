@@ -127,27 +127,11 @@
 .wb-placa .icone { width: 24px; height: 24px; }
 
 /* ── Dentro das janelas da vila: ajudantes, camas, obra e ficha do herói ── */
-.wb-ajudante, .wb-melhoria { padding: 8px 0; border-bottom: 2px solid #e2c892; }
-.wb-ajudante:last-child, .wb-melhoria:last-child { border: 0; }
-.wb-ajudante strong, .wb-melhoria strong, .wb-pessoa strong { font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; }
-.wb-ajudante { display: flex; align-items: center; gap: 10px; }
-.wb-ajudante > div:not(.wb-passos) { flex: 1; min-width: 0; }
-.wb-ajudante small .custo { gap: 6px; vertical-align: -3px; }
-.wb-ajudante small .icone { width: 19px; height: 19px; }
-.wb-ajudante > .wb-btn { flex: none; max-width: 47%; padding-inline: 9px; font-size: 1rem; }
-.wb-tem { display: inline-block; min-width: 14px; padding: 0 7px; border-radius: 9px; background: #3a2414; color: #ffe9b0; font-size: .92rem; text-align: center; }
-.wb-passos { display: flex; align-items: center; gap: 6px; }
-.wb-passos .wb-btn { width: 46px; padding: 0 0 5px; font-size: 1.5rem; line-height: 1; }
-.wb-passos b { min-width: 24px; font-family: var(--titulo); font-weight: 400; font-size: 1.3rem; text-align: center; }
-.wb-em-treino { margin: 0; padding: 0; list-style: none; }
-.wb-em-treino li { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 6px 4px 10px; border-radius: 12px; background: #f0dbaa; font-weight: 800; }
-.wb-em-treino span { flex: 1; }
+.wb-melhoria { padding: 8px 0; border-bottom: 2px solid #e2c892; }
+.wb-melhoria:last-child { border: 0; }
+.wb-melhoria strong, .wb-pessoa strong { font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; }
 .wb-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
 .wb-dois .wb-btn { padding-inline: 6px; }
-.wb-camas { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.wb-camas i { width: 16px; height: 12px; border: 2px solid var(--traco); border-radius: 4px; background: #fffdf6; }
-.wb-camas .cheia { background: #c8322a; }
-.wb-camas .guardada { background: #f2b632; }
 .wb-vagas { display: flex; gap: 6px; margin-bottom: 8px; }
 .wb-vagas span { padding: 4px 8px; border: 2px solid var(--traco); border-radius: 10px; background: #dcebff; }
 .wb-vagas .icone { display: block; width: 32px; height: 32px; }
@@ -300,6 +284,8 @@
 .baixo .wb-convidado { padding-block: 0; background: none; }
 .baixo .wb-convidado > strong { margin-top: 6px; padding-inline: 8px; font-size: .95rem; white-space: nowrap; }
 .baixo .wb-guia { left: 104px; right: 212px; width: auto; transform: none; bottom: 8px; padding: 5px 10px; font-size: .95rem; }
+.baixo.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia-texto { display: none; }
+.baixo.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia { display: block; padding-block: 2px 5px; }
 .baixo .wb-guia-cara { display: none; }
 .baixo .wb-guia .wb-btn { padding-inline: 10px; }
 .baixo.com-janela .wb-guia { left: 486px; right: 8px; top: 58px; bottom: auto; }
@@ -319,3 +305,44 @@
 
 /* Tela grande: a barra e as janelas crescem junto com a cena. */
 .grande > .wb-topo, .grande > .wb-nav, .grande > .wb-turno, .grande > .wb-faixas, .grande > .wb-janela, .grande > .wb-aviso, .grande > .wb-guia, .grande .wb-roda, .grande > .wb-virada > div { zoom: 1.22; }
+
+/* A prévia do próximo nível, dentro da janela do prédio. */
+.wb-vai-ficar { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 6px 12px; border-radius: 12px; background: rgba(120, 78, 30, 0.1); }
+.wb-vai-ficar img { width: 128px; height: 116px; margin-top: -14px; object-fit: contain; object-position: bottom; }
+.wb-vai-ficar figcaption { font-weight: 700; }
+
+/* A ficha da terra: marcha a caminho e dificuldade. */
+.wb-vem-ai { margin: 0 0 14px; padding: 10px 14px 12px; border: 3px solid var(--traco); border-radius: 14px; background: #a8281c; color: #fff; }
+.wb-dentro .wb-vem-ai h3 { margin: 0 0 4px; color: #fff; }
+.wb-dentro .wb-vem-ai p { margin: 0 0 10px; font-weight: 700; }
+.wb-vem-ai .cena-tropa b { color: var(--tinta); }
+.wb-dificuldade { display: flex; align-items: center; gap: 12px; }
+.wb-bolinhas i.brava { background: #d8372a; }
+
+/* ── Ajudantes: quem trabalha em cada lugar ── */
+.wb-escala, .wb-time, .wb-fatores { margin: 0; padding: 0; list-style: none; }
+.wb-escala li { margin-bottom: 6px; border: 2px solid #d2b178; border-radius: 14px; background: #fffaf0; }
+.wb-escala .aqui { border-color: #3f7a24; background: #e6f2cf; }
+.wb-escalar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 4px 10px 4px 5px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-escalar:hover:not(:disabled) { background: #f0dbaa; }
+.wb-escalar:disabled { cursor: not-allowed; }
+.wb-escalar[disabled] .wb-rosto, .wb-time .longe .wb-rosto { filter: grayscale(.9); opacity: .65; }
+.wb-escalar .wb-rosto { width: 50px; height: 50px; }
+.wb-escalar strong, .wb-time strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; line-height: 1.15; }
+.wb-escalar em { margin-left: 7px; padding: 1px 8px 2px; border-radius: 9px; background: #3f7a24; color: #fff; font-family: "Alegreya Sans", sans-serif; font-style: normal; font-weight: 800; font-size: .84rem; white-space: nowrap; }
+.wb-traz { max-width: 118px; font-weight: 800; text-align: right; }
+.wb-traz .custo { justify-content: flex-end; gap: 2px 7px; }
+.wb-traz .icone { width: 21px; height: 21px; }
+.wb-escala-mais { padding: 2px 12px 10px; }
+.wb-fatores { display: flex; flex-wrap: wrap; gap: 5px; }
+.wb-escala .wb-fatores li { margin: 0; padding: 1px 9px 2px; border: 0; border-radius: 10px; background: #cfe3a8; font-weight: 700; font-size: .94rem; }
+.wb-dentro .wb-escala-mais .wb-nota { margin: 0; }
+.wb-btn.ligado { border-color: var(--traco); background: linear-gradient(180deg, #8fcb58, #55932f); color: #fff; text-shadow: 0 1px 0 #24470f; }
+.wb-time li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 2px solid #e2c892; }
+.wb-time .wb-rosto { width: 52px; height: 52px; }
+.wb-turno > b { position: absolute; top: -13px; left: 14px; padding: 1px 10px 2px; border: 2.5px solid var(--traco); border-radius: 13px; background: #ffe08a; color: var(--tinta); font-weight: 400; font-size: 1rem; line-height: 1.2; text-shadow: none; white-space: nowrap; }
+.wb-turno > b small { font: inherit; }
+.pe .wb-turno > b { top: -12px; left: auto; right: 4px; font-size: .88rem; }
+.wb-truques { margin: 0 0 10px; padding-left: 18px; font-size: 1rem; }
+.wb-truques li { margin-bottom: 4px; }
+.wb-truque { display: block; margin-top: 3px; }

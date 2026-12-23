@@ -1,6 +1,6 @@
 /** Formatos e rótulos que várias telas usam. */
 import { BALANCE } from "../core/balance";
-import type { Terreno, Tropa } from "../core/tropa";
+import type { Terreno } from "../core/tropa";
 import { SPECIES, SPECIES_IDS, type Resources, type SpeciesId } from "../core/game";
 import type { Personalidade, Relacao } from "../core/world";
 
@@ -12,8 +12,9 @@ export const formatNumber = (value: number): string => inteiro.format(Math.floor
 export const porTurno = (r: Resources): Resources =>
   ({ patacas: r.patacas * BALANCE.mundo.turnoMin, madeira: r.madeira * BALANCE.mundo.turnoMin, comida: r.comida * BALANCE.mundo.turnoMin });
 
-export function formatRate(porMinuto: number): string {
-  const n = Math.round(porMinuto * BALANCE.mundo.turnoMin);
+/** O que o cofre ganha ou perde quando o turno passar. */
+export function formatRate(noTurno: number): string {
+  const n = Math.round(noTurno);
   return `${n > 0 ? "+" : ""}${inteiro.format(n)}/turno`;
 }
 
@@ -33,10 +34,6 @@ export const nomeDaEspecie = (id: SpeciesId): string => SPECIES.find((s) => s.id
 
 /** Sem o sobrenome: "Galinha", e não "Galinha Guerreira". */
 export const nomeCurto = (id: SpeciesId): string => nomeDaEspecie(id).split(" ")[0]!;
-
-/** "3 Galinha Guerreira, 1 Urso" */
-export const listarTropa = (tropa: Tropa): string =>
-  SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0).map((id) => `${tropa[id]} ${nomeDaEspecie(id)}`).join(", ");
 
 export const TERRENOS: Record<Terreno, { nome: string; /** Para que serve ter esta terra. */ papel: string }> = {
   campo: { nome: "Campo aberto", papel: "Boa para Patacas e comida." },

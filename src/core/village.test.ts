@@ -41,9 +41,6 @@ describe("prédios do MVP", () => {
       expect(createInitialGameState(T0).buildings[id]).toBe(1);
     }
   });
-  test("o texto do Alojamento bate com o BALANCE", () => {
-    expect(BUILDINGS.find((b) => b.id === "housing")!.effect).toContain(`+${BALANCE.aldeia.vagasPorNivel} vagas`);
-  });
   test("o texto dos prédios que produzem bate com a conta por turno", () => {
     const g = createInitialGameState(T0);
     for (const [id, recurso] of [["farm", "comida"], ["sawmill", "madeira"], ["mint", "patacas"]] as const) {
@@ -51,7 +48,6 @@ describe("prédios do MVP", () => {
       const ganho = (calculateRates(maior)[recurso] - calculateRates(g)[recurso]) * BALANCE.mundo.turnoMin;
       expect(BUILDINGS.find((b) => b.id === id)!.effect).toContain(`+${Math.round(ganho)} `);
     }
-    expect(BUILDINGS.find((b) => b.id === "barracks")!.effect).toContain(`+${BALANCE.aldeia.treinoPorNivel} lugares`);
   });
   test("a obra leva 1 turno no início e no máximo 3", () => {
     expect(buildTurns(1)).toBe(1);

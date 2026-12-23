@@ -61,6 +61,7 @@ src/        # front React + Vite (Canvas + DOM) -> build estático na Vercel
   ui/       # telas DOM: menu, HUD, diplomacia, preparação, relatórios, tutorial
   audio/    # Web Audio: sons-assinatura por espécie, efeitos e trilha sonora (musica.ts, instrumentos.ts)
   main.ts   # liga core + canvas + ui (o "engine" é o loop do browser)
+tools/artes/ # desenha valentões, chefes, prédios e ajudantes e grava em img/ e em src/canvas/*-data.ts (node tools/artes/gerar-*.cjs)
 api/        # Bun + TypeScript: GET / serve a tela principal; /api/* HTTP/JSON, cliente Turso (WebSocket/bots na fase 2+)
 ```
 

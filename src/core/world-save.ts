@@ -137,7 +137,6 @@ export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
       venceu: d.venceu, motivo: um(d.motivo, ["capitao", "inimigosCairam", "bandoCaiu", "tempo"]), rodadas: int(d.rodadas, 0, 100),
       bando: lista(d.bando, (m) => ({ heroi: um(m.heroi, SPECIES_IDS), caiu: m.caiu === true }), SPECIES_IDS.length),
       premio: recursos(d.premio),
-      ...(d.chegaram === undefined ? {} : { chegaram: tropa(d.chegaram) }),
       ...(d.guarda === undefined ? {} : { guarda: tropa(d.guarda) }),
       ...(d.novidades === undefined ? {} : { novidades: novidades(d.novidades) }),
       ...(d.sozinho === true ? { sozinho: true as const } : {}),

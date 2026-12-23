@@ -5,6 +5,7 @@
  * Volumes e timbres são PROVISÓRIOS até Áureo ouvir e validar.
  */
 import type { SpeciesId } from "../core/game";
+import type { VilaoId } from "../core/viloes";
 
 export interface Nota {
   /** "ruido" = chiado (poeira, sopro, ronco); o resto é a forma da onda. */
@@ -86,6 +87,30 @@ export const SONS_ESPECIE: Record<SpeciesId, Som> = {
     { onda: "sawtooth", curva: [[0, 80], [0.25, 130], [1, 48]], dura: 1.05, volume: 0.7, tremor: 19, filtro: ["lowpass", 520, 4] },
     { onda: "ruido", dura: 0.9, volume: 0.35, tremor: 21, filtro: ["lowpass", 420, 2] },
     { onda: "triangle", curva: [[0, 120], [0.18, 150], [0.4, 105]], dura: 0.42, volume: 0.45, em: 1.12 },
+  ],
+};
+
+/** As vozes dos quatro vilões. Os servos falam com a voz do chefe deles. */
+export const SONS_VILAO: Record<VilaoId, Som> = {
+  /** Ganso: HONC! honc, HONC! */
+  ganso: [[0, 1], [0.26, 0.7], [0.5, 1.15]].map(([em, f]): Nota => ({
+    onda: "sawtooth", curva: [[0, 300 * f!], [0.06, 390 * f!], [0.2, 250 * f!]], dura: 0.22, volume: 0.6, em: em!, filtro: ["bandpass", 1_150, 3],
+  })),
+  /** Tatu: o casco rola e raspa no chão */
+  tatu: [0, 0.13, 0.25, 0.36, 0.46, 0.55].flatMap((em): Nota[] => [
+    { onda: "triangle", curva: [[0, 260], [0.05, 120]], dura: 0.08, volume: 0.5, em },
+    { onda: "ruido", dura: 0.07, volume: 0.2, em, filtro: ["bandpass", 900, 2] },
+  ]),
+  /** Urubu: krááá, rouco */
+  urubu: [
+    { onda: "sawtooth", curva: [[0, 520], [0.2, 610], [0.6, 330]], dura: 0.62, volume: 0.4, tremor: 34, filtro: ["bandpass", 1_700, 2] },
+    { onda: "ruido", dura: 0.5, volume: 0.14, tremor: 34, filtro: ["bandpass", 2_100, 2] },
+  ],
+  /** Tamanduá: um sorvo comprido de língua e um "hmpf" */
+  tamandua: [
+    { onda: "sine", curva: [[0, 240], [0.3, 900], [0.36, 300]], dura: 0.38, volume: 0.35 },
+    { onda: "ruido", dura: 0.34, volume: 0.2, filtro: ["bandpass", 1_600, 3] },
+    { onda: "sawtooth", curva: [[0, 95], [0.2, 125], [0.5, 60]], dura: 0.55, volume: 0.6, em: 0.42, filtro: ["lowpass", 460, 4] },
   ],
 };
 

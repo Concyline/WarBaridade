@@ -2,7 +2,7 @@
  * Jogadas: a porta única para mexer no save. O servidor (api/jogo.ts) e o modo local do navegador
  * chamam as mesmas duas funções:
  *
- *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, põe os parados para descansar, cria os heróis e o mundo, troca a ilha oval
+ *   emDia(state, agora)          // deixa o save pronto para jogar: converte save antigo, cria os heróis, os ajudantes e o mundo, troca a ilha oval
  *   jogar(state, acao, agora)    // emDia + uma ação do jogador, validada do zero
  *
  * O jogo é por turnos: o tempo da ilha só anda na ação "passarTurno". `agora` é a hora de verdade, e só serve para
@@ -17,31 +17,31 @@
  *      e até que lance a pessoa já viu: recarregar a página continua dali, não dá para ensaiar;
  *   3. "fecharBatalha" manda a lista completa de gritos. A luta é refeita aqui, lance por lance, e vale este resultado.
  *
- * Ordem de imports: game < balance < (tropa, turno) < (village, world < diplomacy < (base, terras) <
+ * Ordem de imports: game < balance < (ajudantes, tropa, turno) < (village, world < diplomacy < (base, terras) <
  * invasao < ai) < temporada < continente < jogada.
  */
-import { answerProposal, attackStatus, callGuard, comChefesDeHoje, ensureWorld, runWorldTurn } from "./ai";
+import { AJUDANTES, colher, comAjudantes, horaExtra, mandar, moradoresDaVila, nivelDoAjudante, trabalhando, voltarDeOndeNaoExiste, type Colheita } from "./ajudantes";
+import { answerProposal, attackStatus, comChefesDeHoje, ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
 import { comHerois, escolherClasse, treinarHeroi } from "./base";
 import { irParaOContinente, MAPA_CHEGOU } from "./continente";
-import { troopSlots, troopStrength } from "./tropa";
+import { troopStrength } from "./tropa";
 import {
   betrayAlly, copiar, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
-  RECURSOS, type GameWithWorld, type OfertaDeTroca, type Recurso,
+  NOME_RECURSO, RECURSOS, type GameWithWorld, type OfertaDeTroca, type Recurso,
 } from "./diplomacy";
 import {
-  applyProduction, buildingCost, BUILDINGS, dueJobs, MAX_RESOURCE, parseTroopAllocation, PASSOS_TUTORIAL, SPECIES, SPECIES_IDS,
-  validateVillageName, villageNameError,
-  type Atributo, type ClasseId, type GameState, type PassoTutorial, type Resources, type SpeciesId, type TroopMap,
+  applyProduction, buildingCost, BUILDINGS, dueJobs, MAX_RESOURCE, PASSOS_TUTORIAL, SPECIES_IDS, validateVillageName, villageNameError,
+  type AjudanteId, type Atributo, type ClasseId, type GameState, type LugarDeTrabalho, type PassoTutorial, type Resources, type SpeciesId,
 } from "./game";
 import {
   acharMarcha, aplicarLuta, lutaGuardada, prepararBatalha, problemaDoAtaque, refazerLuta,
   type BatalhaPendente, type Desfecho, type LugarDoHeroi, type OndeLutar,
 } from "./invasao";
 import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro";
-import { aTurnos, relogio, TURNO_MS } from "./turno";
-import { contarLutas, diaDaIlha, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
-import { cancelJob, isSpeciesId, ninguemParado, startBuilding, startTraining } from "./village";
+import { aTurnos, diaDaIlha, relogio, TURNO_MS } from "./turno";
+import { contarLutas, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
+import { cancelJob, isSpeciesId, startBuilding } from "./village";
 import { dayOrNight, getTerritory, type Noticia, type PlayerId, type Territorio } from "./world";
 
 export type { BatalhaPendente, Desfecho } from "./invasao";
@@ -54,9 +54,10 @@ export type Acao =
   /** Na festa: pega o prêmio e começa a temporada seguinte. */
   | { tipo: "novaTemporada" }
   | { tipo: "presenteDoDia" }
-  | { tipo: "alocar"; tropa: TroopMap }
+  /** Manda um ajudante para um prédio ou uma terra. null = folga. */
+  | { tipo: "mandarAjudante"; ajudante: AjudanteId; lugar: LugarDeTrabalho | null }
+  | { tipo: "horaExtra"; ajudante: AjudanteId; ligada: boolean }
   | { tipo: "construir"; predio: string }
-  | { tipo: "treinar"; especie: SpeciesId; quantidade: number }
   | { tipo: "cancelar"; id: number }
   | { tipo: "treinarHeroi"; heroi: SpeciesId; atributo: Atributo }
   | { tipo: "escolherClasse"; heroi: SpeciesId; classe: ClasseId }
@@ -67,7 +68,6 @@ export type Acao =
   /** Sem mais gritos, o bando termina sozinho. */
   | { tipo: "fecharBatalha"; gritos: GritoDado[] }
   | { tipo: "lerRelatorio" }
-  | { tipo: "chamarGuarda"; territorio: string }
   | { tipo: "responder"; proposta: number; aceita: boolean }
   | { tipo: "presentear"; ia: PlayerId; recursos: Resources }
   | { tipo: "trocar"; ia: PlayerId; oferta: OfertaDeTroca }
@@ -82,41 +82,52 @@ export interface Resultado {
   mensagem: string;
   dica?: string;
   desfecho?: Desfecho;
+  /** O que os ajudantes trouxeram quando o turno passou, para a aldeia mostrar. */
+  colheita?: Colheita;
 }
 
 // ───────────────────────────── Relógio e turno ─────────────────────────────
 
 /** Deixa o save pronto para jogar. O tempo da ilha não anda aqui. `mudou` = vale gravar. */
 export function emDia(state: GameState, agora: Date = new Date()): { state: GameState; mudou: boolean } {
-  const g = ninguemParado(comHerois(aTurnos(state, agora)));
+  // Os heróis de um save antigo saem da tropa, então vêm antes de ela se aposentar.
+  const g = comAjudantes(comHerois(aTurnos(state, agora)));
   // O mundo só nasce depois do nome.
   const comMundo = g.villageName && !hasWorld(g) ? ensureWorld(g, { now: relogio(g) }) : g;
-  const pronto = irParaOContinente(comChefesDeHoje(comMundo));
+  const pronto = voltarDeOndeNaoExiste(irParaOContinente(comChefesDeHoje(comMundo)));
   return { state: pronto, mudou: pronto !== state };
 }
 
-/** A vila entrega o que produziu e o que ficou pronto, e depois cada rival faz a jogada dele. */
+/** A vila entrega o que produziu, os ajudantes trazem a colheita, o que estava em obra fica pronto e cada rival joga. */
 function passarTurno(g: GameWithWorld): Resultado {
   const fim = new Date(relogio(g).getTime() + TURNO_MS);
   const prontos = dueJobs(g, fim);
-  const { state: virou, eventos } = runWorldTurn(applyProduction(g, fim));
+  const moravam = moradoresDaVila(g);
+  const { state: colhido, colheita } = colher(g, applyProduction(g, fim));
+  const { state: virou, eventos } = runWorldTurn(colhido);
   const quantas = (tipo: Noticia["tipo"]) => eventos.filter((n) => n.tipo === tipo).length;
-  const state = contarLutas(virou, quantas("defesa"), quantas("perda"));
+  const state = voltarDeOndeNaoExiste(contarLutas(virou, quantas("defesa"), quantas("perda")));
 
   const novidades = prontos.flatMap((job) =>
     "building" in job ? [`${BUILDINGS.find((b) => b.id === job.building)!.name} no nível ${state.buildings[job.building]}`] : []);
-  for (const { id, name } of SPECIES) {
-    const n = prontos.filter((job) => "species" in job && job.species === id).length;
-    if (n > 0) novidades.push(`${n} ${name}`);
-  }
+  const recados = [
+    ...moradoresDaVila(state).filter((id) => !moravam.includes(id)).map((id) => `${AJUDANTES[id].nome}, ${AJUDANTES[id].bicho.toLowerCase()}, veio morar na vila!`),
+    ...colheita.enrolados.map((id) => `${AJUDANTES[id].nome} se enrolou na hora extra e descansa um turno.`),
+    ...colheita.subiram.map((id) => `${AJUDANTES[id].nome} subiu para o nível ${nivelDoAjudante(state.ajudantes!.time[id])}.`),
+  ];
   if (temporadaAcabou(state)) return { state: passarDe(state, "turno"), ok: true, mensagem: "Acabou a temporada! A ilha inteira está em festa." };
   const dia = diaDaIlha(state.world);
   const virada = dia === diaDaIlha(g.world) ? "" : dia === BALANCE.temporada.dias ? " É o último dia da temporada!" : ` Começou o dia ${dia} da ilha.`;
   return {
-    state: passarDe(state, "turno"), ok: true,
+    state: passarDe(state, "turno"), ok: true, colheita,
     mensagem: `Turno ${state.world.turno}, ${dayOrNight(state.world) === "dia" ? "de dia" : "de noite"}. ` +
-      (novidades.length > 0 ? `Ficou pronto: ${novidades.join(", ")}.` : "A vila produziu e os rivais jogaram.") + virada,
+      [resumoDaColheita(colheita.total), ...(novidades.length > 0 ? [`Ficou pronto: ${novidades.join(", ")}.`] : []), ...recados].join(" ") + virada,
   };
+}
+
+function resumoDaColheita(total: Resources): string {
+  const partes = RECURSOS.filter((r) => total[r] > 0).map((r) => `${total[r].toLocaleString("pt-BR")} de ${NOME_RECURSO[r]}`);
+  return partes.length ? `Os ajudantes trouxeram ${partes.join(", ").replace(/, ([^,]*)$/, " e $1")}.` : "Ninguém trabalhou neste turno, e os rivais jogaram.";
 }
 
 function novaTemporada(g: GameWithWorld): Resultado {
@@ -199,7 +210,7 @@ function fecharBatalha(state: GameWithWorld, gritos: readonly GritoDado[], agora
 }
 
 const RESUMOS: Record<Desfecho["motivo"], string> = {
-  capitao: "O capitão deles viu estrelas, e o resto saiu correndo.",
+  capitao: "O capitão deles viu estrelas. O resto enrolou até anoitecer e foi embora.",
   inimigosCairam: "Não sobrou ninguém em pé do outro lado.",
   bandoCaiu: "O bando inteiro foi tirar uma soneca forçada.",
   tempo: "Anoiteceu, todo mundo cansou e a terra ficou com quem já estava lá.",
@@ -219,8 +230,6 @@ export function alvoDoTutorial(state: GameWithWorld): Territorio | null {
     .filter((t) => t.dono === null && attackStatus(state, t.id) === null)
     .sort((a, b) => forca(a) - forca(b))[0] ?? null;
 }
-
-const trabalhando = (tropas: TroopMap) => SPECIES_IDS.reduce((soma, id) => soma + tropas[id].working, 0);
 
 /** Se o tutorial está neste passo, vai para o seguinte. */
 function passarDe<T extends GameState>(g: T, passo: PassoTutorial): T {
@@ -268,18 +277,15 @@ function lerOferta(raw: unknown): OfertaDeTroca {
 }
 
 const NA_VILA = {
-  alocar(g: GameState, a: Pedido): Resultado {
-    const troops = parseTroopAllocation(a.tropa, g.troops);
-    if (!troops) return nao(g, "A tropa mudou. Confira quem trabalha e tente de novo.");
-    const novo = { ...g, troops };
-    const aprendeu = trabalhando(troops) >= Math.min(BALANCE.tutorial.trabalhando, total(troops));
-    return { state: aprendeu ? passarDe(novo, "trabalhar") : novo, ok: true, mensagem: "" };
+  mandarAjudante(g: GameState, a: Pedido): Resultado {
+    const r = mandar(g, a.ajudante, a.lugar);
+    return r.ok && trabalhando(r.state) >= BALANCE.tutorial.trabalhando ? { ...r, state: passarDe(r.state, "trabalhar") } : r;
   },
+  horaExtra: (g: GameState, a: Pedido): Resultado => horaExtra(g, a.ajudante, a.ligada),
   construir(g: GameState, a: Pedido): Resultado {
     const r = startBuilding(g, a.predio);
     return r.ok ? { ...r, state: passarDe(r.state, "construir") } : r;
   },
-  treinar: (g: GameState, a: Pedido): Resultado => startTraining(g, a.especie, a.quantidade ?? 1),
   cancelar: (g: GameState, a: Pedido): Resultado => cancelJob(g, a.id),
   treinarHeroi(g: GameState, a: Pedido): Resultado {
     const r = treinarHeroi(g, a.heroi, a.atributo);
@@ -302,8 +308,6 @@ function lerRelatorio(g: GameState): Resultado {
   return { state, ok: true, mensagem: "" };
 }
 
-const total = (tropas: TroopMap) => SPECIES_IDS.reduce((soma, id) => soma + tropas[id].count, 0);
-
 const comChefe = (fazer: (g: GameWithWorld, ia: PlayerId, a: Pedido) => Resultado): NoMapa =>
   (g, a) => fazer(g, String(a.ia), a);
 
@@ -320,12 +324,6 @@ const NO_MAPA: Record<string, NoMapa> = {
   defender(g, a, agora) {
     const marcha = Number(a.marcha);
     return comecar(g, { territorio: acharMarcha(g.world, marcha).alvo, marcha }, a, agora);
-  },
-  chamarGuarda(g, a) {
-    const { state, vieram } = callGuard(g, String(a.territorio));
-    return troopSlots(vieram) > 0
-      ? { state, ok: true, mensagem: "A guarda chegou na vila e já escolheu a cama de cima." }
-      : nao(g, "Ninguém pôde vir: falta guarda nessa terra ou cama livre no Alojamento.");
   },
   responder: (g, a) => conversou(answerProposal(g, Number(a.proposta), a.aceita === true)),
   presentear: comChefe((g, ia, a) => conversou(giveGift(g, ia, lerRecursos(a.recursos)))),

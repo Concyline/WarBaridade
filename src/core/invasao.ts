@@ -20,12 +20,12 @@ import {
 } from "./tabuleiro";
 import { contarFeitos, type Novidades } from "./sonhos";
 import { tabuleiroDaTerra } from "./terras";
-import { housing } from "./village";
 import {
   addNews, canReach, changeOpinion, getAi, getTerritory, JOGADOR, pactBetween,
   type Marcha, type Personalidade, type PlayerId, type Territorio, type WorldState,
 } from "./world";
 import type { Tropa } from "./tropa";
+import { diaDaIlha } from "./turno";
 
 // ───────────────────────────── Tipos ─────────────────────────────
 
@@ -62,8 +62,7 @@ export interface Desfecho {
   bando: Array<{ heroi: SpeciesId; caiu: boolean }>;
   /** Saque, ou o consolo de quem perdeu. */
   premio: Resources;
-  /** Bichos do vencido que vieram trabalhar na vila, e os que ficaram na terra por falta de cama. */
-  chegaram?: Tropa;
+  /** Servos do vencido que mudaram de lado e ficaram de guarda na terra. */
   guarda?: Tropa;
   /** A marcha chegou e o bando se defendeu sem o chefe. */
   sozinho?: true;
@@ -118,14 +117,17 @@ export function acharMarcha(w: WorldState, id: number): Marcha {
 export const inimigoEm = (g: GameWithWorld, onde: OndeLutar): PlayerId | null =>
   onde.marcha === null ? getTerritory(g.world, onde.territorio).dono : acharMarcha(g.world, onde.marcha).ia;
 
+/** Marcha de fim de temporada é dura até em terra fraca: vale o nível da terra ou o do dia, o que for maior. */
+export const nivelDaMarcha = (w: WorldState, territorio: string): number =>
+  Math.max(getTerritory(w, territorio).nivel, BALANCE.ia.contraJogador.nivel[diaDaIlha(w) - 1]!);
+
 export function terraDaLuta(g: GameWithWorld, onde: OndeLutar): TerraDeLuta {
   if (onde.marcha === null) return tabuleiroDaTerra(g.world, onde.territorio);
-  return tabuleiroDaTerra(g.world, onde.territorio, {
-    tropa: acharMarcha(g.world, onde.marcha).tropa, nivel: getTerritory(g.world, onde.territorio).nivel,
-  });
+  const { ia, tropa } = acharMarcha(g.world, onde.marcha);
+  return tabuleiroDaTerra(g.world, onde.territorio, { chefe: ia, tropa, nivel: nivelDaMarcha(g.world, onde.territorio) });
 }
 
-export const preparoEm = (g: GameWithWorld, onde: OndeLutar): Preparo => preparoDaLuta(g, inimigoEm(g, onde));
+export const preparoEm = (g: GameWithWorld, onde: OndeLutar): Preparo => preparoDaLuta(g, inimigoEm(g, onde), onde.marcha === null ? null : onde.territorio);
 
 /** Lugar de cada um numa arrumação sem capricho: escudo na frente, arqueiro atrás, lobo pela beirada. */
 const POSTO: Record<SpeciesId, { casa: number; plano: Plano }> = {
@@ -228,38 +230,17 @@ export function tomarDoJogador(w: WorldState, m: Marcha, sobreviventes: Tropa): 
   addNews(w, "perda", `${ia.vila} tomou ${t.nome}. Seu bando jura que foi sem querer.`, ia.id, JOGADOR, t.id);
 }
 
-/**
- * Os vencidos passam para o jogador (GDD §6.3) e já pegam na enxada. Os mais fortes ficam com as camas livres; quem
- * sobra vira a guarda da terra. Altera `g`.
- */
-function adotar(g: GameWithWorld, vencidos: Tropa): { chegaram: Tropa; guarda: Tropa } {
-  let livres = housing(g).free;
-  const chegaram: Tropa = {};
-  const guarda: Tropa = {};
-  for (const id of [...SPECIES_IDS].reverse()) {
-    const n = vencidos[id] ?? 0;
-    const cabem = Math.max(0, Math.min(n, Math.floor(livres / BALANCE.especies[id].vagas), 999 - g.troops[id].count));
-    if (cabem > 0) {
-      chegaram[id] = cabem;
-      g.troops[id].count += cabem;
-      g.troops[id].working += cabem;
-      livres -= cabem * BALANCE.especies[id].vagas;
-    }
-    if (n > cabem) guarda[id] = n - cabem;
-  }
-  return { chegaram, guarda };
-}
-
-function venceuOAtaque(g: GameWithWorld, t: Territorio): Pick<Desfecho, "chegaram" | "guarda"> {
+/** A terra é do jogador, e os servos vencidos passam para o lado dele (GDD §6.3): ficam de guarda ali mesmo. */
+function venceuOAtaque(g: GameWithWorld, t: Territorio): Pick<Desfecho, "guarda"> {
   const w = g.world;
   const dono = t.dono;
-  const { chegaram, guarda } = adotar(g, apanhar(t.guarnicao, BALANCE.resultado.perdaPerdedor));
+  const guarda = apanhar(t.guarnicao, BALANCE.resultado.perdaPerdedor);
   t.dono = JOGADOR;
   t.guarnicao = guarda;
   impressionar(w, dono);
   envergonhar(w, dono);
   addNews(w, "conquista", `${t.nome} agora é seu!`, JOGADOR, dono, t.id);
-  return { ...(temBicho(chegaram) ? { chegaram } : {}), ...(temBicho(guarda) ? { guarda: { ...guarda } } : {}) };
+  return { guarda: { ...guarda } };
 }
 
 /** Leva uma luta terminada para o mapa, o cofre e as amizades. Altera `g`: passe uma cópia. */
@@ -274,7 +255,7 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
   g.resources = somar(g.resources, premio);
   const { feitos, novidades } = contarFeitos(g, luta);
   g.feitos = feitos;
-  let ganhos: Pick<Desfecho, "chegaram" | "guarda"> = {};
+  let ganhos: Pick<Desfecho, "guarda"> = {};
 
   if (onde.marcha === null) {
     w.ataqueNoTurno = w.turno;

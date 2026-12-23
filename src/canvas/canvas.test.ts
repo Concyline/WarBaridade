@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { ensureWorld } from "../core/ai";
+import { ajudantesNovos, colher, mandar } from "../core/ajudantes";
 import { applyProduction, createInitialGameState, SPECIES_IDS, type SpeciesId } from "../core/game";
 import { mapCells } from "../core/world";
-import { startBuilding, startTraining } from "../core/village";
+import { startBuilding } from "../core/village";
+import { VILOES, vilaoDaTerra } from "../core/viloes";
 import { LOTES, moradores, mudancas, prontosParaEvoluir } from "./aldeia";
 import { duasLinhas, origemDaMarcha, retrato } from "./mapa";
 import { SPRITES } from "./sprites";
@@ -100,10 +102,12 @@ describe("mapa", () => {
     expect(de.dono).toBe(ia);
   });
 
-  test("retrato é o mais forte e nome comprido quebra em duas linhas", () => {
+  test("retrato é o servo que mais aparece e nome comprido quebra em duas linhas", () => {
     const t = g.world.territorios.find((x) => !x.capital)!;
-    expect(retrato({ ...t, guarnicao: { galinha: 9, javali: 1 } })).toBe("javali");
-    expect(retrato({ ...t, guarnicao: {} })).toBeNull();
+    const { servos } = VILOES[vilaoDaTerra(g.world, t)];
+    expect(retrato(g.world, { ...t, guarnicao: { galinha: 9, coruja: 1 } })).toBe(servos[0]);
+    expect(retrato(g.world, { ...t, guarnicao: { galinha: 1, coruja: 9 } })).toBe(servos[1]);
+    expect(retrato(g.world, { ...t, guarnicao: {} })).toBeNull();
     expect(duasLinhas("Barranco da Vergonha")).toEqual(["Barranco", "da Vergonha"]);
     expect(duasLinhas("Ponte Bamba")).toEqual(["Ponte Bamba"]);
   });
@@ -113,24 +117,32 @@ describe("aldeia", () => {
   const agora = new Date("2026-12-22T12:00:00Z");
   const rica = { ...createInitialGameState(agora), resources: { patacas: 9_000, madeira: 9_000, comida: 9_000 } };
 
-  test("percebe obra e treino prontos, e nada quando só o tempo passa", () => {
-    const comFila = startTraining(startBuilding(rica, "commandCenter").state, "galinha", 1).state;
+  test("percebe obra pronta e ajudante que chegou, e nada quando só o tempo passa", () => {
+    const comFila = startBuilding({ ...rica, buildings: { ...rica.buildings } }, "housing").state;
     const logo = applyProduction(comFila, new Date(agora.getTime() + 1_000));
-    expect(mudancas(comFila, logo)).toEqual({ prontos: [], chegou: [] });
+    expect(mudancas(comFila, logo)).toEqual({ prontos: [], chegou: [], colheita: [] });
     const depois = applyProduction(comFila, new Date(agora.getTime() + 3_600_000));
-    expect(mudancas(comFila, depois)).toEqual({ prontos: ["commandCenter"], chegou: ["galinha"] });
+    expect(mudancas(comFila, depois)).toEqual({ prontos: ["housing"], chegou: ["jumento"], colheita: [] });
   });
 
-  test("bicho capturado não toca o som de treino", () => {
-    const mais = { ...rica, troops: { ...rica.troops, lobo: { ...rica.troops.lobo, count: 5 } } };
-    expect(mudancas(rica, mais).chegou).toEqual([]);
+  test("a colheita que sobe na tela é a que entrou no cofre", () => {
+    const g = ensureWorld({ ...rica, ajudantes: ajudantesNovos() }, { seed: 7 });
+    const com = mandar(mandar(g, "capivara", "farm").state, "castor", "barracks").state as typeof g;
+    const { state, colheita } = colher(com, com);
+    const depois = { ...state, world: { ...com.world, turno: com.world.turno + 1 } };
+    expect(mudancas(com, depois).colheita).toEqual([{ id: "capivara", predio: "farm", recursos: colheita.total }]);
   });
 
-  test("a vila não lota: tropa enorme vira poucos trabalhando e poucos cochilando", () => {
-    const g = { count: 500, working: 300, standbyMode: "reserve" as const };
-    const m = moradores({ ...rica, troops: Object.fromEntries(SPECIES_IDS.map((id) => [id, g])) as typeof rica.troops });
-    expect(m.filter((x) => x.tipo === "trabalha").length).toBeLessThanOrEqual(18);
-    expect(m.filter((x) => x.tipo === "descansa").length).toBeLessThanOrEqual(4);
+  test("cada ajudante aparece onde está, e quem foi para uma terra sai da vila", () => {
+    const g = ensureWorld({ ...rica, buildings: { ...rica.buildings, housing: 2 }, ajudantes: ajudantesNovos() }, { seed: 7 });
+    const terra = g.world.territorios.find((t) => !t.capital)!;
+    terra.dono = "jogador";
+    const com = mandar(mandar(g, "capivara", "farm").state, "jumento", `cercar:${terra.id}`).state;
+    expect(moradores(com)).toEqual([
+      { id: "capivara", faz: "trabalha", predio: "farm", extra: false },
+      { id: "castor", faz: "folga", predio: "housing", extra: false },
+      { id: "esquilo", faz: "folga", predio: "housing", extra: false },
+    ]);
   });
 
   test("a seta verde só aparece no que dá para evoluir agora", () => {

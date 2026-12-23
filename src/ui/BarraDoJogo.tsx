@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { BALANCE } from "../core/balance";
-import { calculateRates, type GameState, type Resources } from "../core/game";
-import { diaDaIlha } from "../core/temporada";
+import { deFolga, rendaDoTurno } from "../core/ajudantes";
+import { type GameState, type Resources } from "../core/game";
+import { diaDaIlha } from "../core/turno";
 import { dayOrNight } from "../core/world";
 import { fonteDoPredio } from "../canvas/predios";
 import { Icone } from "./Icone";
@@ -13,7 +14,7 @@ export const TELAS: Record<Aba, string> = { aldeia: "Vila", mapa: "Mapa", diplom
 /** Em cima: dia e turno, recursos e menu. Fica igual em todas as telas. */
 export function BarraDeCima({ game, onMenu }: { game: GameState; onMenu?(): void }) {
   const w = game.world;
-  const taxas = calculateRates(game);
+  const taxas = rendaDoTurno(game);
   const noite = w ? dayOrNight(w) === "noite" : false;
   return (
     <header className="wb-topo">
@@ -95,6 +96,7 @@ export function BotoesDoJogo({ game, aba, ocupado, aceso, onAba, onTurno }: {
 }) {
   const w = game.world;
   const conta: Record<Aba, number> = { aldeia: 0, mapa: w?.marchas.length ?? 0, diplomacia: w?.propostas.length ?? 0 };
+  const folga = deFolga(game).length;
   return (
     <>
       <nav className="wb-nav" aria-label="Telas do jogo">
@@ -108,6 +110,7 @@ export function BotoesDoJogo({ game, aba, ocupado, aceso, onAba, onTurno }: {
       {w && (
         <button type="button" id="passar-turno" className={`wb-turno${aceso ? " wb-alvo" : ""}`} aria-disabled={ocupado} onClick={() => !ocupado && onTurno()}>
           <Icone nome="tempo" /><span>Passar o turno</span>
+          {folga > 0 && <b><span className="wb-so-leitor">. Ajudantes de folga: </span>{folga}<small> de folga</small></b>}
         </button>
       )}
     </>

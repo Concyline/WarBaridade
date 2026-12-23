@@ -96,21 +96,9 @@ describe("resultado do ataque", () => {
     expect(d).toMatchObject({ lado: "ataque", contra: null, venceu: true, premio: t.saque, rodadas: 5 });
     expect(t.dono).toBe(JOGADOR);
     expect(g.resources.patacas).toBe(antes.resources.patacas + t.saque.patacas);
-    const novos = SPECIES_IDS.map((id) => g.troops[id].count - antes.troops[id].count);
-    expect(novos).toEqual(SPECIES_IDS.map((id) => g.troops[id].working - antes.troops[id].working));
-    expect(novos.reduce((a, b) => a + b) + bichos(t.guarnicao)).toBe(2); // das 4 galinhas ficam 2; a ovelha fugiu
+    expect(g.troops).toEqual(antes.troops);
+    expect([bichos(t.guarnicao), bichos(d.guarda!)]).toEqual([2, 2]); // das 4 galinhas ficam 2; a ovelha fugiu
     expect(g.world.noticias[0]).toMatchObject({ tipo: "conquista", quem: JOGADOR });
-  });
-  test("sem cama livre, os vencidos ficam de guarda na terra", () => {
-    const g = copiar(mundo());
-    const t = alvoDoTutorial(g)!;
-    t.guarnicao = { galinha: 10 };
-    g.troops.galinha.count = 200;
-    const d = aplicarLuta(g, noAtaque(t), luta(g, noAtaque(t), true), "agora");
-    expect(d.chegaram).toBeUndefined();
-    expect(d.guarda).toEqual({ galinha: 4 });
-    expect(t.guarnicao).toEqual({ galinha: 4 });
-    expect(g.troops.galinha.count).toBe(200);
   });
   test("perder traz um consolo e um pouco de vergonha; prédio, tropa e terra ficam como estavam", () => {
     const g = copiar(mundo());

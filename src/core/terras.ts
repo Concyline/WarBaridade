@@ -2,7 +2,7 @@
  * O tabuleiro de cada terra do mapa: terreno, inimigos, capitão, dificuldade e dica. TypeScript puro.
  *
  *   const terra = tabuleiroDaTerra(mundo, "t7");        // o que o jogador enfrenta ao atacar
- *   const defesa = tabuleiroDaTerra(mundo, "t7", { tropa: marcha.tropa, nivel: 3 });   // quem vem atacar
+ *   const defesa = tabuleiroDaTerra(mundo, "t7", { chefe: marcha.ia, tropa: marcha.tropa, nivel: 3 });   // quem vem atacar
  *
  * Nada disso vai para o save: o desenho sai da seed do mundo e do id da terra, então a tela e o servidor montam
  * o mesmo tabuleiro. O chão não muda durante a temporada; os inimigos mudam só se a guarnição mudar.
@@ -12,10 +12,11 @@
 import { BALANCE } from "./balance";
 import { troopStrength, type Tropa } from "./tropa";
 import { hash } from "./diplomacy";
-import { SPECIES_IDS, type SpeciesId } from "./game";
+import { SPECIES_IDS } from "./game";
 import { HEROIS } from "./herois";
 import { casaEm, CASAS, colunaDe, LINHAS, linhaDe, vizinhas, type InimigoNoTabuleiro, type TerraDeLuta } from "./tabuleiro";
-import { getTerritory, roll, shuffle, type Territorio, type WorldState } from "./world";
+import { classeDoCorpo, eVilao, nomeDoCorpo, SERVOS, servosDaTropa, vilaoDaTerra, vilaoDoChefe, VILOES, type CorpoId, type VilaoId } from "./viloes";
+import { getAi, getTerritory, JOGADOR, roll, shuffle, type PlayerId, type Territorio, type WorldState } from "./world";
 
 const T = BALANCE.tabuleiro;
 const G = T.terras;
@@ -25,27 +26,12 @@ type Chao = Pick<TerraDeLuta, "morro" | "mata" | "lama" | "pedra" | "mel">;
 
 /** Quem luta do lado de lá. Sem isto, a guarnição e a dificuldade da própria terra. */
 export interface DoOutroLado {
+  /** O chefe que comanda. O vilão dele vem junto. */
+  chefe: PlayerId;
   tropa: Tropa;
   /** 1 a 5, como em Territorio.nivel. */
   nivel: number;
 }
-
-const CAPITAES: Record<SpeciesId, readonly string[]> = {
-  galinha: ["Capitã Omelete", "Capitã Poleiro", "Capitã Có-Có"],
-  ovelha: ["Capitã Novelo", "Capitã Tosquia", "Capitã Fiapo"],
-  coruja: ["Capitão Olheira", "Capitão Corujão", "Capitão Insônia"],
-  javali: ["Capitão Lamaçal", "Capitão Galo na Testa", "Capitão Marcha à Ré"],
-  lobo: ["Capitão Pulga", "Capitão Desafino", "Capitão Meia-Lua"],
-  urso: ["Capitão Ronco", "Capitão Soneca", "Capitão Pança"],
-};
-const BICHO: Record<SpeciesId, { nome: string; um: string; nele: string }> = {
-  galinha: { nome: "Galinha", um: "uma galinha", nele: "nela" },
-  ovelha: { nome: "Ovelha", um: "uma ovelha", nele: "nela" },
-  coruja: { nome: "Coruja", um: "uma coruja", nele: "nela" },
-  javali: { nome: "Javali", um: "um javali", nele: "nele" },
-  lobo: { nome: "Lobo", um: "um lobo", nele: "nele" },
-  urso: { nome: "Urso", um: "um urso", nele: "nele" },
-};
 
 const nivelCerto = (nivel: number) => Math.min(5, Math.max(1, nivel));
 
@@ -91,82 +77,76 @@ function sortearChao(s: Sorteio, terra: Pick<Territorio, "terreno" | "passagem">
 
 // ───────────────────────────── Inimigos ─────────────────────────────
 
-/** Troca a tropa numerosa do mapa por poucas peças, na mesma proporção de força. A primeira é o capitão. */
-function escolherEspecies(tropa: Tropa, maximo: number): SpeciesId[] {
+/** Troca a tropa numerosa do mapa por poucas peças: quem manda e os servos dele, na proporção em que estão de guarda. */
+function escolherCorpos(vilao: VilaoId, comVilao: boolean, tropa: Tropa, maximo: number): CorpoId[] {
   const bichos = SPECIES_IDS.reduce((total, id) => total + (tropa[id] ?? 0), 0);
-  const quantos = Math.max(1, Math.min(maximo, bichos));
-  const forca = (id: SpeciesId) => (tropa[id] ?? 0) * BALANCE.especies[id].forca;
-  const pecas: SpeciesId[] = [];
-  const conta = (id: SpeciesId) => pecas.filter((p) => p === id).length;
-  while (pecas.length < quantos) {
-    // Cada peça a mais da mesma espécie divide a vez dela, como na conta de cadeiras de uma eleição.
-    const vez = (id: SpeciesId) => (conta(id) < G.iguais[id] ? forca(id) / (conta(id) + 1) : 0);
-    const melhor = SPECIES_IDS.reduce((a, b) => (vez(b) > vez(a) ? b : a));
-    pecas.push(vez(melhor) > 0 ? melhor : "galinha");
-  }
-  return pecas;
+  const servos = Math.max(1, Math.min(maximo, bichos)) - 1;
+  const [a, b] = VILOES[vilao].servos;
+  const doPrimeiro = servosDaTropa(vilao, tropa).find((x) => x.servo === a)?.n ?? 0;
+  // Com dois servos ou mais, vem pelo menos um de cada: os truques deles se completam.
+  const n = Math.min(Math.max(servos > 1 ? 1 : 0, Math.round((servos * doPrimeiro) / Math.max(1, bichos))), servos > 1 ? servos - 1 : servos);
+  return [comVilao ? vilao : a, ...Array.from({ length: servos }, (_, i) => (i < n ? a : b))];
 }
 
-function planoDe(especie: SpeciesId, capitao: boolean, terreno: Territorio["terreno"]): InimigoNoTabuleiro["plano"] {
-  if (capitao) return especie === "ovelha" || terreno === "forte" ? "proteger" : "avancar";
-  return especie === "lobo" ? "flanquear" : "avancar";
+const FLANQUEIA: readonly CorpoId[] = ["toupeira", "morcego"];
+
+function planoDe(corpo: CorpoId, capitao: boolean, terreno: Territorio["terreno"]): InimigoNoTabuleiro["plano"] {
+  if (capitao) return terreno === "forte" ? "proteger" : "avancar";
+  return FLANQUEIA.includes(corpo) ? "flanquear" : "avancar";
 }
 
-function porInimigos(s: Sorteio, especies: readonly SpeciesId[], terreno: Territorio["terreno"], chao: Chao): InimigoNoTabuleiro[] {
+function porInimigos(s: Sorteio, corpos: readonly CorpoId[], chefe: string | null, terreno: Territorio["terreno"], chao: Chao): InimigoNoTabuleiro[] {
   const livres = shuffle(s, Array.from({ length: CASAS }, (_, casa) => casa))
     .filter((c) => colunaDe(c) >= G.colunaDosInimigos && !chao.pedra.includes(c) && !chao.lama.includes(c));
   const nome = (lista: readonly string[]) => lista[Math.floor(roll(s) * lista.length)]!;
-  return especies.map((especie, i): InimigoNoTabuleiro => {
+  return corpos.map((corpo, i): InimigoNoTabuleiro => {
     const capitao = i === 0;
     const naBeira = (c: number) => linhaDe(c) < 2 || linhaDe(c) > LINHAS - 3;
     const gosta = (c: number): boolean => {
       if (capitao) return colunaDe(c) === 9 && !naBeira(c);
-      if (especie === "coruja") return colunaDe(c) >= 9;
-      if (especie === "lobo") return colunaDe(c) >= 8 && naBeira(c);
+      if (T.viloes.fichas[corpo].alcance > 1) return colunaDe(c) >= 9;
+      if (FLANQUEIA.includes(corpo)) return colunaDe(c) >= 8 && naBeira(c);
       return colunaDe(c) <= 8;
     };
     const casa = livres.find(gosta) ?? livres[0]!;
     livres.splice(livres.indexOf(casa), 1);
     return {
-      especie, nome: capitao ? nome(CAPITAES[especie]) : BICHO[especie].nome, casa,
-      plano: planoDe(especie, capitao, terreno),
-      ...(capitao ? { capitao, peso: { ...G.capitao } } : {}),
+      especie: classeDoCorpo(corpo), corpo, casa, plano: planoDe(corpo, capitao, terreno),
+      nome: !capitao ? nomeDoCorpo(corpo) : eVilao(corpo) ? chefe ?? nomeDoCorpo(corpo) : nome(SERVOS[corpo].chefes),
+      ...(capitao ? { capitao, ...(eVilao(corpo) ? {} : { peso: { ...G.capitao } }) } : {}),
     };
   });
 }
 
 /**
- * Multiplicador de vida e força que deixa este grupo com a dificuldade do nível, seja qual for a mistura de bichos.
- * Guarnição abaixo ou acima do normal da terra deixa a luta um pouco mais leve ou mais dura.
+ * Multiplicador de vida e força que deixa este grupo com a dificuldade do nível. A tabela foi medida em lutas simuladas,
+ * uma para cada vilão, com ele e sem ele. Guarnição abaixo ou acima do normal da terra deixa a luta um pouco mais leve ou
+ * mais dura.
  */
-function pesoDoNivel(
-  inimigos: readonly InimigoNoTabuleiro[], tropa: Tropa, nivel: number, terra: Pick<Territorio, "terreno" | "passagem">,
-): number {
-  const soma = inimigos.reduce((total, i) => total + (i.capitao ? G.valorDoCapitao : G.valor)[i.especie], 0)
-    * G.valorDoTerreno[terra.terreno] * (terra.passagem ? G.valorDaPassagem : 1);
+function pesoDoNivel(vilao: VilaoId, comVilao: boolean, tropa: Tropa, nivel: number, terra: Pick<Territorio, "terreno" | "passagem">): number {
+  const base = G.peso[vilao][comVilao ? "comVilao" : "soServos"][nivel - 1]! / (G.valorDoTerreno[terra.terreno] * (terra.passagem ? G.valorDaPassagem : 1));
   const cheia = troopStrength(tropa, "dia") / BALANCE.mundo.forcaPorNivel[nivel]!;
   const [minimo, maximo] = G.guarnicaoMexe;
-  const peso = (G.desafio[nivel - 1]! / soma) * Math.min(maximo, Math.max(minimo, Math.sqrt(cheia)));
-  return Math.round(Math.min(G.pesoMaximo, peso) * 100) / 100;
+  return Math.round(Math.min(G.pesoMaximo, base * Math.min(maximo, Math.max(minimo, Math.sqrt(cheia)))) * 100) / 100;
 }
 
 // ───────────────────────────── Dica ─────────────────────────────
 
-/** Uma dica sobre o capitão e, se houver, uma sobre o perigo do lugar. */
+/** Uma dica sobre quem manda e, se houver, uma sobre o perigo do lugar. */
 function dicaDe(inimigos: readonly InimigoNoTabuleiro[], chao: Chao, terra: Pick<Territorio, "terreno" | "passagem">): string {
-  const capitao = inimigos[0]!.especie;
-  const cacadores = SPECIES_IDS.filter((id) => BALANCE.especies[id].fregues === capitao).map((id) => HEROIS[id].nome);
-  const { um, nele } = BICHO[capitao];
-  const doCapitao = cacadores.length
-    ? `Quem manda aqui é ${um}: ${cacadores.join(" e ")} ${cacadores.length > 1 ? "batem" : "bate"} mais forte ${nele}.`
-    : `Quem manda aqui é ${um}: corra até lá e acabe logo com isso.`;
-  const doLugar = inimigos.some((i) => i.especie === "lobo" && !i.capitao) ? "O lobo vem por trás: deixe alguém perto da coruja."
-    : chao.mel.length ? "Tem mel no chão, e urso nenhum resiste."
+  const { corpo, especie } = inimigos[0]!;
+  const cacadores = SPECIES_IDS.filter((id) => BALANCE.especies[id].fregues === especie).map((id) => HEROIS[id].nome);
+  const um = eVilao(corpo) ? VILOES[corpo].um : SERVOS[corpo!].um;
+  const doChefe = `Quem manda aqui é ${um}: ${cacadores.join(" e ")} ${cacadores.length > 1 ? "batem" : "bate"} mais forte nesse bicho.`;
+  const tem = (id: CorpoId) => inimigos.some((i) => i.corpo === id && !i.capitao);
+  const doLugar = tem("toupeira") ? "A toupeira cava e sai lá atrás: não deixe a coruja sozinha."
+    : tem("gamba") ? "O frasco do gambá deixa tonto: derrube ele cedo."
+    : chao.mel.length ? "Tem mel no chão: nem urso nem tamanduá resiste."
     : terra.terreno === "forte" ? "O muro tem poucas entradas: o cerco se forma no portão."
     : terra.passagem ? "O caminho é estreito: quem vai na frente segura a fila."
-    : terra.terreno === "floresta" ? "Flecha perde força em quem está na mata."
+    : terra.terreno === "floresta" ? "Flecha e pedrada perdem força em quem está na mata."
     : "Do morro se bate mais forte.";
-  return `${doCapitao} ${doLugar}`;
+  return `${doChefe} ${doLugar}`;
 }
 
 // ───────────────────────────── Tabuleiro ─────────────────────────────
@@ -176,10 +156,14 @@ export function tabuleiroDaTerra(mundo: WorldState, id: string, doOutroLado?: Do
   const terra = getTerritory(mundo, id);
   const tropa = doOutroLado?.tropa ?? terra.guarnicao;
   const nivel = nivelCerto(doOutroLado?.nivel ?? terra.nivel);
+  const dono = doOutroLado?.chefe ?? terra.dono;
+  // O vilão só aparece em pessoa no que é dele. Terra sem dono fica com os servos do vizinho mais perto.
+  const chefe = dono === null || dono === JOGADOR ? null : getAi(mundo, dono);
+  const vilao = chefe ? vilaoDoChefe(chefe.id) : vilaoDaTerra(mundo, terra);
   // Sorteios separados: mudar a guarnição não pode mexer no chão.
   const chao = sortearChao({ rng: hash(`${mundo.seed}|${id}|chao`) }, terra);
-  const especies = escolherEspecies(tropa, G.inimigos[nivel - 1]!);
-  const inimigos = porInimigos({ rng: hash(`${mundo.seed}|${id}|inimigos`) }, especies, terra.terreno, chao);
-  const peso = pesoDoNivel(inimigos, tropa, nivel, terra);
+  const corpos = escolherCorpos(vilao, chefe !== null, tropa, G.inimigos[nivel - 1]!);
+  const inimigos = porInimigos({ rng: hash(`${mundo.seed}|${id}|inimigos`) }, corpos, chefe?.chefe ?? null, terra.terreno, chao);
+  const peso = pesoDoNivel(vilao, chefe !== null, tropa, nivel, terra);
   return { nome: terra.nome, dica: dicaDe(inimigos, chao, terra), ...chao, peso: { vida: peso, forca: peso }, inimigos };
 }

@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { SPRITES, tamanhoDaFolha, type QuadroId } from "../canvas/sprites";
-import type { SpeciesId } from "../core/game";
+import { SPRITES, tamanhoDaFolha, type Figura, type QuadroId } from "../canvas/sprites";
 
 /** Um bicho só, tirado da folha de sprites. `altura` é a do bicho parado, em pixels. */
 export function RetratoDoBicho({ id, pose = "parado", altura = 118, virado = false }: {
-  id: SpeciesId;
+  id: Figura;
   pose?: QuadroId;
   altura?: number;
   virado?: boolean;

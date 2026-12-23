@@ -390,11 +390,24 @@ describe("andamento", () => {
     const l = criarLuta(TERRAS_DE_TREINO.media, [heroi("urso", 11), heroi("lobo", 24), heroi("coruja", 35)]);
     expect(ordemDaRodada(l).map((p) => `${p.time[0]}-${p.especie}`)).toEqual(["j-lobo", "i-lobo", "i-galinha", "j-coruja", "i-coruja", "i-ovelha", "i-javali", "j-urso"]);
   });
-  test("derrubar o capitão acaba a luta, mesmo com outros em pé", () => {
+  test("sem o capitão a luta continua até o último, e os outros batem mais fraco", () => {
     const l = criarLuta(terra({ inimigos: [inimigo("ovelha", FRENTE, { capitao: true }), inimigo("urso", casaEm(0, 10))] }), [heroi("lobo", MEIO)]);
-    deles(l)[0]!.vida = 1;
-    expect(ateAVezDe(l, meu(l, "lobo")).at(-1)).toEqual({ tipo: "fim", fim: { venceu: true, motivo: "capitao" } });
+    const [capitao, urso] = deles(l) as [Peca, Peca];
+    const lobo = meu(l, "lobo");
+    capitao.vida = 1;
+    const antes = preverGolpe(l, urso, lobo).dano;
+    expect(ateAVezDe(l, lobo).at(-1)).toEqual({ tipo: "caiu", peca: capitao.id });
+    expect(l.fim).toBeNull();
+    expect(preverGolpe(l, urso, lobo).dano).toBe(Math.round(antes * T.semCapitao));
+    urso.vida = 1;
+    expect(jogarTudo(l).at(-1)).toEqual({ tipo: "fim", fim: { venceu: true, motivo: "inimigosCairam" } });
     expect(proximoLance(l)).toEqual([]);
+  });
+  test("anoiteceu com o capitão no chão: a terra é do bando", () => {
+    const l = criarLuta(terra({ inimigos: [inimigo("galinha", casaEm(0, 9), { capitao: true }), inimigo("ovelha", casaEm(3, 10), { plano: "proteger" })] }), [heroi("ovelha", casaEm(3, 0), "proteger")]);
+    deles(l)[0]!.vida = 0;
+    jogarTudo(l);
+    expect(l).toMatchObject({ rodada: RODADAS, fim: { venceu: true, motivo: "capitao" } });
   });
   test("sem capitão, vence quem derruba todos; e o bando caído perde", () => {
     const ganha = criarLuta(terra({ inimigos: [inimigo("ovelha", FRENTE, { peso: { vida: 0.05 } })] }), [heroi("lobo", MEIO)]);

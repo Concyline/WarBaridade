@@ -13,12 +13,12 @@
  * Nenhuma decisão usa Math.random nem o relógio: mesmo save = mesmo turno seguinte.
  */
 import { BALANCE } from "./balance";
-import { relogio } from "./turno";
+import { diaDaIlha, relogio } from "./turno";
 import { readyTroops, troopSlots, troopStrength, type Terreno, type Tropa } from "./tropa";
 import { guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao, type Motivo } from "./leitura";
 import {
   agendaDe, aliar, conviver, copiar, declararGuerra, falar, fazerPaz, fightsAshamed, hash, hasWorld, juntar,
-  mandarParaCasa, montarMarcha, nada, NOME_RECURSO, readyStrength, RECURSOS, socorroEntreIas, somar, 
+  mandarParaCasa, montarMarcha, nada, NOME_RECURSO, readyStrength, RECURSOS, socorroEntreIas, somar,
   temBicho, vencerTraicoes, voltarSocios, wouldAlly,
   type GameWithWorld, type Reforco,
 } from "./diplomacy";
@@ -27,10 +27,9 @@ import {
 } from "./invasao";
 import { FALAS } from "./diplomacy-text";
 import {
-  applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL,
-  SPECIES, SPECIES_IDS, type GameState, type Resources, type SpeciesId, type TroopMap,
+  applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL, MAX_RESOURCE,
+  SPECIES_IDS, type GameState, type Resources, type SpeciesId, type TroopMap,
 } from "./game";
-import { housing } from "./village";
 import {
   addNews, alliesOf, betray, canReach, changeOpinion, changeReputation, dayOrNight, garrisonStrength, generateMap,
   getAi, getTerritory, isBetrayed, JOGADOR, pactBetween, playerName, relation, roll, rollInt,
@@ -57,9 +56,9 @@ export interface PerfilIA {
 /** Os mesmos vizinhos do protótipo, um de cada personalidade. */
 export const AI_PROFILES: readonly PerfilIA[] = [
   { id: "cafune", vila: "Vila Cafuné", chefe: "Dona Cafuné", personalidade: "amistoso", especieFavorita: "ovelha", terreno: "campo", cor: "#d9829a" },
-  { id: "jeitinho", vila: "Toca do Jeitinho", chefe: "Corujão Migué", personalidade: "oportunista", especieFavorita: "coruja", terreno: "floresta", cor: "#4f8f7a" },
+  { id: "jeitinho", vila: "Toca do Jeitinho", chefe: "Urubu Migué", personalidade: "oportunista", especieFavorita: "coruja", terreno: "floresta", cor: "#4f8f7a" },
   { id: "pataquinha", vila: "Porto Pataquinha", chefe: "Barão Pataquinha", personalidade: "comerciante", especieFavorita: "urso", terreno: "mel", cor: "#d99a2b" },
-  { id: "encrenca", vila: "Forte Encrenca", chefe: "Capitão Rosnado", personalidade: "agressivo", especieFavorita: "lobo", terreno: "forte", cor: "#a8322a" },
+  { id: "encrenca", vila: "Forte Encrenca", chefe: "Capitão Grasnado", personalidade: "agressivo", especieFavorita: "lobo", terreno: "forte", cor: "#a8322a" },
 ];
 
 // ───────────────────────────── Criação e migração ─────────────────────────────
@@ -269,8 +268,10 @@ function cuidarDaVila(w: WorldState, ia: PlayerIA): void {
 
   // 1. Trabalhar
   const bonus = territoryBonus(w, ia.id);
-  ia.recursos = somar(ia.recursos, bonus, minutos);
-  ia.recursos = applyProduction(comoVila(ia), new Date(minutos * 60_000)).resources;
+  const rendeu = somar(applyProduction(comoVila(ia), new Date(minutos * 60_000)).resources, bonus, minutos);
+  const doDia = I.porDia.producao * (diaDaIlha(w) - 1);
+  for (const r of RECURSOS) rendeu[r] = Math.min(MAX_RESOURCE, rendeu[r] + Math.round(Math.max(0, rendeu[r] - ia.recursos[r]) * doDia));
+  ia.recursos = rendeu;
   const saldoDeComida = () => calculateRates(comoVila(ia)).comida + bonus.comida;
   const faltaComida = saldoDeComida() < 0;
 
@@ -383,13 +384,15 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
   const jeito = I.personalidades[ia.personalidade];
   const jogador = lerJogador(g);
   const minha = readyStrength(g, ia.id);
+  /** Quem cresce demais deixa de assustar: os rivais atacam mesmo um bando forte. */
+  const atrevida = jogador.aMais > 0;
   const cautela = I.cautelaPorTerra * Math.max(0, territoriesOf(w, ia.id).length - I.terrasTranquilas);
   const ideias: Ideia[] = [];
   const ideia = (nota: number, motivo: Motivo, contra: PlayerId | null, fazer: () => void) => {
     if (nota > 0) ideias.push({ nota: nota * (0.6 + 0.8 * roll(w)), motivo, contra, fazer });
   };
   const emUniao = naUniao(w, ia.id);
-  const cabeMarcha = w.marchas.length < (emUniao ? I.reage.uniao.marchas : 1);
+  const cabeMarcha = w.marchas.length < Math.max(emUniao ? I.reage.uniao.marchas : 1, I.contraJogador.marchas[diaDaIlha(w) - 1]!);
   const descansada = w.turno >= ia.agirNoTurno;
 
   // Atacar
@@ -401,7 +404,7 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
     // Na união, a briga é com o jogador: quem é membro não toma terra de outro membro.
     if (emUniao && t.dono !== null && !contraJogador && naUniao(w, t.dono)) continue;
     const defesa = contraJogador
-      ? Math.max(I.contraJogador.forcaMinima, readyStrength(g, JOGADOR) + garrisonStrength(w, t))
+      ? Math.max(I.contraJogador.forcaMinima, readyStrength(g, JOGADOR) * (atrevida ? I.contraJogador.respeito : 1) + garrisonStrength(w, t))
       : garrisonStrength(w, t) * (t.terreno === "forte" ? BALANCE.mundo.forteVale : 1);
     const traido = t.dono !== null && isBetrayed(w, ia.id, t.dono);
     const calma = contraJogador ? Math.max(I.reage.riscoMinimo, 1 - I.reage.risco * jogador.aMais) : 1;
@@ -409,7 +412,7 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
     const comSocios = contraJogador
       ? sociosDe(w, ia).reduce((soma, s) => soma + readyStrength(g, s.id) * I.reage.uniao.parteDosSocios, minha)
       : minha;
-    const razao = comSocios / defesa;
+    const razao = (comSocios * (contraJogador && !atrevida ? 1 : animo(w))) / defesa;
     if (razao < precisa) continue;
     const rel = t.dono === null ? null : relation(w, ia.id, t.dono);
     const amigo = rel === "amizade";
@@ -475,7 +478,7 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
       }
     }
     if (!comJogador) continue;
-    if (rel === "guerra" && ia.vinganca?.contra !== JOGADOR && !isBetrayed(w, ia.id, JOGADOR)) conversar(jeito.paz, "paz", () => propor(w, ia, "paz"));
+    if (rel === "guerra" && ia.vinganca?.contra !== JOGADOR && !isBetrayed(w, ia.id, JOGADOR) && jogador.aMais < I.reage.semPaz) conversar(jeito.paz, "paz", () => propor(w, ia, "paz"));
     if (rel === "guerra" || rel === "hostil") {
       if (pacto === undefined) conversar(jeito.cobrar, "cobranca", () => propor(w, ia, "cobranca"));
       continue;
@@ -491,7 +494,7 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
     if (pacto === undefined && rel !== "amizade") conversar(jeito.cobrar * 0.7, "cobranca", () => propor(w, ia, "cobranca"));
     // A pena multiplica só o jeito do chefe: o oportunista aliado de um fraco ainda pensa mais em trair.
     const vontadeDeDar = jeito.presente * (jogador.fraco ? I.ajuda.vontade : 1) + (rel === "alianca" ? I.presente.aliado : 0);
-    if (jogador.fraco) conversar(vontadeDeDar, "ajudaFraco", () => ajudar(g, ia));
+    if (jogador.fraco) conversar(vontadeDeDar, "ajudaFraco", () => presentear(g, ia, true));
     else if (jogador.aMais === 0 || rel === "alianca") conversar(vontadeDeDar, "amizade", () => presentear(g, ia));
   }
 
@@ -546,17 +549,20 @@ const terraParaDividir = (w: WorldState, iaId: PlayerId): Territorio | undefined
 
 // ───────────────────────────── Ataques ─────────────────────────────
 
+/** A tropa dos rivais vai ficando mais afiada até o fim da temporada. */
+const animo = (w: WorldState): number => 1 + BALANCE.ia.porDia.forca * (diaDaIlha(w) - 1);
+
 /** Briga entre IAs ou contra terra sem dono: uma conta rápida por força, sem tabuleiro. */
 function atacarNoMapa(w: WorldState, ia: PlayerIA, t: Territorio, defesa: number): void {
   const R = BALANCE.resultado;
   const dono = t.dono;
-  const marcha = montarMarcha(readyTroops(ia.tropa), defesa * BALANCE.ia.margemDaMarcha);
+  const marcha = montarMarcha(readyTroops(ia.tropa), (defesa * BALANCE.ia.margemDaMarcha) / animo(w));
   if (!temBicho(marcha)) return;
   if (dono !== null) declararGuerra(w, ia.id, dono, false);
   const vergonha = (quem: PlayerId | null, contra: PlayerId | null) =>
     (quem !== null && fightsAshamed(w, quem, contra) ? R.vergonhaForca : 1);
   const socorro = dono === null ? { forca: 0, reforco: null } : socorroEntreIas(w, dono, ia.id, defesa);
-  const ataque = troopStrength(marcha, dayOrNight(w)) * vergonha(ia.id, dono) * (0.8 + 0.4 * roll(w));
+  const ataque = troopStrength(marcha, dayOrNight(w)) * animo(w) * vergonha(ia.id, dono) * (0.8 + 0.4 * roll(w));
   const resistencia = defesa * vergonha(dono, ia.id) + socorro.forca;
   const venceu = ataque > resistencia;
   const aperto = Math.min(ataque, resistencia) / Math.max(1, ataque, resistencia); // 1 = foi por pouco
@@ -588,23 +594,6 @@ function atacarNoMapa(w: WorldState, ia: PlayerIA, t: Territorio, defesa: number
   envergonhar(w, venceu ? dono : ia.id);
 }
 
-/**
- * Na primeira temporada a marcha leva um pouco de cada. Depois, parte dela é de quem bate mais na espécie que o
- * jogador mais usa.
- */
-export function marchaDeQuemEstudou(g: GameWithWorld, prontos: Tropa, forca: number): Tropa {
-  if ((g.world.temporada?.numero ?? 1) < 2) return montarMarcha(prontos, forca);
-  const peso = (id: SpeciesId) => g.troops[id].count * BALANCE.especies[id].forca;
-  const alvo = SPECIES_IDS.reduce((a, b) => (peso(b) > peso(a) ? b : a));
-  const cacadores = Object.fromEntries(SPECIES_IDS.filter((id) => BALANCE.especies[id].fregues === alvo).map((id) => [id, prontos[id] ?? 0])) as Tropa;
-  const escolhidos = montarMarcha(cacadores, forca * BALANCE.temporada.estuda);
-  const resto = Object.fromEntries(SPECIES_IDS.map((id) => [id, (prontos[id] ?? 0) - (escolhidos[id] ?? 0)])) as Tropa;
-  const outros = montarMarcha(
-    resto, forca - troopStrength(escolhidos, dayOrNight(g.world)), BALANCE.ia.vagasDaMarcha - troopSlots(escolhidos),
-  );
-  return Object.fromEntries(SPECIES_IDS.map((id) => [id, (escolhidos[id] ?? 0) + (outros[id] ?? 0)]).filter(([, n]) => n)) as Tropa;
-}
-
 function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, motivo: Marcha["motivo"]): void {
   const w = g.world;
   const C = BALANCE.ia.contraJogador;
@@ -615,7 +604,7 @@ function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, mot
   const susto = Math.min(R.forcaMaxima, fator + R.forca * terrasAMais(w));
   const forca = Math.max(C.forcaMinima, readyStrength(g, JOGADOR) * Math.max(fator, susto));
   // Na união, cada sócio empresta parte dos bichos prontos. O chefe da marcha usa os dele primeiro.
-  const meus = marchaDeQuemEstudou(g, readyTroops(ia.tropa), forca);
+  const meus = montarMarcha(readyTroops(ia.tropa), forca);
   const tropa: Tropa = { ...meus };
   const socios: NonNullable<Marcha["socios"]> = [];
   for (const socio of sociosDe(w, ia)) {
@@ -635,7 +624,7 @@ function marcharContraJogador(g: GameWithWorld, ia: PlayerIA, t: Territorio, mot
   declararGuerra(w, ia.id, JOGADOR, true); // a marcha é avisada
   const aviso = C.aviso + (territoriesOf(w, JOGADOR).some((p) => p.passagem) ? BALANCE.mundo.mapa.passagemAvisa : 0);
   w.marchas.push({ id: w.proximoId++, ia: ia.id, alvo: t.id, tropa, chegaNoTurno: w.turno + aviso, motivo, ...(socios.length > 0 ? { socios } : {}) });
-  w.sossegoAteTurno = w.turno + aviso + Math.max(R.sossegoMinimo, C.intervalo - R.sossego * terrasAMais(w));
+  w.sossegoAteTurno = w.turno + Math.max(1, Math.round(C.intervalo[diaDaIlha(w) - 1]! - R.sossego * terrasAMais(w)));
   if (motivo !== "traicao") falar(ia, motivo === "vinganca" ? "traido" : "guerra");
   const turma = [ia.vila, ...socios.map((s) => getAi(w, s.ia).vila)];
   addNews(w, "marcha", socios.length > 0
@@ -653,27 +642,6 @@ function chegarMarcha(g: GameWithWorld, m: Marcha): void {
   }
   // A pessoa não viu esta luta: o resultado fica guardado para ela ler quando voltar.
   g.ultimoDesfecho = defenderSozinho(g, m, w.ultimoTurnoEm);
-}
-
-// ───────────────────────────── Guarda das terras ─────────────────────────────
-
-/** Traz para a vila quem está de guarda numa terra do jogador, até onde houver cama. */
-export function callGuard(state: GameWithWorld, territorioId: string): { state: GameWithWorld; vieram: Tropa } {
-  const g = copiar(state);
-  const t = getTerritory(g.world, territorioId);
-  const vieram: Tropa = {};
-  if (t.dono !== JOGADOR) return { state, vieram };
-  let livres = housing(g).free;
-  for (const id of [...SPECIES_IDS].reverse()) {
-    const n = Math.min(t.guarnicao[id] ?? 0, Math.floor(livres / BALANCE.especies[id].vagas), 999 - g.troops[id].count);
-    if (n <= 0) continue;
-    vieram[id] = n;
-    livres -= n * BALANCE.especies[id].vagas;
-    t.guarnicao[id]! -= n;
-    if (t.guarnicao[id] === 0) delete t.guarnicao[id];
-  }
-  juntar(g.troops, vieram);
-  return { state: g, vieram };
 }
 
 // ───────────────────────────── Acordos ─────────────────────────────
@@ -781,12 +749,11 @@ export function answerProposal(state: GameWithWorld, propostaId: number, aceita:
   }
 }
 
-/** Divide a sobremesa: a guarda do jogador volta para a vila e o aliado põe a dele. */
+/** Divide a sobremesa: a guarda antiga vai embora e o aliado põe a dele. */
 function darTerra(g: GameWithWorld, ia: PlayerIA, t: Territorio): void {
   const w = g.world;
   const D = BALANCE.ia.reage.divisao;
   const guarda = montarMarcha(readyTroops(ia.tropa), BALANCE.mundo.forcaPorNivel[t.nivel]! * D.guarda);
-  juntar(g.troops, t.guarnicao);
   juntar(ia.tropa, guarda, -1);
   t.dono = ia.id;
   t.guarnicao = temBicho(guarda) ? guarda : { galinha: 1 };
@@ -795,34 +762,16 @@ function darTerra(g: GameWithWorld, ia: PlayerIA, t: Territorio): void {
   addNews(w, "acordo", `Você deu ${t.nome} para ${ia.vila}. Aliado feliz!`, JOGADOR, ia.id, t.id);
 }
 
-/** Socorro para o jogador fraco: bichos, se houver cama livre e tropa sobrando; senão, um presente. */
-function ajudar(g: GameWithWorld, ia: PlayerIA): void {
-  const mandados: Tropa = {};
-  let livres = housing(g).free;
-  for (let i = 0; i < BALANCE.ia.ajuda.bichos; i++) {
-    const id = SPECIES_IDS.find((s) => BALANCE.especies[s].vagas <= livres && ia.tropa[s].count - ia.tropa[s].working - (mandados[s] ?? 0) > 1);
-    if (!id) break;
-    mandados[id] = (mandados[id] ?? 0) + 1;
-    livres -= BALANCE.especies[id].vagas;
-  }
-  if (!temBicho(mandados)) return presentear(g, ia);
-  juntar(ia.tropa, mandados, -1);
-  juntar(g.troops, mandados);
-  changeOpinion(g.world, ia.id, JOGADOR, BALANCE.ia.opiniaoPresente);
-  falar(ia, "ajuda");
-  const lista = SPECIES.filter((s) => mandados[s.id]).map((s) => `${mandados[s.id]} ${s.name}`).join(" e ");
-  addNews(g.world, "presente", `${ia.vila} mandou ${lista} para morar com você.`, ia.id, JOGADOR);
-}
-
-function presentear(g: GameWithWorld, ia: PlayerIA): void {
+/** `socorro` = o jogador está fraco: o presente é maior e a fala é outra. */
+function presentear(g: GameWithWorld, ia: PlayerIA, socorro = false): void {
   const P = BALANCE.ia.presente;
   const qual = RECURSOS.reduce((a, b) => (ia.recursos[b] > ia.recursos[a] ? b : a));
-  const quanto = Math.min(P.maximo, Math.floor(ia.recursos[qual] * P.fracao));
+  const quanto = Math.min(P.maximo * (socorro ? BALANCE.ia.ajuda.presente : 1), Math.floor(ia.recursos[qual] * P.fracao * (socorro ? BALANCE.ia.ajuda.presente : 1)));
   if (quanto <= 0) return;
   const pacote = { ...nada(), [qual]: quanto };
   ia.recursos = somar(ia.recursos, pacote, -1);
   g.resources = somar(g.resources, pacote);
   changeOpinion(g.world, ia.id, JOGADOR, BALANCE.ia.opiniaoPresente);
-  falar(ia, "presente");
+  falar(ia, socorro ? "ajuda" : "presente");
   addNews(g.world, "presente", `${ia.chefe} mandou ${quanto} de ${NOME_RECURSO[qual]} para você.`, ia.id, JOGADOR);
 }

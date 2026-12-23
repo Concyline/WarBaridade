@@ -90,7 +90,7 @@ export function AuthScreen({
           trabalha do seu jeito atrapalhado. Vence a inteligência e a união, não só a força.
         </p>
         <ul className="hero-list">
-          <li>Tropa que trabalha para enriquecer a vila</li>
+          <li>Ajudantes que põem a vila para render</li>
           <li>6 espécies, 6 superpoderes, zero gore</li>
           <li>Humor slapstick como mecânica</li>
         </ul>

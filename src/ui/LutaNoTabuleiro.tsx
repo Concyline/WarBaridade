@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { audio } from "../audio/audio";
 import type { EfeitoId } from "../audio/sons";
-import { carregarMovimentos, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
+import { carregarMovimentos, corpoDe, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
 import type { Terreno } from "../core/tropa";
 import type { SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
@@ -9,6 +9,7 @@ import {
   gritar, ordemDaRodada, pecaDe, problemaDoGrito, proximoLance, RODADAS,
   type EventoDoTabuleiro, type Grito, type GritoDado, type Luta, type Peca, type Time,
 } from "../core/tabuleiro";
+import { eVilao } from "../core/viloes";
 import { NOME_DO_PLANO, Planos } from "./ArrumarBando";
 import { Rosto } from "./Rosto";
 import "./cenas.css";
@@ -25,7 +26,7 @@ interface Props {
   /** Conta ao servidor até onde a pessoa viu. */
   onMarcar(gritos: GritoDado[], lance: number): void;
   /** A luta acabou, ou a pessoa pulou. Quem dá o resultado oficial é o servidor. */
-  onEnd(gritos: GritoDado[]): void;
+  onEnd(gritos: GritoDado[], viuOFim: boolean): void;
 }
 
 /** De quanto em quanto tempo a luta conta onde está. Todo grito também conta na hora. */
@@ -35,11 +36,13 @@ function somDe(e: EventoDoTabuleiro): EfeitoId | null {
   switch (e.tipo) {
     case "golpe": return e.motivos.includes("casulo") ? "boing" : e.deLonge ? "flecha" : e.motivos.includes("abraco") ? "abraco" : "golpe";
     case "caiu": return "caiu";
-    case "empurrado": return "boing";
+    case "empurrado":
+    case "chegou": return "boing";
+    case "avisou": return "aviso";
+    case "roubou": return "negado";
     case "quebrou": return "parede";
     case "comeu": return "comendo";
     case "perdeuVez": return e.motivo === "medo" ? "panico" : e.motivo === "sono" ? "sono" : e.motivo === "mel" ? "comendo" : null;
-    case "fim": return e.fim.venceu ? "vitoria" : "derrota";
     default: return null;
   }
 }
@@ -80,14 +83,33 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
       marcado = luta.lances;
       recado.current([...luta.historico], luta.lances);
     };
+    // A música cresce com a luta e nunca volta atrás.
+    let tensao = 0;
+    const subir = (n: 1 | 2 | 3 | 4) => {
+      if (n <= tensao) return;
+      tensao = n;
+      audio.intensidade(n);
+    };
+    audio.musica("batalha");
+    subir(1);
+    const vidaNaCena = new Map(luta.pecas.map((p) => [p.id, p.vida]));
     const nova = criarCenaTabuleiro(canvas.current!, luta, {
       terreno, rolagem: caixa.current,
       aoContar: (e) => {
         const som = somDe(e);
         if (som) audio.efeito(som);
         const quem = e.tipo === "poder" ? luta.pecas.find((p) => p.id === e.peca) : undefined;
-        if (quem) audio.especie(quem.especie);
+        if (quem && (!quem.corpo || eVilao(quem.corpo))) audio.especie(quem.corpo ?? quem.especie);
+        if (e.tipo === "chegou") vidaNaCena.set(e.peca, e.quem.vida);
         if (e.tipo === "vez") setVez(e.peca);
+        if (e.tipo === "golpe") {
+          vidaNaCena.set(e.alvo, e.vida);
+          subir(2);
+          const dePe = (time: Time) => luta.pecas.filter((p) => p.time === time && (vidaNaCena.get(p.id) ?? 0) > 0);
+          if (dePe("jogador").some((p) => vidaNaCena.get(p.id)! < p.vidaMax / 2)) subir(3);
+          if (dePe("jogador").length <= 1 || dePe("inimigo").length <= 1) subir(4);
+        }
+        if (e.tipo === "fim") audio.fimDeLuta(e.fim.venceu ? "vitoria" : "derrota");
         if (e.tipo === "golpe") setVidas((v) => ({ ...v, [e.alvo]: e.vida }));
         if (e.tipo === "cura") setVidas((v) => ({ ...v, [e.peca]: e.vida }));
       },
@@ -96,7 +118,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
     const espera = (ms: number) => new Promise((pronto) => window.setTimeout(pronto, ms));
     void (async () => {
       // Dá tempo de olhar o campo, e os heróis só entram em cena quando os desenhos chegam (sem esperar para sempre).
-      await Promise.all([espera(500), Promise.race([carregarMovimentos(luta.pecas.map((p) => p.especie)), espera(8_000)])]);
+      await Promise.all([espera(500), Promise.race([carregarMovimentos(luta.pecas.map(corpoDe)), espera(8_000)])]);
       while (vivo && !luta.fim) {
         if (parada.current) {
           await espera(80);
@@ -114,7 +136,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
       }
       if (!vivo) return;
       await espera(900);
-      if (vivo) fim.current([...luta.historico]);
+      if (vivo) fim.current([...luta.historico], true);
     })();
     const diario = window.setInterval(marcar, MARCAR_A_CADA_MS);
     document.addEventListener("visibilitychange", marcar);
@@ -130,6 +152,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
   function grito(g: Grito) {
     if (!gritar(luta, g)) return void audio.efeito("negado");
     audio.especie(g.heroi);
+    audio.motivo(g.heroi);
     recado.current([...luta.historico], luta.lances);
     setAberto(null);
     if (licao) {
@@ -187,10 +210,10 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
 
       <div className="wb-ordem" aria-hidden="true">
         <span>Vez de</span>
-        {agindo && <Rosto key={agindo.id} id={agindo.especie} jeito={`${agindo.time} vez`} />}
-        {faltam.map((p) => <Rosto key={p.id} id={p.especie} jeito={p.time} />)}
+        {agindo && <Rosto key={agindo.id} id={corpoDe(agindo)} jeito={`${agindo.time} vez`} />}
+        {faltam.map((p) => <Rosto key={p.id} id={corpoDe(p)} jeito={p.time} />)}
         {depois.length > 0 && <span>Depois</span>}
-        {depois.map((p) => <Rosto key={p.id} id={p.especie} jeito={`${p.time} depois`} />)}
+        {depois.map((p) => <Rosto key={p.id} id={corpoDe(p)} jeito={`${p.time} depois`} />)}
       </div>
 
       <div className={`wb-gritos de-${time.length}`}>
@@ -222,7 +245,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
           setRapida(!rapida);
           cena.current?.velocidade(rapida ? 1 : 2);
         }}>{rapida ? "Normal" : "Rápido"}</button>
-        <button type="button" className="wb-btn" onClick={() => fim.current([...luta.historico])}>Pular</button>
+        <button type="button" className="wb-btn" onClick={() => fim.current([...luta.historico], luta.fim !== null)}>Pular</button>
       </div>
     </section>
   );

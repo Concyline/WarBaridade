@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GameState, SpeciesId, TroopGroup, TroopMap } from "../core/game";
+import type { GameState } from "../core/game";
 import type { Acao } from "../core/jogada";
 import { abrirMotor, ApiError, type EstadoDoJogo, type Motor, type PublicUser, type RespostaDoJogo } from "./servico";
-
-const ESPERA_ALOCAR_MS = 450;
 
 export interface Jogo {
   /** A vila como está no save. Nada anda sozinho: só muda com uma jogada ou quando o turno passa. */
@@ -16,8 +14,6 @@ export interface Jogo {
   agir(acao: Acao): Promise<RespostaDoJogo | null>;
   /** Recado da luta em andamento: vai em silêncio, sem travar botão. Se um se perder, o próximo leva tudo. */
   marcar(acao: Acao): void;
-  /** Muda na tela na hora e grava quando o dedo descansa. */
-  alocar(mudanca: Partial<Record<SpeciesId, Partial<TroopGroup>>>): void;
 }
 
 /** randomUUID só existe em página segura (https ou localhost). */
@@ -35,7 +31,6 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
   const naFila = useRef(0);
   /** Pedido que saiu e ficou sem resposta: repetir o mesmo usa o mesmo id. */
   const semResposta = useRef<{ acao: string; id: string } | null>(null);
-  const espera = useRef<number | undefined>(undefined);
   const expirar = useRef(aoExpirar);
   const primeiroSave = useRef(doLogin);
 
@@ -111,14 +106,6 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
     });
   }, [conversar]);
 
-  const gravarAlocacao = useCallback(async () => {
-    if (espera.current === undefined) return;
-    window.clearTimeout(espera.current);
-    espera.current = undefined;
-    const r = await mandar({ tipo: "alocar", tropa: atual.current!.game.troops });
-    if (r && !r.ok) setErro(r.mensagem);
-  }, [mandar]);
-
   useEffect(() => {
     let saiu = false;
     void (async () => {
@@ -133,20 +120,15 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
     })();
     return () => {
       saiu = true;
-      window.clearTimeout(espera.current);
     };
   }, [user.id, aceitar, falhou]);
 
   // Nada muda sozinho. Ao voltar para a aba, confere se a vila mudou em outro aparelho.
   useEffect(() => {
     const ler = () => {
-      const parado = !atual.current || atual.current.game.battle || naFila.current > 0 || espera.current !== undefined;
+      const parado = !atual.current || atual.current.game.battle || naFila.current > 0;
       if (parado || document.visibilityState !== "visible") return;
-      void naVez(async () => {
-        const r = await motor.current!.ler();
-        // Se o dedo mexeu na tropa enquanto a resposta vinha, vale o dedo.
-        if (espera.current === undefined) aceitar(r);
-      });
+      void naVez(async () => aceitar(await motor.current!.ler()));
     };
     document.addEventListener("visibilitychange", ler);
     return () => document.removeEventListener("visibilitychange", ler);
@@ -157,28 +139,12 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
   const agir = useCallback(async (acao: Acao) => {
     setOcupado(true);
     try {
-      await gravarAlocacao();
       return await mandar(acao);
     } finally {
       setOcupado(false);
     }
-  }, [gravarAlocacao, mandar]);
+  }, [mandar]);
 
-  const alocar = useCallback((mudanca: Partial<Record<SpeciesId, Partial<TroopGroup>>>) => {
-    const a = atual.current;
-    if (!a) return;
-    const { game } = a;
-    const troops: TroopMap = { ...game.troops };
-    for (const [id, muda] of Object.entries(mudanca) as Array<[SpeciesId, Partial<TroopGroup>]>) {
-      const g = { ...troops[id], ...muda, count: troops[id].count };
-      troops[id] = { ...g, working: Math.min(g.count, Math.max(0, Math.floor(g.working))) };
-    }
-    atual.current = { ...a, game: { ...game, troops } };
-    setJogo((j) => j && { ...j, game: atual.current!.game });
-    window.clearTimeout(espera.current);
-    espera.current = window.setTimeout(() => void gravarAlocacao(), ESPERA_ALOCAR_MS);
-  }, [gravarAlocacao]);
-
-  const pronto = useMemo((): Jogo | null => jogo && { ...jogo, agora, ocupado, agir, marcar, alocar }, [jogo, agora, ocupado, agir, marcar, alocar]);
+  const pronto = useMemo((): Jogo | null => jogo && { ...jogo, agora, ocupado, agir, marcar }, [jogo, agora, ocupado, agir, marcar]);
   return { jogo: pronto, erro };
 }

@@ -129,3 +129,5 @@
   .wb-placar p { grid-row: 1; grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { .wb-alvo, .wb-btn.jogar, .wb-logo img, .wb-poder.pronto { animation: none; } }
+
+.wb-som { width: 24px; height: 24px; margin-right: 8px; vertical-align: -6px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

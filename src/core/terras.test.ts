@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createWorld } from "./ai";
 import { BALANCE } from "./balance";
+import { SERVOS, SERVO_IDS, VILOES, vilaoDaTerra, type ServoId } from "./viloes";
 import { SPECIES_IDS, type SpeciesId } from "./game";
 import { casaDoJogador, casaEm, CASAS, colunaDe, criarLuta, proximoLance, vizinhas, type TerraDeLuta } from "./tabuleiro";
 import { tabuleiroDaTerra } from "./terras";
@@ -79,43 +80,53 @@ describe("guarnição no tabuleiro", () => {
   const { w, t } = todas.find((x) => x.t.nivel === 3 && x.t.terreno === "campo")!;
   const especies = (b: TerraDeLuta) => b.inimigos.map((i) => i.especie);
 
-  test("só luta quem está na guarnição, e manda o bicho mais forte dela", () => {
-    for (const { t: terra, b } of todas) {
-      for (const e of especies(b)) expect(terra.guarnicao[e] ?? 0).toBeGreaterThan(0);
-      const forca = (id: SpeciesId) => (terra.guarnicao[id] ?? 0) * BALANCE.especies[id].forca;
-      expect(forca(b.inimigos[0]!.especie)).toBe(Math.max(...SPECIES_IDS.map(forca)));
+  const corpos = (b: TerraDeLuta) => b.inimigos.map((i) => i.corpo!);
+
+  test("cada terra tem um vilão só: ele e os servos dele, e a força é a do guerreiro de cada um", () => {
+    for (const { w: mundo, t: terra, b } of todas) {
+      const vilao = vilaoDaTerra(mundo, terra);
+      for (const { corpo, capitao } of b.inimigos) {
+        if (corpo === vilao) expect(capitao).toBe(true);
+        else expect(VILOES[vilao].servos).toContain(corpo as ServoId);
+      }
     }
   });
 
-  test("trocar a guarnição troca os inimigos, mas não o chão", () => {
-    const b = tabuleiroDaTerra(com(w, t.id, { guarnicao: { lobo: 8, ovelha: 4 } }), t.id);
-    expect(chaoDe(b)).toEqual(chaoDe(tabuleiroDaTerra(w, t.id)));
-    expect(b.inimigos[0]!.especie).toBe("lobo");
-    expect(new Set(especies(b))).toEqual(new Set<SpeciesId>(["lobo", "ovelha", "galinha"]));
+  test("o vilão em pessoa só aparece nas terras dele; em terra sem dono quem manda é um servo", () => {
+    for (const { t: terra, b } of todas) {
+      const emPessoa = corpos(b).some((c) => !(SERVO_IDS as readonly string[]).includes(c));
+      expect(emPessoa).toBe(terra.dono !== null);
+    }
   });
 
-  test("guarnição fraca luta com menos força, e terra quase vazia tem poucas peças sem virar gigante", () => {
+  test("os quatro vilões e os oito servos aparecem pelos mapas", () => {
+    expect(new Set(todas.flatMap(({ b }) => corpos(b))).size).toBe(12);
+  });
+
+  test("trocar a guarnição não troca o chão, e guarnição fraca luta com menos força", () => {
     const cheia = tabuleiroDaTerra(com(w, t.id, { guarnicao: { galinha: 10, ovelha: 10, coruja: 10 } }), t.id);
     const meia = tabuleiroDaTerra(com(w, t.id, { guarnicao: { galinha: 5, ovelha: 5, coruja: 5 } }), t.id);
-    expect(especies(meia)).toEqual(especies(cheia));
+    expect(chaoDe(meia)).toEqual(chaoDe(cheia));
     expect(meia.peso.vida).toBeLessThan(cheia.peso.vida);
     const sozinha = tabuleiroDaTerra(com(w, t.id, { guarnicao: { galinha: 1 }, nivel: 5 }), t.id);
-    expect(especies(sozinha)).toEqual(["galinha"]);
+    expect(sozinha.inimigos.length).toBeLessThan(cheia.inimigos.length);
     expect(sozinha.peso.vida).toBeLessThanOrEqual(G.pesoMaximo);
   });
 
-  test("na defesa, quem vem no tabuleiro é a marcha, no chão da mesma terra", () => {
-    const b = tabuleiroDaTerra(w, t.id, { tropa: { urso: 5, coruja: 4 }, nivel: 2 });
+  test("na defesa, quem vem no tabuleiro é a marcha do rival, com o vilão dele na frente", () => {
+    const b = tabuleiroDaTerra(w, t.id, { chefe: "encrenca", tropa: { urso: 5, coruja: 4 }, nivel: 2 });
     expect(chaoDe(b)).toEqual(chaoDe(tabuleiroDaTerra(w, t.id)));
-    expect(b.inimigos[0]!.especie).toBe("urso");
+    expect(corpos(b)[0]).toBe("ganso");
     expect(b.inimigos).toHaveLength(G.inimigos[1]!);
+    for (const c of corpos(b).slice(1)) expect(VILOES.ganso.servos).toContain(c as ServoId);
   });
 
-  test("a dica fala do capitão certo", () => {
-    const b = tabuleiroDaTerra(com(w, t.id, { guarnicao: { urso: 9 } }), t.id);
-    expect(b.dica).toContain("um urso");
-    expect(b.dica).toContain("Dona Crista");
-    for (const x of todas) expect(x.b.dica).not.toContain("undefined");
+  test("a dica fala de quem manda na terra e de quem bate mais forte nele", () => {
+    for (const x of todas) {
+      expect(x.b.dica).not.toContain("undefined");
+      const chefe = x.b.inimigos[0]!.corpo!;
+      expect(x.b.dica).toContain(chefe in SERVOS ? SERVOS[chefe as ServoId].um : VILOES[chefe as keyof typeof VILOES].um);
+    }
   });
 });
 

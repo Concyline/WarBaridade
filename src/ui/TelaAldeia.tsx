@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BALANCE } from "../core/balance";
-import { calculateRates, type PassoTutorial } from "../core/game";
+import { comFome } from "../core/ajudantes";
+import { type PassoTutorial } from "../core/game";
 import { presentePronto, type Acao } from "../core/jogada";
 import type { Formato } from "../canvas";
 import { AldeiaViva } from "./AldeiaViva";
@@ -41,11 +42,11 @@ export function TelaAldeia({ jogo, jogada, passo, formato, avisos, janela, abrir
       {!janela && (
         <div className="wb-faixas">
           {avisos}
-          {calculateRates(game).hunger && (
+          {comFome(game) && (
             <div className="wb-alerta" role="alert">
               <p>
                 <strong>A vila está com fome!</strong>
-                <span>A produção cai pela metade e o bando bate {Math.round((1 - BALANCE.base.fomeForca) * 100)}% mais fraco. Ponha galinhas para trabalhar ou evolua a Fazenda.</span>
+                <span>Os ajudantes trazem metade e o bando bate {Math.round((1 - BALANCE.base.fomeForca) * 100)}% mais fraco. Mande alguém para a Fazenda.</span>
               </p>
               <button type="button" className="wb-btn forte" onClick={() => abrir({ tipo: "predio", id: "farm" })}>Ir para a Fazenda</button>
             </div>

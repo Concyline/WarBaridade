@@ -202,14 +202,15 @@ describe("rivais também treinam", () => {
 });
 
 describe("saves antigos", () => {
-  test("a tropa de cada espécie vira treino do herói dela, e nada da vila some", () => {
+  test("a tropa de cada espécie vira treino do herói dela e experiência dos ajudantes, e se aposenta", () => {
     const g = antigo({ galinha: 40, ovelha: 8, urso: 1 });
     const { state } = emDia(g, T0);
     const { herois } = state;
     expect(totalDeTreinos(herois!.galinha)).toBe(B.veterano.maximo);
     expect(totalDeTreinos(herois!.galinha)).toBeGreaterThan(totalDeTreinos(herois!.ovelha));
     expect(totalDeTreinos(herois!.lobo)).toBe(0);
-    expect(state.troops).toEqual(g.troops);
+    expect(SPECIES_IDS.every((id) => state.troops[id].count === 0)).toBe(true);
+    expect(state.ajudantes!.time.castor.turnos).toBeGreaterThan(0);
     expect(state.resources).toEqual(g.resources);
     expect(state.buildings).toEqual(g.buildings);
     // Abrir de novo não treina de novo.

@@ -2,6 +2,7 @@ import logo from "../../img/logo.webp";
 import { BotaoSom } from "./BotaoSom";
 import { FundoVivo } from "./FundoVivo";
 import { RetratoDoBicho } from "./RetratoDoBicho";
+import { Trilha } from "./Trilha";
 import "./jogo.css";
 
 interface Props {
@@ -16,6 +17,7 @@ interface Props {
 export function MenuInicial({ vila, logado, onJogar, onRefazerTutorial, onSair }: Props) {
   return (
     <main className="wb-menu">
+      <Trilha id="tema" />
       <FundoVivo />
       <h1 className="wb-logo"><img src={logo} alt="WarBaridade: em busca da batalha perfeita" width={957} height={372} /></h1>
       <div className="wb-elenco esquerda"><RetratoDoBicho id="urso" altura={250} /><RetratoDoBicho id="galinha" pose="poder" altura={190} /></div>
@@ -25,7 +27,7 @@ export function MenuInicial({ vila, logado, onJogar, onRefazerTutorial, onSair }
           {vila ? `Voltar para ${vila}` : "Jogue Agora!"}
         </button>
         <div className="wb-linha centro">
-          <BotaoSom />
+          <BotaoSom className="wb-btn" />
           {vila && onRefazerTutorial && (
             <button type="button" className="wb-btn" onClick={onRefazerTutorial}>Refazer o tutorial</button>
           )}

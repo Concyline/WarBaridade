@@ -8,13 +8,14 @@
  *   const p = preparoDaLuta(estado, terra.dono);
  *   criarLuta(tabuleiroDaTerra(mundo, terra.id), bando.map((m) => ({ ...m, reforco: p.reforcos[m.heroi] })), p.opcoes);
  *
- * Ordem de imports: game < balance < herois < tabuleiro < sonhos, village, world < diplomacy < base. As ações não alteram o
+ * Ordem de imports: game < balance < ajudantes, herois < tabuleiro < sonhos, village, world < diplomacy < base. As ações não alteram o
  * state recebido e recebem os pedidos do cliente sem confiar neles.
  */
+import { ajudantesDe, cercaDe, comFome, pesoDaCerca } from "./ajudantes";
 import { BALANCE } from "./balance";
 import { fightsAshamed, type GameWithWorld } from "./diplomacy";
 import {
-  ATRIBUTOS, calculateRates, canAfford, CLASSES_DO_HEROI, heroisNovos, MAX_TREINO, SPECIES_IDS,
+  ATRIBUTOS, canAfford, CLASSES_DO_HEROI, heroisNovos, MAX_TREINO, SPECIES_IDS,
   type Atributo, type ClasseId, type GameState, type Herois, type Resources, type SpeciesId, type TreinoDoHeroi,
 } from "./game";
 import { CLASSES, HEROIS } from "./herois";
@@ -173,7 +174,7 @@ export function treinoDosRivais(w: WorldState): number {
   const desde = w.heroisDesde ?? { temporada: 1, turno: 0 };
   const temporadas = Math.max(0, agora - desde.temporada);
   const turnos = temporadas > 0 ? w.turno : w.turno - desde.turno;
-  return Math.min(R.maximo, 1 + Math.max(0, turnos - R.sossego) * R.porTurno + Math.max(0, turnos - R.reta) * R.porTurnoNaReta + temporadas * R.porTemporada);
+  return Math.min(R.maximo, 1 + Math.max(0, turnos - R.sossego) * R.porTurno + temporadas * R.porTemporada);
 }
 
 export interface Preparo {
@@ -186,8 +187,8 @@ export interface Preparo {
   avisos: string[];
 }
 
-/** Tudo que a vila e a diplomacia mudam numa luta contra este dono. */
-export function preparoDaLuta(state: GameWithWorld, contra: PlayerId | null): Preparo {
+/** Tudo que a vila e a diplomacia mudam numa luta contra este dono. `defendida` = a terra do jogador que está sendo atacada. */
+export function preparoDaLuta(state: GameWithWorld, contra: PlayerId | null, defendida: string | null = null): Preparo {
   const w = state.world;
   const { herois } = comHerois(state);
   const aliados = aliadosNaLuta(w, contra);
@@ -198,7 +199,22 @@ export function preparoDaLuta(state: GameWithWorld, contra: PlayerId | null): Pr
 
   if (aliados.includes("amistoso")) bando.vida *= B.ajuda.vida;
   if (aliados.includes("oportunista")) inimigo.vida *= B.ajuda.inimigoVida;
-  if (calculateRates(state).hunger) {
+  const { preparo } = ajudantesDe(state);
+  if (preparo.forca > 0) {
+    bando.forca *= 1 + preparo.forca;
+    avisos.push(`Armas amoladas no Quartel: o bando bate ${maisPorcento(1 + preparo.forca)} mais forte.`);
+  }
+  if (preparo.vida > 0) {
+    bando.vida *= 1 + preparo.vida;
+    avisos.push(`Sopa do Alojamento: o bando entra com ${maisPorcento(1 + preparo.vida)} mais vida.`);
+  }
+  if (defendida !== null && cercaDe(state, defendida) > 0) {
+    const peso = pesoDaCerca(state, defendida);
+    inimigo.vida *= peso;
+    inimigo.forca *= peso;
+    avisos.push(`Cerca com ${cercaDe(state, defendida)} ${cercaDe(state, defendida) === 1 ? "degrau" : "degraus"}: eles chegam ${maisPorcento(peso)} mais fracos.`);
+  }
+  if (comFome(state)) {
     bando.forca *= B.fomeForca;
     avisos.push(`Barriga vazia: o bando bate ${maisPorcento(B.fomeForca)} mais fraco.`);
   }

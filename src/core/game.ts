@@ -112,6 +112,35 @@ export interface Feitos {
   duplas: Record<DuplaId, number>;
 }
 
+/** Os ajudantes da vila: bichos únicos, que não lutam. Quem são e o que rendem fica em ajudantes.ts. */
+export const AJUDANTE_IDS = ["capivara", "castor", "esquilo", "jumento", "macaco", "preguica"] as const;
+export type AjudanteId = (typeof AJUDANTE_IDS)[number];
+/** Onde um ajudante trabalha: um prédio, a colheita de uma terra ou a cerca dela. */
+export type LugarDeTrabalho = BuildingId | `colher:${string}` | `cercar:${string}`;
+
+export interface AjudanteNaVila {
+  /** Turnos já trabalhados: é a experiência dele. */
+  turnos: number;
+  /** null = de folga. */
+  lugar: LugarDeTrabalho | null;
+  /** Vai fazer hora extra neste turno. */
+  extra: boolean;
+  /** Enrolou-se na hora extra e descansa neste turno. */
+  cansado: boolean;
+  /** Turnos seguidos no mesmo lugar. */
+  seguidos: number;
+}
+
+export interface Ajudantes {
+  time: Record<AjudanteId, AjudanteNaVila>;
+  /** Trabalho acumulado em cada lugar: de 1 a 3 montes. Ausente = 1. */
+  montes: Partial<Record<LugarDeTrabalho, number>>;
+  /** Degraus de cerca em cada terra do jogador. */
+  cercas: Record<string, number>;
+  /** O que o Quartel e o Alojamento prepararam para as lutas deste turno. */
+  preparo: { forca: number; vida: number };
+}
+
 export interface GameState {
   villageName: string | null;
   resources: Resources;
@@ -119,6 +148,8 @@ export interface GameState {
   buildings: Buildings;
   /** Os seis heróis do tabuleiro. Ausente = save de antes deles: comHerois (base.ts) cria a partir da tropa. */
   herois?: Herois;
+  /** Quem trabalha na vila. Ausente = save de quando a tropa trabalhava: comAjudantes (ajudantes.ts) converte. */
+  ajudantes?: Ajudantes;
   /** Sonhos e duplas. Ausente = ninguém começou: leia com feitosDe (sonhos.ts). */
   feitos?: Feitos;
   /** Hora da ilha (ISO). Só anda quando o turno passa: leia com relogio, de turno.ts. */
@@ -214,12 +245,12 @@ export const BUILDINGS: Array<{
     id: "barracks",
     name: "Quartel",
     description: "Onde bicho medroso entra e bárbaro medroso de elmo sai.",
-    effect: "Libera treinos e classes dos heróis, e +2 lugares para ajudantes",
+    effect: "Libera treinos e classes dos heróis",
   },
   {
     id: "farm",
     name: "Fazenda",
-    description: "Planta a comida que sustenta toda a tropa.",
+    description: "Planta a comida que enche o cofre e a barriga.",
     effect: "+40 Comida por turno a cada nível",
   },
   {
@@ -238,7 +269,7 @@ export const BUILDINGS: Array<{
     id: "housing",
     name: "Alojamento",
     description: "Beliches para todos. O urso dorme embaixo, por segurança.",
-    effect: "+8 vagas de ajudante por nível, e com o tempo mais heróis por luta",
+    effect: "Chama ajudantes novos e, com o tempo, mais heróis por luta",
   },
 ];
 
@@ -282,6 +313,9 @@ interface SplitRates {
   foodConsumption: number;
 }
 
+/** Quanto do bônus de uma terra chega à vila do jogador sem ninguém colhendo. */
+export const TERRA_SOZINHA = 0.15;
+
 /** Bônus por minuto dos territórios do jogador. Sem mapa no save, é zero. */
 function territoryRates(state: GameState): Resources {
   const total: Resources = { ...zero };
@@ -291,7 +325,9 @@ function territoryRates(state: GameState): Resources {
     total.madeira += territorio.bonus.madeira;
     total.comida += territorio.bonus.comida;
   }
-  return total;
+  // Sozinha, a terra dá só uma parte. O resto vem de quem vai lá colher (ajudantes.ts).
+  const parte = state.ajudantes ? TERRA_SOZINHA : 1;
+  return { patacas: total.patacas * parte, madeira: total.madeira * parte, comida: total.comida * parte };
 }
 
 function splitRates(state: GameState): SplitRates {
@@ -309,6 +345,7 @@ function splitRates(state: GameState): SplitRates {
     const fullRations = group.working + (group.standbyMode === "reserve" ? resting * 0.5 : resting);
     foodConsumption += item.foodPerAnimal * fullRations;
   }
+  if (state.ajudantes) foodConsumption += comidaDaVila(state);
 
   return {
     species,
@@ -321,6 +358,15 @@ function splitRates(state: GameState): SplitRates {
   };
 }
 
+/** Comida por minuto da ilha que a vila do jogador gasta: os seis heróis, os ajudantes e um lanche para cada terra. */
+export const COMILANCA = { herois: 4.8, folga: 0.4, trabalho: 0.8, terra: 0.5 } as const;
+function comidaDaVila(state: GameState): number {
+  const trabalham = AJUDANTE_IDS.filter((id) => state.ajudantes!.time[id].lugar !== null).length;
+  const terras = (state.world?.territorios ?? []).filter((t) => t.dono === "jogador" && !t.capital).length;
+  return COMILANCA.herois + trabalham * (COMILANCA.trabalho - COMILANCA.folga) + AJUDANTE_IDS.length * COMILANCA.folga + terras * COMILANCA.terra;
+}
+
+/** Prédios, terras e bocas para alimentar. O que os ajudantes trazem no fim do turno entra em `rendaDoTurno` (ajudantes.ts). */
 export function calculateRates(state: GameState): Rates {
   const split = splitRates(state);
   const rates: Resources = {
@@ -606,6 +652,35 @@ function parseFeitos(raw: unknown): Feitos | null {
   return { sonhos: contas(sonhos, SPECIES_IDS), duplas: contas(duplas, DUPLA_IDS) };
 }
 
+const LUGAR = /^(colher|cercar):[a-z0-9-]{1,24}$/;
+const lerLugar = (raw: unknown): LugarDeTrabalho | null =>
+  typeof raw === "string" && ((BUILDING_IDS as readonly string[]).includes(raw) || LUGAR.test(raw)) ? (raw as LugarDeTrabalho) : null;
+/** Número inteiro do save dentro dos limites. Estragado = o mínimo. */
+const contaAte = (raw: unknown, minimo: number, maximo: number) => (Number.isInteger(raw) ? Math.min(maximo, Math.max(minimo, raw as number)) : minimo);
+
+/** null = ausente ou estragado: comAjudantes refaz. Um pedaço estragado volta ao começo, e o resto fica. */
+function parseAjudantes(raw: unknown): Ajudantes | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { time, montes, cercas, preparo } = raw as Partial<Record<keyof Ajudantes, unknown>>;
+  if (!time || typeof time !== "object") return null;
+  const usados = new Set<string>();
+  const lidos = Object.fromEntries(AJUDANTE_IDS.map((id) => {
+    const a = ((time as Record<string, unknown>)[id] ?? {}) as Partial<AjudanteNaVila>;
+    const lugar = lerLugar(a.lugar);
+    const vale = lugar !== null && !usados.has(lugar); // cada lugar só cabe um
+    if (vale) usados.add(lugar);
+    return [id, { turnos: contaAte(a.turnos, 0, 9_999), lugar: vale ? lugar : null, extra: vale && a.extra === true, cansado: a.cansado === true, seguidos: contaAte(a.seguidos, 0, 99) }];
+  })) as Ajudantes["time"];
+  const contas = (de: unknown, serve: (k: string) => boolean, maximo: number) =>
+    Object.fromEntries(Object.entries(de && typeof de === "object" ? de : {}).slice(0, 120).filter(([k]) => serve(k)).map(([k, n]) => [k, contaAte(n, 0, maximo)]));
+  const p = (preparo ?? {}) as Partial<Ajudantes["preparo"]>;
+  const parte = (n: unknown) => (typeof n === "number" && n > 0 && n < 1 ? n : 0);
+  return {
+    time: lidos, montes: contas(montes, (k) => lerLugar(k) !== null, 3),
+    cercas: contas(cercas, (k) => /^[a-z0-9-]{1,24}$/.test(k), 9), preparo: { forca: parte(p.forca), vida: parte(p.vida) },
+  };
+}
+
 function parseTutorial(raw: unknown): Tutorial | null {
   if (!raw || typeof raw !== "object") return null;
   const { passo, revisao } = raw as Partial<Tutorial>;
@@ -660,6 +735,7 @@ export function parseGameState(raw: unknown): GameState | null {
   const tutorial = parseTutorial(state.tutorial);
   const herois = parseHerois(state.herois);
   const feitos = parseFeitos(state.feitos);
+  const ajudantes = parseAjudantes(state.ajudantes);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
   const { ultimaJogada, presenteEm } = state;
 
@@ -673,6 +749,7 @@ export function parseGameState(raw: unknown): GameState | null {
     buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
     ...(herois ? { herois } : {}),
     ...(feitos ? { feitos } : {}),
+    ...(ajudantes ? { ajudantes } : {}),
     lastTickAt: state.lastTickAt,
     ...(state.ritmo === "turnos" ? { ritmo: "turnos" as const } : {}),
     ...(typeof presenteEm === "string" && Number.isFinite(Date.parse(presenteEm)) ? { presenteEm } : {}),

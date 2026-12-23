@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { marchaDeQuemEstudou } from "./ai";
 import { BALANCE } from "./balance";
-import { troopSlots, type Tropa } from "./tropa";
 import { hasWorld, type GameWithWorld } from "./diplomacy";
-import { createInitialGameState, parseGameState, SPECIES_IDS, type GameState } from "./game";
+import { createInitialGameState, parseGameState, type GameState } from "./game";
 import { emDia, jogar, type Acao } from "./jogada";
 import {
-  diaDaIlha, placar, posicaoDoJogador, premioDaFesta, temporadaAcabou, temporadaDe, turnosQueFaltam, TURNOS_DA_TEMPORADA,
+  placar, posicaoDoJogador, premioDaFesta, temporadaAcabou, temporadaDe, turnosQueFaltam, TURNOS_DA_TEMPORADA,
 } from "./temporada";
-import { housing } from "./village";
+import { diaDaIlha } from "./turno";
 import { dayOrNight, getAi, JOGADOR, setPact, territoriesOf } from "./world";
 
 const T0 = new Date("2026-12-22T12:00:00Z");
@@ -119,13 +117,15 @@ describe("temporada seguinte", () => {
     expect(nova.world.reputacao[JOGADOR]).toBe(40); // base 60
     expect([nova.world.pactos, nova.world.marchas, nova.world.propostas]).toEqual([[], [], []]);
   });
-  test("a guarda das terras volta até encher as camas", () => {
-    const g = noFim(2);
-    for (const t of territoriesOf(g.world, JOGADOR)) t.guarnicao = { galinha: 6 };
-    const livres = housing(g).free;
-    const nova = fazer(g, { tipo: "novaTemporada" });
-    expect(nova.troops.galinha.count).toBe(g.troops.galinha.count + Math.min(12, livres));
-    expect(housing(nova).used).toBeLessThanOrEqual(housing(nova).total);
+  test("quem colhia numa terra do mapa velho volta para a folga, e quem estava num prédio continua lá", () => {
+    let g = noFim(2);
+    const minha = territoriesOf(g.world, JOGADOR)[0]!.id;
+    g.world.turno--;
+    g = fazer(g, { tipo: "mandarAjudante", ajudante: "castor", lugar: `colher:${minha}` });
+    g = fazer(g, { tipo: "mandarAjudante", ajudante: "capivara", lugar: "farm" });
+    g.world.turno++;
+    const { time } = fazer(g, { tipo: "novaTemporada" }).ajudantes!;
+    expect([time.castor.lugar, time.capivara.lugar]).toEqual([null, "farm"]);
   });
   test("as terras ficam mais difíceis, mas a vizinha continua ao alcance de uma marcha", () => {
     const nova = fazer(noFim(), { tipo: "novaTemporada" });
@@ -150,17 +150,4 @@ test("save antigo de 12 terras e muitos turnos abre na festa e recebe o mapa gra
   expect(temporadaDe(aberto.world).numero).toBe(1);
   const nova = fazer(aberto, { tipo: "novaTemporada" });
   expect(nova.world.territorios.filter((t) => !t.capital)).toHaveLength(BALANCE.mundo.mapa.territorios);
-});
-
-test("da segunda temporada em diante o rival escolhe quem bate no bicho preferido do jogador", () => {
-  const g = vila(); // o que mais pesa na vila nova é a Galinha
-  g.troops.javali.count = 12;
-  const prontos: Tropa = { galinha: 9, ovelha: 9, coruja: 9, javali: 3, lobo: 3, urso: 3 };
-  const caca = SPECIES_IDS.find((id) => BALANCE.especies[id].fregues === "javali")!;
-  const antes = marchaDeQuemEstudou(g, prontos, 400);
-  g.world.temporada = { numero: 2, vitorias: 0, derrotas: 0 };
-  const depois = marchaDeQuemEstudou(g, prontos, 400);
-  expect(depois[caca]!).toBeGreaterThan(antes[caca]!);
-  for (const id of SPECIES_IDS) expect(depois[id] ?? 0).toBeLessThanOrEqual(prontos[id]!);
-  expect(troopSlots(marchaDeQuemEstudou(g, { coruja: 99, urso: 99 }, Infinity))).toBeLessThanOrEqual(BALANCE.ia.vagasDaMarcha);
 });

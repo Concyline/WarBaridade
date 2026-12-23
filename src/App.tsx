@@ -4,6 +4,7 @@ import { parseGameState, type GameState } from "./core/game.ts";
 import { AuthScreen } from "./ui/Entrada.tsx";
 import { Jogo } from "./ui/Jogo.tsx";
 import { RetratoDoBicho } from "./ui/RetratoDoBicho.tsx";
+import { Trilha } from "./ui/Trilha.tsx";
 import { MenuInicial } from "./ui/MenuInicial.tsx";
 import { api, ApiError, type GameResponse, type PublicUser } from "./ui/servico.ts";
 
@@ -111,5 +112,5 @@ export default function App() {
   if (noMenu) {
     return <MenuInicial vila={null} logado={false} onJogar={() => setNoMenu(false)} onSair={() => undefined} />;
   }
-  return <AuthScreen onAuthenticated={entrar} />;
+  return <><Trilha id="tema" /><AuthScreen onAuthenticated={entrar} /></>;
 }

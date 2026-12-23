@@ -14,6 +14,7 @@ import { Janela, type Janelas, type Lado } from "./Janela";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, formatNumber, PERSONALIDADES, RELACOES } from "./textos";
 import type { Jogo } from "./useJogo";
+import { figuraDoChefe } from "../canvas/sprites";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./jogo.css";
 
@@ -38,8 +39,11 @@ export function TelaDiplomacia({ jogo, jogada, avisos, janela, abrir }: Janelas 
   const falar: Jogada = async (acao) => {
     const r = await jogada(acao);
     if (r?.ok) {
-      if (acao.tipo === "trair") audio.efeito("traicao");
-      else if (ACORDOS.includes(acao.tipo)) audio.efeito("acordo");
+      const toque = acao.tipo === "trair" ? "traicao" : ACORDOS.includes(acao.tipo) && !(acao.tipo === "responder" && !acao.aceita) ? "acordo" : null;
+      if (toque) {
+        audio.efeito(toque);
+        audio.toque(toque);
+      }
       else audio.efeito("aviso");
     }
     return r;
@@ -59,7 +63,7 @@ export function TelaDiplomacia({ jogo, jogada, avisos, janela, abrir }: Janelas 
             return (
               <button key={c.ia} type="button" className="wb-convidado" aria-pressed={janela?.tipo === "chefe" && janela.id === c.ia} style={{ "--dono": ia.cor } as React.CSSProperties} onClick={() => abrir({ tipo: "chefe", id: c.ia })}>
                 {quer && <span className="wb-quer">Quer falar!</span>}
-                <RetratoDoBicho id={ia.especieFavorita} altura={150} pose={poseDoChefe(c)} />
+                <RetratoDoBicho id={figuraDoChefe(ia)} altura={150} pose={poseDoChefe(c)} />
                 <strong>{ia.chefe}</strong>
                 <small>{ia.vila}</small>
                 <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span>
@@ -178,7 +182,7 @@ function Contato({ mundo, contato: c, lado, ocupado, falar, onFechar }: {
     <Janela
       titulo={ia.chefe}
       sub={<>{ia.vila}, {PERSONALIDADES[ia.personalidade].toLowerCase()} <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span></>}
-      figura={<RetratoDoBicho id={ia.especieFavorita} altura={122} pose={poseDoChefe(c)} />}
+      figura={<RetratoDoBicho id={figuraDoChefe(ia)} altura={122} pose={poseDoChefe(c)} />}
       lado={lado}
       onFechar={onFechar}
     >

@@ -1,13 +1,14 @@
 /**
  * Temporada: 7 dias da ilha, 6 turnos por dia. No fim, festa, prêmio e um mapa novo.
- * A vila, a tropa, o nome e os vizinhos continuam os mesmos (GDD §6.6: o mundo não termina).
+ * A vila, os ajudantes, o nome e os vizinhos continuam os mesmos (GDD §6.6: o mundo não termina).
  *
  * `world.turno` conta os turnos da temporada. O número dela e a conta das lutas moram em `world.temporada`;
  * ausente (save antigo) = primeira temporada, sem luta contada.
  *
  * Ordem de imports: ai < temporada < jogada.
  */
-import { callGuard, createWorld, devolverProposta } from "./ai";
+import { voltarDeOndeNaoExiste } from "./ajudantes";
+import { createWorld, devolverProposta } from "./ai";
 import { BALANCE } from "./balance";
 import { copiar, fullStrength, hash, mandarParaCasa, somar, type GameWithWorld } from "./diplomacy";
 import type { Resources } from "./game";
@@ -17,10 +18,6 @@ import { JOGADOR, territoriesOf, type PlayerId, type Temporada, type WorldState 
 export const TURNOS_DA_TEMPORADA = BALANCE.temporada.dias * BALANCE.mundo.turnosPorDia;
 
 export const temporadaDe = (w: WorldState): Temporada => w.temporada ?? { numero: 1, vitorias: 0, derrotas: 0 };
-
-/** Dia da ilha, de 1 a `BALANCE.temporada.dias`. */
-export const diaDaIlha = (w: WorldState): number =>
-  Math.min(BALANCE.temporada.dias, Math.floor(w.turno / BALANCE.mundo.turnosPorDia) + 1);
 
 export const turnosQueFaltam = (w: WorldState): number => Math.max(0, TURNOS_DA_TEMPORADA - w.turno);
 
@@ -60,14 +57,13 @@ export function contarLutas<T extends GameWithWorld>(g: T, vitorias: number, der
 
 /**
  * Entrega o prêmio e começa a temporada seguinte: mapa novo, acordos e guerras zerados. A vila do jogador e as dos
- * rivais ficam como estão. A guarda das terras volta até encher as camas. Chame só depois de temporadaAcabou.
+ * rivais ficam como estão. Quem colhia no mapa velho volta para a folga. Chame só depois de temporadaAcabou.
  */
 export function proximaTemporada(state: GameWithWorld): GameWithWorld {
   const premio = premioDaFesta(state);
-  let g = copiar(state);
+  const g = copiar(state);
   for (const m of [...g.world.marchas]) mandarParaCasa(g.world, m.id, m.tropa);
   for (const p of [...g.world.propostas]) devolverProposta(g.world, p);
-  for (const t of territoriesOf(g.world, JOGADOR)) g = callGuard(g, t.id).state;
 
   const velho = g.world;
   const numero = temporadaDe(velho).numero + 1;
@@ -87,5 +83,5 @@ export function proximaTemporada(state: GameWithWorld): GameWithWorld {
 
   // O relatório fala de uma terra que não existe mais, e na festa todo mundo descansou.
   const { ultimoDesfecho: _, ...vila } = g;
-  return { ...vila, resources: somar(vila.resources, premio), world };
+  return voltarDeOndeNaoExiste({ ...vila, resources: somar(vila.resources, premio), world });
 }

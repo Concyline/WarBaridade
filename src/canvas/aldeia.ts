@@ -1,20 +1,22 @@
 /**
- * Cena da aldeia: prédios que crescem com o nível, obra com andaime e barra, os heróis na praça
- * e os ajudantes no prédio deles, trabalhando ou descansando. Só lê o GameState.
+ * Cena da aldeia: prédios que crescem com o nível, obra com andaime e barra, os heróis na praça, cada ajudante no
+ * lugar para onde foi mandado e os montes esperando onde ninguém trabalhou. Só lê o GameState.
  *
  *   const cena = criarCenaAldeia(canvas, state, { aoTocarPredio: (id) => abrirPredio(id) });
- *   cena.atualizar(novoState);   // toda vez que o state mudar; ela percebe obra e treino prontos
+ *   cena.atualizar(novoState);   // toda vez que o state mudar; ela percebe obra pronta, colheita e gente nova
  */
-import { calculateRates, BUILDING_IDS, BUILDINGS, getQueues, SPECIES_IDS, type BuildingId, type GameState, type SpeciesId } from "../core/game";
+import { AJUDANTES, ajudantesDe, comFome, moradoresDaVila, montesEm, podeHoraExtra, previsao, quemEstaEm } from "../core/ajudantes";
+import { BUILDING_IDS, BUILDINGS, getQueues, SPECIES_IDS, type AjudanteId, type BuildingId, type GameState, type Resources, type SpeciesId } from "../core/game";
 import { HEROIS } from "../core/herois";
 import { comHerois, nivelDoHeroi } from "../core/base";
 import { jobProgress, villageOverview } from "../core/village";
 import { dayOrNight } from "../core/world";
 import type { DiaOuNoite } from "../core/tropa";
 import { audio } from "../audio/audio";
-import { CARGA, desenharAjudante, PREDIO_DO_AJUDANTE } from "./ajudante";
 import { balancar, festejar, respirar } from "./animacao";
 import { acaso, barra, criarCache, elipse, estrela, letreiro, plaquinha } from "./desenho";
+import { desenharMovimento, duraMovimento, quadroEm, type Movendo } from "./movimentos";
+import { montinho } from "./montes";
 import { criarPalco, type Tique } from "./palco";
 import {
   barrilzinho, carvalho, cerca, clareira, estradas, feno, florzinha, mata, moitaRica, nuvemRica, pinceladas, pinheiro, poco, rocha, serra, sombra,
@@ -96,35 +98,53 @@ const lotesDe = (w: number, h: number): Lotes => LOTES[formatoDe(w, h)];
 /** Até onde o andaime sobe em cada prédio, em partes do desenho. */
 const ALTURA_DO_ANDAIME: Record<BuildingId, number> = { commandCenter: 0.95, mint: 0.9, farm: 0.8, sawmill: 0.68, barracks: 0.68, housing: 0.68 };
 
-interface Morador { especie: SpeciesId; tipo: "trabalha" | "descansa" }
+export interface Morador {
+  id: AjudanteId;
+  faz: "trabalha" | "folga" | "cansado";
+  /** Onde aparece: no prédio em que trabalha, ou no Alojamento. */
+  predio: BuildingId;
+  extra: boolean;
+}
 
-/** Quem aparece: alguns de cada bicho trabalhando e poucos cochilando. O resto conta nos números das janelas, não no desenho. */
+/** Os ajudantes que estão na vila agora. Quem foi colher ou cercar uma terra aparece no mapa. */
 export function moradores(state: GameState): Morador[] {
-  const { trabalhandoPorEspecie, cochilandoPorEspecie, cochilando } = VISUAL.aldeia;
-  const varios = (especie: SpeciesId, n: number, tipo: Morador["tipo"]) => Array.from({ length: Math.max(0, n) }, () => ({ especie, tipo }));
-  return [
-    ...SPECIES_IDS.flatMap((id) => varios(id, Math.min(trabalhandoPorEspecie, state.troops[id].working), "trabalha")),
-    ...SPECIES_IDS.flatMap((id) => varios(id, Math.min(cochilandoPorEspecie, state.troops[id].count - state.troops[id].working), "descansa")).slice(0, cochilando),
-  ];
+  const { time } = ajudantesDe(state);
+  return moradoresDaVila(state).flatMap((id): Morador[] => {
+    const { lugar, cansado, extra } = time[id];
+    if (lugar === null) return [{ id, faz: cansado ? "cansado" : "folga", predio: "housing", extra: false }];
+    return lugar in state.buildings ? [{ id, faz: "trabalha", predio: lugar as BuildingId, extra }] : [];
+  });
 }
 
 /** Os prédios que já dá para evoluir agora: ganham a seta verde. */
 export const prontosParaEvoluir = (state: GameState): Set<string> =>
   new Set(villageOverview(state).buildings.filter((b) => b.blocked === null).map((b) => b.id));
 
-export interface Mudancas { prontos: BuildingId[]; chegou: SpeciesId[] }
+export interface Mudancas {
+  prontos: BuildingId[];
+  /** Ajudantes que o Alojamento acabou de chamar. */
+  chegou: AjudanteId[];
+  /** O que cada um trouxe no turno que passou. `recursos` null = se enrolou na hora extra. */
+  colheita: Array<{ id: AjudanteId; predio: BuildingId; recursos: Resources | null }>;
+}
 
 /** O que mudou de um state para o outro, para festejar na tela. */
 export function mudancas(antes: GameState, depois: GameState): Mudancas {
-  const treinando = new Set(getQueues(antes).train.map((j) => j.species));
+  const moravam = new Set(moradoresDaVila(antes));
+  const passou = (depois.world?.turno ?? 0) > (antes.world?.turno ?? 0);
+  const parte = comFome(antes) ? 0.5 : 1;
   return {
     prontos: BUILDING_IDS.filter((id) => depois.buildings[id] > antes.buildings[id]),
-    // Só festeja treino: bicho capturado chega pela tela de batalha.
-    chegou: SPECIES_IDS.filter((id) => depois.troops[id].count > antes.troops[id].count && treinando.has(id)),
+    chegou: moradoresDaVila(depois).filter((id) => !moravam.has(id)),
+    colheita: passou ? moradores(antes).filter((m) => m.faz === "trabalha" && podeHoraExtra(m.predio)).map(({ id, predio, extra }) => {
+      const { patacas, madeira, comida } = previsao(antes, id, predio, extra).recursos;
+      const enrolou = ajudantesDe(depois).time[id].cansado;
+      return { id, predio, recursos: enrolou ? null : { patacas: Math.round(patacas * parte), madeira: Math.round(madeira * parte), comida: Math.round(comida * parte) } };
+    }) : [],
   };
 }
 
-const AJUDANTE = "Ver ajudantes";
+const AJUDANTE = "Escolher onde ele trabalha";
 
 const nomeDo = (id: BuildingId) => BUILDINGS.find((b) => b.id === id)!.name;
 
@@ -191,7 +211,7 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   const fundo = criarCache();
   let state = inicial;
   let gente = moradores(inicial);
-  let fome = calculateRates(inicial).hunger;
+  let fome = comFome(inicial);
   let escolhido: SpeciesId | BuildingId | null = null;
   /** O `id` do lugar embaixo do mouse. */
   let emCima: string | null = null;
@@ -199,12 +219,14 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   const alegrias = new Map<SpeciesId, number>();
   let podeEvoluir = prontosParaEvoluir(inicial);
   let festas: Array<{ predio: BuildingId; t: number }> = [];
+  /** A colheita do turno subindo de cada prédio. */
+  let subindo: Array<{ predio: BuildingId; textos: Array<readonly [string, string]>; t: number }> = [];
   let alvos: Array<Lugar & { tocar(): void }> = [];
 
   const unidadeDe = (w: number, h: number, emPe: boolean) => (emPe ? Math.min(w / 2.75, h * 0.19) : Math.min(w / 4.7, h * 0.37));
 
   function atualizar(novo: GameState): void {
-    const { prontos, chegou } = mudancas(state, novo);
+    const { prontos, chegou, colheita } = mudancas(state, novo);
     const antes = comHerois(state).herois;
     const depois = comHerois(novo).herois;
     for (const id of SPECIES_IDS) if (nivelDoHeroi(depois[id]) > nivelDoHeroi(antes[id]) || depois[id].classe !== antes[id].classe) alegrias.set(id, 1_300);
@@ -212,11 +234,19 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     state = novo;
     gente = moradores(novo);
     podeEvoluir = prontosParaEvoluir(novo);
-    fome = calculateRates(novo).hunger;
+    fome = comFome(novo);
     if (obrasNovas) audio.efeito("construcao");
     if (chegou.length) audio.efeito("treinoPronto");
-    if (prontos.length) audio.efeito("obraPronta");
+    if (prontos.length) {
+      audio.efeito("obraPronta");
+      audio.toque("obra");
+    }
     festas.push(...prontos.map((predio) => ({ predio, t: 0 })));
+    subindo = colheita.map(({ id, predio, recursos: q }, i) => ({
+      predio, t: -i * 180,
+      textos: q === null ? [[`${AJUDANTES[id].nome} se enrolou!`, "#ffb09a"]]
+        : ([["patacas", "#ffe27a"], ["madeira", "#ffd0a0"], ["comida", "#ffc48f"]] as const).filter(([r]) => q[r] > 0).map(([r, cor]) => [`+${q[r].toLocaleString("pt-BR")} ${r}`, cor] as const),
+    }));
   }
 
   function pintarFundo(g: CanvasRenderingContext2D, w: number, h: number, noite: boolean, emPe: boolean): void {
@@ -448,49 +478,63 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
           }
         },
       });
+      const montes = podeHoraExtra(id) ? montesEm(state, id) : 0;
+      if (montes > 0) itens.push({ y: y + 6, pintar: () => montinho(ctx, id, x + larg * 0.43, y + larg * 0.05, larg / 150, montes) });
+      const aqui = quemEstaEm(state, id);
       alvos.push({ x: x - larg / 2, y: y - alt, w: larg, h: alt + 20, id,
         nome: `${nomeDo(id)}, nível ${nivel}`,
-        dica: obras.some((j) => j.building === id) ? "Em obra" : podeEvoluir.has(id) ? "Já dá para evoluir" : "Abrir",
+        dica: [
+          obras.some((j) => j.building === id) ? "Em obra" : podeEvoluir.has(id) ? "Já dá para evoluir" : "",
+          aqui ? `${AJUDANTES[aqui].nome} trabalha aqui` : montes > 1 ? `${montes} montes esperando ajudante` : "",
+        ].filter(Boolean).join(". ") || "Abrir",
         tocar: () => o.aoTocarPredio?.(id),
       });
     }
 
     const placasDosHerois: Array<() => void> = [];
-    const noPosto = new Map<BuildingId, number>();
+    let folgados = 0;
+    const deFolga = gente.filter((m) => m.faz === "folga").length;
+    const primeiroDeFolga = gente.find((m) => m.faz === "folga")?.id;
     gente.forEach((m, i) => {
-      const casa: BuildingId = m.tipo === "descansa" ? "housing" : PREDIO_DO_AJUDANTE[m.especie];
-      const n = noPosto.get(casa) ?? 0;
-      noPosto.set(casa, n + 1);
-      const [lx, ly, tam] = lotes[casa];
+      const [lx, ly, tam] = lotes[m.predio];
       const raio = unidade * tam * 0.5;
-      const altura = Math.max(24, unidade * 0.21);
-      const t2 = q.calmo ? 0 : q.t;
-      let [x, y, passo, virado] = [0, 0, 0, false];
-      if (m.tipo === "descansa") {
-        x = lx * w + raio * 0.58 + (n % 2) * altura * 1.2;
-        y = ly * h - altura * 0.3 + Math.floor(n / 2) * altura * 0.72;
-      } else { // vai e volta na frente do prédio dele
-        const fase = (t2 / (5_200 + (i % 4) * 900) + acaso(i + 3)) % 1;
-        const vai = fase < 0.5 ? fase * 2 : 2 - fase * 2;
-        const largo = (emPe ? 0.62 : 0.8) * raio;
+      const altura = Math.max(emPe ? 46 : 38, unidade * 0.32) * (SPRITES[m.id].tamanho / 74);
+      const t2 = (q.calmo ? 0 : q.t) + i * 1_370;
+      let [x, y, virado] = [0, 0, false];
+      let faz: Movendo = "parado";
+      if (m.faz === "trabalha") { // três serviços e uma volta: vai trabalhando ao longo do prédio
+        const fase = q.calmo ? 0.5 : (t2 / 9_600) % 1;
+        const largo = raio * (emPe ? 0.5 : 0.62);
+        const vai = fase < 0.6 ? Math.min(1, Math.floor(fase / 0.2) * 0.5 + Math.min(0.5, Math.max(0, (fase % 0.2) - 0.14) / 0.06 * 0.5)) : 1 - (fase - 0.6) / 0.4;
+        const batendo = fase < 0.6 && fase % 0.2 < 0.14;
         x = lx * w - largo + vai * largo * 2;
-        y = ly * h + altura * (0.85 + (n % 3) * 0.3);
-        virado = fase >= 0.5;
-        passo = q.calmo ? 0 : t2 / 95 + i;
+        y = ly * h + 3;
+        virado = fase >= 0.6;
+        faz = q.calmo ? "parado" : batendo ? "bater" : "andar";
+      } else { // de folga, na grama do lado do Alojamento: três à esquerda, onde não há herói nem botão, e o resto na frente
+        const n = folgados++;
+        if (emPe) [x, y] = [lx * w + ((n % 3) - 1) * altura * 1.02, ly * h + altura * (0.62 + Math.floor(n / 3) * 0.7)];
+        else if (n < 3) [x, y] = [lx * w - raio * 1.08 - n * altura * 0.92, Math.min(ly * h, h * 0.835 + (h < 540 ? h * 0.05 : 0))];
+        else [x, y] = [lx * w + raio * 0.8 + (n - 3) * altura * 0.9, h * 0.97];
+        faz = m.faz === "cansado" ? "tonto" : "parado";
       }
-      const dormindo = m.tipo === "descansa";
+      if (fome) faz = "tonto"; // com fome, senta e reclama
+      // O golpe para um instante entre um e outro.
+      const quadro = quadroEm(m.id, faz, faz === "bater" ? t2 % (duraMovimento(m.id, "bater") + 160) : t2);
       itens.push({
         y,
         pintar: () => {
-          sombra(ctx, x, y, altura * 0.3, altura * 0.08, 0.3);
-          // Com fome ninguém carrega nada: deita e reclama.
-          desenharAjudante(ctx, m.especie, x, y, altura, { passo, virado, dormindo: dormindo || fome, carga: virado ? null : CARGA[casa] ?? null, t: t2 });
-          if (dormindo) letreiro(ctx, "z", x + altura * (0.5 + Math.sin(t2 / 600 + i) * 0.08), y - altura * (0.65 + ((t2 / 2_400 + i * 0.3) % 1) * 0.3), Math.max(11, altura * 0.36), "#fff6df");
+          sombra(ctx, x, y, altura * 0.34, altura * 0.09, 0.3);
+          desenharMovimento(ctx, m.id, faz, quadro, x, y, altura, { virado, densidade: q.densidade });
+          const letra = Math.max(12, altura * 0.24);
+          if (m.faz === "cansado") letreiro(ctx, "z", x + altura * (0.36 + Math.sin(t2 / 600) * 0.06), y - altura * (0.8 + ((t2 / 2_400) % 1) * 0.3), letra * 1.2, "#fff6df");
+          else if (m.id === primeiroDeFolga && !o.semPlacas) letreiro(ctx, deFolga > 1 ? `${deFolga} de folga` : "de folga", x, y - altura * 1.06 - Math.abs(Math.sin(t2 / 480)) * 4, letra, "#ffe27a");
+          else if (m.extra) letreiro(ctx, "hora extra!", x, y - altura * 1.06, letra, "#ffd0a0");
         },
       });
       // Tocar no ajudante abre o prédio em que ele está.
-      const predio = alvos.find((a) => a.id === casa)!;
-      alvos.push({ ...predio, x: x - Math.max(22, altura * 0.5), y: y - Math.max(44, altura), w: Math.max(44, altura), h: Math.max(44, altura), dica: AJUDANTE });
+      const predio = alvos.find((a) => a.id === m.predio)!;
+      alvos.push({ ...predio, nome: AJUDANTES[m.id].nome, x: x - Math.max(22, altura * 0.5), y: y - Math.max(44, altura), w: Math.max(44, altura), h: Math.max(44, altura), dica: AJUDANTE });
     });
 
     if (o.aoTocarHeroi) {
@@ -594,7 +638,17 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
       ctx.globalAlpha = 1;
     }
     festas = festas.filter((f) => f.t < 1_700);
-    if (fome) letreiro(ctx, "A tropa está com fome!", w / 2, h * 0.24, Math.min(24, w / 16), "#ffb09a");
+    for (const c of subindo) {
+      c.t += q.dt;
+      if (c.t < 0) continue;
+      const [lx, ly] = lotes[c.predio];
+      const k = c.t / 2_200;
+      ctx.globalAlpha = Math.max(0, 1 - k ** 3);
+      c.textos.forEach(([texto, cor], i) => letreiro(ctx, texto, lx * w, ly * h - unidade * (0.42 + (q.calmo ? 0.2 : k * 0.34)) - i * letra * 1.7, letra * 1.55, cor));
+      ctx.globalAlpha = 1;
+    }
+    subindo = subindo.filter((c) => c.t < 2_200);
+    if (fome) letreiro(ctx, "A vila está com fome!", w / 2, h * 0.24, Math.min(24, w / 16), "#ffb09a");
   }
 
   /** O que foi desenhado por último está na frente: procura de trás para a frente da lista. */

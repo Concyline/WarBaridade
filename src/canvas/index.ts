@@ -17,10 +17,9 @@
  */
 export { corDoDono, criarCenaMapa, type CenaMapa, type FolgaDaTela, type OpcoesCenaMapa } from "./mapa";
 export { casaNoPonto, CENARIO } from "./campo";
-export { criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
+export { corpoDe, criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
 export { criarCenaDoResultado, type NaFoto } from "./resultado";
 export { carregarMovimentos } from "./movimentos";
-export { CARGA, desenharAjudante, PREDIO_DO_AJUDANTE, type Carga } from "./ajudante";
 export { criarCenaAldeia, LOTES, type CenaAldeia, type Lugar, type OpcoesCenaAldeia } from "./aldeia";
 export { carregarSprites, desenharBicho, SPRITES, type QuadroId, type SpriteConfig } from "./sprites";
 export { formatoDe, type Formato } from "./vista";

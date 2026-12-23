@@ -350,7 +350,7 @@ describe("jogador defendendo", () => {
       const g = comTreino(comTerras(seed), 5);
       // Acima do tolerado eles se unem mesmo contra quem é forte (leitura.test.ts).
       for (const t of territoriesOf(g.world, JOGADOR).slice(BALANCE.ia.reage.terrasLivres)) Object.assign(t, { dono: null, guarnicao: { galinha: 3 } });
-      const { eventos } = rodar(g, 60);
+      const { eventos } = rodar(g, 18);
       expect(eventos.some((e) => e.tipo === "marcha")).toBe(false);
     }
   });

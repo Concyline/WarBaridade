@@ -11,6 +11,10 @@ import { applyProduction, getQueues, type GameState } from "./game";
 
 export const TURNO_MS = BALANCE.mundo.turnoMin * 60_000;
 
+/** Dia da ilha, de 1 a `BALANCE.temporada.dias`. */
+export const diaDaIlha = (w: { turno: number }): number =>
+  Math.min(BALANCE.temporada.dias, Math.floor(w.turno / BALANCE.mundo.turnosPorDia) + 1);
+
 /** Que horas são na ilha. Data estragada no save vira a hora zero, e o jogo segue dali. */
 export function relogio(state: GameState): Date {
   const hora = Date.parse(state.lastTickAt);

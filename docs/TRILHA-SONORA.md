@@ -1,7 +1,7 @@
 # WarBaridade — Trilha sonora
 
 > **Conceito: "Ópera de Brinquedo".** Abertura de ópera épica, com coro, soprano e tímpanos, no espírito da abertura de *Baldur's Gate 3*. Só que quem canta é um coral de bichos, a orquestra é de brinquedo e a guerra é de mentirinha.
-> **v1.0 — conceito e maquete aprovados em 22/12/2026.** O clima, as melodias, os andamentos e os motivos da maquete são a referência oficial. Continuam abertos o caminho de produção das faixas finais e as perguntas de §12.
+> **v1.0 — conceito e maquete aprovados em 22/12/2026.** O clima, as melodias, os andamentos e os motivos da maquete são a referência oficial. **No jogo desde 22/12/2026** (`src/audio/musica.ts`, `instrumentos.ts` e `src/ui/Trilha.tsx`). Continuam abertos o caminho de produção das faixas finais e as perguntas de §12.
 > Maquete para ouvir agora: abra [`trilha-maquete.html`](trilha-maquete.html) no navegador (duplo clique).
 
 ## 1. A ideia em uma frase

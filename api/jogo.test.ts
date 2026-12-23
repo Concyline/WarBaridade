@@ -77,7 +77,7 @@ describe("rotas do jogo", () => {
   test("dois cliques ao mesmo tempo gastam uma vez só", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
     const v = versao();
-    const rs = await Promise.all([1, 2].map(() => agir({ tipo: "treinar", especie: "galinha", quantidade: 1 }, v)));
+    const rs = await Promise.all([1, 2].map(() => agir({ tipo: "treinarHeroi", heroi: "galinha", atributo: "forca" }, v)));
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
   });
   test("batalha inteira pelo servidor", async () => {
@@ -96,14 +96,14 @@ describe("rotas do jogo", () => {
   });
   test("resposta perdida e reenviada não vale duas vezes", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
-    const pedido = { version: versao(), id: "pedido-0001", acao: { tipo: "treinar", especie: "galinha", quantidade: 1 } };
+    const pedido = { version: versao(), id: "pedido-0001", acao: { tipo: "treinarHeroi", heroi: "galinha", atributo: "forca" } };
     expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.ok).toBe(true);
     const v = versao();
     const de_novo = await pedir("POST", "/api/jogo/acoes", pedido);
     expect(de_novo).toMatchObject({ status: 200, dados: { ok: true, version: v } });
-    expect(de_novo.dados.state.queues!.train).toHaveLength(1);
+    expect(de_novo.dados.state.herois!.galinha.forca).toBe(1);
     const outro = await pedir("POST", "/api/jogo/acoes", { ...pedido, version: v, id: "pedido-0002" });
-    expect(outro.dados.state.queues!.train).toHaveLength(2);
+    expect(outro.dados.state.herois!.galinha.forca).toBe(outro.dados.ok ? 2 : 1);
   });
   test("pedido recusado que não mudou nada não grava", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });

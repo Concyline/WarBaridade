@@ -19,13 +19,14 @@ import { bandeirinha, carrossel, DERROTA, galo, nuvemDeSaida } from "./derrota";
 import { letreiro } from "./desenho";
 import {
   ALTURA, alturaDaBatida, avancoDoGolpe, cabecaDoTonto, carregarMovimentos, contatoMs, desenharMovimento, distanciaDoGolpe, duraMovimento,
-  meioCorpo, quadroEm, type Movendo,
+  meioCorpo, quadroEm, type Lutador, type Movendo,
 } from "./movimentos";
 import { criarPalco, type Tique } from "./palco";
 import { sombra } from "./pintura";
 import { carregarSprites, desenharBicho, type QuadroId } from "./sprites";
 import type { Ponto } from "./vista";
 import { VISUAL } from "./visual";
+import { eVilao, VILOES } from "../core/viloes";
 
 const { largura: W, altura: H } = CENARIO;
 
@@ -63,12 +64,17 @@ export interface OpcoesDaCena {
 const NOME_DA_PAUSA: Record<Pausa | "mel", string> = { tonto: "tonto!", sono: "zzz…", medo: "socorro!", mel: "mel!" };
 const PERDEU_A_VEZ: Record<Pausa | "mel", string> = { tonto: "perdeu a vez: tonto", sono: "cochilou…", medo: "em pânico!", mel: "parou para comer mel" };
 const NOME_DO_MOTIVO: Partial<Record<MotivoDoGolpe, string>> = {
-  dupla: "em dupla", fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata",
+  dupla: "em dupla", fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata", desanimo: "sem coragem",
+  fila: "em bando", recado: "marcado pelo pombo", mauOlhado: "mau-olhado", escudo: "no escudão", casco: "no casco", bicada: "bicada de volta",
+  bola: "atropelado", rapina: "rapina", lingua: "linguada",
 };
 /** Golpe que treme a tela e mostra o número grande. */
 const PANCADA = 30;
 /** Quanto demora andar uma casa. */
 const PASSO_MS = 350;
+
+/** O corpo de cada peça: herói do lado do jogador, vilão ou servo do lado de lá. */
+export const corpoDe = (p: Pick<Peca, "especie" | "corpo">): Lutador => p.corpo ?? p.especie;
 
 /** O que a tela sabe de cada peça. A luta já está um lance à frente da animação. */
 interface Boneco {
@@ -81,6 +87,8 @@ interface Boneco {
   partiu: number;
   viagem: number;
   voa: boolean;
+  /** Some no chão e sai do outro lado (toupeira) ou vai rolando (tatu). */
+  vai: "cavando" | "rolando" | null;
   faz: Movendo;
   desde: number;
   virado: boolean;
@@ -92,6 +100,9 @@ interface Boneco {
   pausa: Pausa | null;
   casulo: boolean;
   uivo: boolean;
+  marcado: boolean;
+  /** O vilão está preparando a habilidade. */
+  avisou: boolean;
   alvo: string | null;
   /** Quanto o golpe leva o corpo até o alvo. */
   investe: Ponto;
@@ -104,8 +115,8 @@ const RESERVA: Partial<Record<Movendo, QuadroId>> = {
   andar: "correndo", chega: "correndo", bater: "golpe", poder: "poder", guarda: "defesa", defesa: "defesa", apanhar: "defesa", cair: "tonto", tonto: "tonto", festa: "festa",
 };
 export function pintarHeroi(
-  g: CanvasRenderingContext2D, id: Peca["especie"], faz: Movendo, quadro: number, x: number, y: number, altura: number,
-  o: { virado?: boolean; alfa?: number; clarao?: number; densidade?: number } = {},
+  g: CanvasRenderingContext2D, id: Lutador, faz: Movendo, quadro: number, x: number, y: number, altura: number,
+  o: { virado?: boolean; alfa?: number; clarao?: number; densidade?: number; giro?: number } = {},
 ): void {
   if (desenharMovimento(g, id, faz, quadro, x, y, altura, o)) return;
   desenharBicho(g, id, RESERVA[faz] ?? "parado", x, y, { altura, densidade: o.densidade ?? 1, virado: o.virado, alfa: o.alfa });
@@ -119,7 +130,9 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   let mel: number[] = [];
   let textos: Texto[] = [];
   let estouros: Array<{ x: number; y: number; desde: number; tamanho: number }> = [];
-  let flechas: Array<{ de: Ponto; ate: Ponto; desde: number; dura: number }> = [];
+  let flechas: Array<{ de: Ponto; ate: Ponto; desde: number; dura: number; leva: "flecha" | "pedra" | "frasco" }> = [];
+  /** A língua do tamanduá, esticada até quem ela pegou. */
+  let lingua: { de: string; ate: string; desde: number } | null = null;
   let faixa: { texto: string; desde: number; cor: string } | null = null;
   let area: { casas: readonly number[]; desde: number } | null = null;
   let vez: string | null = null;
@@ -134,6 +147,9 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   let fila: EventoDoTabuleiro[] = [];
   let livreEm = 0;
   let agenda: Array<{ em: number; fazer(): void }> = [];
+  /** Quem acabou de soltar a bola de casco ou a língua: o próximo evento é dela. */
+  let rolando: string | null = null;
+  let puxando: string | null = null;
   let avisar: (() => void) | null = null;
   let mexeu = -Infinity;
 
@@ -147,23 +163,24 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     terra = luta.terra;
     arrumando = novo;
     mel = [...luta.mel];
-    void carregarMovimentos(luta.pecas.map((p) => p.especie));
-    bonecos = new Map(luta.pecas.map((p): [string, Boneco] => {
-      const { x, y } = lugar(p.casa);
-      const antes = bonecos.get(p.id);
-      return [p.id, {
-        peca: p, x, y, de: { x, y }, caminho: [], partiu: 0, viagem: 0, voa: false,
-        faz: "parado", desde: antes?.desde ?? relogio - p.casa * 97, virado: p.time === "inimigo", vida: p.vida, caiu: null, sumiu: p.vida <= 0,
-        pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, alvo: null, investe: { x: 0, y: 0 },
-      }];
-    }));
+    void carregarMovimentos(luta.pecas.map(corpoDe));
+    bonecos = new Map(luta.pecas.map((p) => [p.id, novoBoneco(p, bonecos.get(p.id)?.desde)]));
+  }
+
+  function novoBoneco(p: Peca, desde = relogio - p.casa * 97): Boneco {
+    const { x, y } = lugar(p.casa);
+    return {
+      peca: p, x, y, de: { x, y }, caminho: [], partiu: 0, viagem: 0, voa: false, vai: null,
+      faz: "parado", desde, virado: p.time === "inimigo", vida: p.vida, caiu: null, sumiu: p.vida <= 0,
+      pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true, avisou: false, alvo: null, investe: { x: 0, y: 0 },
+    };
   }
 
   /** No fim do lance, os sinais em cima de cada um são os da luta (um casulo pode segurar mais de um golpe). */
   function acertar(luta: Luta): void {
     for (const p of luta.pecas) {
       const b = bonecos.get(p.id);
-      if (b) Object.assign(b, { peca: p, pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo });
+      if (b) Object.assign(b, { peca: p, pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true });
     }
   }
 
@@ -186,11 +203,21 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   const flutuar = (b: Boneco, texto: string, acima: number, tamanho: number, cor = "#fff", espera = 0) =>
     textos.push({ texto, x: b.x, y: b.y - acima, tamanho, cor, desde: relogio + espera });
 
-  function golpear(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
+  /** Bicada de volta e atropelo acertam na hora: quem bate não precisa ir até o alvo. */
+  function acertarNaHora(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
     const b = bonecos.get(e.peca)!;
     const alvo = bonecos.get(e.alvo)!;
-    const quem = b.peca.especie;
-    const levou = alvo.peca.especie;
+    if (e.motivos.includes("bicada")) comecarMovimento(b, "apanhar");
+    levar(e, b, alvo, alvo.x < b.x ? -1 : 1);
+    return e.motivos.includes("bicada") ? 420 : 320;
+  }
+
+  function golpear(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
+    if (e.motivos.includes("bicada") || e.motivos.includes("bola")) return acertarNaHora(e);
+    const b = bonecos.get(e.peca)!;
+    const alvo = bonecos.get(e.alvo)!;
+    const quem = corpoDe(b.peca);
+    const levou = corpoDe(alvo.peca);
     chegar(b);
     chegar(alvo);
     if (Math.abs(alvo.x - b.x) > 1) b.virado = alvo.x < b.x;
@@ -208,27 +235,31 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       const de = { x: b.x + lado * 58, y: b.y - 52 };
       const ate = { x: alvo.x - lado * 8, y: alvo.y - ALTURA[levou] * 0.45 };
       const dura = 130 + Math.hypot(ate.x - de.x, ate.y - de.y) * 0.45;
-      flechas.push({ de, ate, desde: relogio + acerta, dura });
+      flechas.push({ de, ate, desde: relogio + acerta, dura, leva: b.peca.time === "jogador" ? "flecha" : b.peca.corpo === "gamba" ? "frasco" : "pedra" });
       acerta += dura;
     }
-    daqui(acerta, () => {
-      const forte = e.dano >= PANCADA;
-      const casulo = e.motivos.includes("casulo");
-      b.uivo = false;
-      alvo.vida = e.vida;
-      if (casulo) alvo.casulo = false;
-      comecarMovimento(alvo, "apanhar");
-      estouros.push({
-        x: alvo.x - lado * meioCorpo(levou) * 0.55, y: alvo.y - (e.deLonge ? ALTURA[levou] * 0.45 : alturaDaBatida(quem)),
-        desde: relogio, tamanho: forte ? 1.35 : 1,
-      });
-      if (forte) treme = relogio + 160;
-      flutuar(alvo, e.dano ? `-${e.dano}` : "fofo!", 98, forte ? 40 : 30, forte ? "#ffd34d" : "#fff");
-      const porque = e.motivos.flatMap((m) => NOME_DO_MOTIVO[m] ?? []).slice(0, 2);
-      if (porque.length && e.dano) flutuar(alvo, `${porque.join(" + ")}!`, 134, 19, "#ffe9b0", 60);
-      o.aoContar?.(e);
-    });
+    daqui(acerta, () => levar(e, b, alvo, lado));
     return Math.max(acerta + 400, duraMovimento(quem, "bater") + 60);
+  }
+
+  /** O instante do contato: número, faísca, clarão e som. */
+  function levar(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>, b: Boneco, alvo: Boneco, lado: number): void {
+    const levou = corpoDe(alvo.peca);
+    const forte = e.dano >= PANCADA;
+    b.uivo = false;
+    alvo.vida = e.vida;
+    alvo.marcado = false;
+    if (e.motivos.includes("casulo")) alvo.casulo = false;
+    comecarMovimento(alvo, "apanhar");
+    estouros.push({
+      x: alvo.x - lado * meioCorpo(levou) * 0.55, y: alvo.y - (e.deLonge ? ALTURA[levou] * 0.45 : alturaDaBatida(corpoDe(b.peca))),
+      desde: relogio, tamanho: forte ? 1.35 : 1,
+    });
+    if (forte) treme = relogio + 160;
+    flutuar(alvo, e.dano ? `-${e.dano}` : "fofo!", 98, forte ? 40 : 30, forte ? "#ffd34d" : "#fff");
+    const porque = e.motivos.flatMap((m) => NOME_DO_MOTIVO[m] ?? []).slice(0, 2);
+    if (porque.length && e.dano) flutuar(alvo, `${porque.join(" + ")}!`, 134, 19, "#ffe9b0", 60);
+    o.aoContar?.(e);
   }
 
   /** Começa a mostrar o evento e diz quanto ele demora, em ms. */
@@ -244,23 +275,41 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       acabou = true;
       for (const b of bonecos.values()) if (b.caiu === null && !b.sumiu) comecarMovimento(b, (b.peca.time === "jogador") === e.fim.venceu ? "festa" : "tonto");
       faixa = { texto: e.fim.venceu ? "Vitória!" : "Ai, ai, ai…", desde: relogio, cor: "#ffd34d" };
-      return 1_500;
+      return 2_200;
+    }
+    if (e.tipo === "chegou") {
+      const novo = novoBoneco(e.quem, relogio);
+      const { x, y } = novo;
+      Object.assign(novo, { x: W + 90, de: { x: W + 90, y }, caminho: [e.quem.casa], partiu: relogio, viagem: 700, faz: "andar" });
+      void carregarMovimentos([corpoDe(e.quem)]);
+      bonecos.set(e.peca, novo);
+      faixa = { texto: `Chegou mais ${VILOES.tamandua.servos[0]}!`, desde: relogio, cor: "#ff9b88" };
+      textos.push({ texto: "mais uma!", x, y: y - 100, tamanho: 22, cor: "#ffb0a0", desde: relogio + 600 });
+      return 760;
     }
     const b = bonecos.get(e.peca)!;
     const nosso = b.peca.time === "jogador";
+    const vilao = eVilao(b.peca.corpo) ? VILOES[b.peca.corpo] : null;
     switch (e.tipo) {
       case "vez":
+        rolando = null;
         vez = e.peca;
         b.alvo = null;
         return 170;
       case "anda":
         chegar(b);
-        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, viagem: e.voando ? 780 : 60 + e.caminho.length * PASSO_MS, voa: e.voando });
+        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, voa: e.voando,
+          vai: e.cavando ? "cavando" : rolando === e.peca ? "rolando" : null,
+          viagem: e.voando ? 780 : e.cavando ? 1_100 : 60 + e.caminho.length * (rolando === e.peca ? 130 : PASSO_MS),
+        });
+        rolando = null;
+        if (e.cavando) flutuar(b, "tchau!", 70, 24, "#e9dcc2");
         comecarMovimento(b, "andar");
         return b.viagem + 60;
       case "caiu":
         b.caiu = relogio;
         flutuar(b, nosso ? "ai, ai, ai…" : "nocaute!", 80, 24);
+        if (b.peca.capitao) faixa = { texto: `${vilao ? `O ${vilao.bicho.toLowerCase()}` : "O chefe deles"} caiu! Falta a turma dele`, desde: relogio, cor: "#ffd34d" };
         return DERROTA.espera;
       case "cura":
         b.vida = e.vida;
@@ -268,13 +317,23 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         return 260;
       case "poder":
         comecarMovimento(b, "poder");
-        faixa = { texto: `${HEROIS[b.peca.especie].poder}!`, desde: relogio, cor: nosso ? "#ffd34d" : "#ff9b88" };
+        b.avisou = false;
+        if (b.peca.corpo === "tatu") rolando = b.peca.id;
+        if (b.peca.corpo === "tamandua") puxando = b.peca.id;
+        faixa = { texto: `${vilao ? vilao.poder.nome : HEROIS[b.peca.especie].poder}!`, desde: relogio, cor: nosso ? "#ffd34d" : "#ff9b88" };
         area = { casas: e.casas, desde: relogio + 100 };
         treme = relogio + 200;
         return 850;
       case "empurrado":
         chegar(b);
-        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: [e.casa], partiu: relogio, viagem: 220, voa: false });
+        // Empurrão é seco; a língua traz de longe.
+        if (puxando) lingua = { de: puxando, ate: e.peca, desde: relogio };
+        Object.assign(b, { de: { x: b.x, y: b.y }, caminho: [e.casa], partiu: relogio + (puxando ? 260 : 0), viagem: puxando ? 480 : 220, voa: false, vai: null });
+        if (puxando) {
+          puxando = null;
+          comecarMovimento(b, "tonto");
+          return 800;
+        }
         comecarMovimento(b, "apanhar");
         return 280;
       case "quebrou":
@@ -296,8 +355,17 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       case "efeito":
         if (e.efeito === "casulo") b.casulo = true;
         else if (e.efeito === "uivo") b.uivo = true;
+        else if (e.efeito === "recado") b.marcado = true;
+        else if (e.efeito === "roido") flutuar(b, "arma roída!", 134, 20, "#ffb0a0", 260);
         else b.pausa = e.efeito;
         return 90;
+      case "avisou":
+        b.avisou = true;
+        return 420;
+      case "roubou":
+        flutuar(b, "peguei um grito!", 172, 24, "#ffb0a0");
+        faixa = { texto: "O urubu roubou um grito seu!", desde: relogio, cor: "#ff9b88" };
+        return 700;
       case "perdeuVez":
         b.pausa = null;
         flutuar(b, PERDEU_A_VEZ[e.motivo], 90, 21, "#ffe27a");
@@ -333,14 +401,17 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
 
   function pintarBoneco(q: Tique, b: Boneco, porCima: Array<() => void>): void {
     const g = q.ctx;
-    const id = b.peca.especie;
+    const id = corpoDe(b.peca);
     const nosso = b.peca.time === "jogador";
     const altura = ALTURA[id];
     const passou = relogio - b.desde;
     let { x, y } = b;
     let pulo = 0;
+    /** 0 = em pé no chão, 1 = todo dentro do buraco. */
+    let fundo = 0;
+    let giro = 0;
     if (b.caminho.length) {
-      const k = Math.min(1, (relogio - b.partiu) / b.viagem);
+      const k = Math.min(1, Math.max(0, (relogio - b.partiu) / b.viagem));
       const i = Math.min(b.caminho.length - 1, Math.floor(k * b.caminho.length));
       const f = k * b.caminho.length - i;
       const antes = i ? lugar(b.caminho[i - 1]!) : b.de;
@@ -348,9 +419,16 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       x = b.x = antes.x + (depois.x - antes.x) * f;
       y = b.y = antes.y + (depois.y - antes.y) * f;
       if (b.voa) pulo = Math.sin(f * Math.PI) * 150;
+      if (b.vai === "rolando") giro = k * Math.PI * 2 * Math.max(1, Math.round(b.caminho.length / 2));
+      if (b.vai === "cavando") { // desce onde estava, some e brota do outro lado
+        fundo = k < 0.35 ? k / 0.35 : k > 0.65 ? (1 - k) / 0.35 : 1;
+        [x, y] = k < 0.5 ? [b.de.x, b.de.y] : [depois.x, depois.y];
+        [b.x, b.y] = [x, y];
+      }
       if (Math.abs(depois.x - antes.x) > 4 && b.faz === "andar") b.virado = depois.x < antes.x;
       if (k >= 1) {
         b.caminho = [];
+        b.vai = null;
         b.virado = !nosso;
         if (b.faz === "andar") descansar(b);
       }
@@ -388,7 +466,17 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     }
 
     peao(g, b.x, b.y, nosso, b.peca.capitao, vez === b.peca.id && !arrumando ? relogio : null);
-    pintarHeroi(g, id, faz, quadro, x, y + 4 - pulo, altura, { virado: b.virado, clarao, densidade: escala });
+    if (fundo > 0) {
+      g.save();
+      g.beginPath();
+      g.rect(x - altura, y - altura * 1.6, altura * 2, altura * 1.6 + 6);
+      g.clip();
+      pintarHeroi(g, id, "parado", 0, x, y + 4 + fundo * altura * 1.1, altura, { virado: b.virado, densidade: escala });
+      g.restore();
+      monteDeTerra(g, x, y + 4, altura * 0.42, q.calmo ? 0 : relogio);
+      return;
+    }
+    pintarHeroi(g, id, faz, quadro, x, y + 4 - pulo, altura, { virado: b.virado, clarao, densidade: escala, giro });
     if (b.casulo) {
       g.beginPath();
       g.ellipse(x, y - altura * 0.42, altura * 0.56, altura * 0.6, 0, 0, Math.PI * 2);
@@ -407,7 +495,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   function pintarPlaca(g: CanvasRenderingContext2D, b: Boneco, x: number): void {
     const largo = 62 * Math.min(1.25, letra);
     const alto = 11 * letra;
-    const topo = b.y - ALTURA[b.peca.especie] - 18 - (b.peca.especie === "lobo" ? 14 : 0);
+    const topo = b.y - ALTURA[corpoDe(b.peca)] - 18 - (corpoDe(b.peca) === "lobo" ? 14 : 0);
     g.beginPath();
     g.roundRect(x - largo / 2, topo, largo, alto, 5);
     g.fillStyle = VISUAL.tinta;
@@ -432,13 +520,14 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.stroke();
       g.restore();
     }
-    if (b.pausa || b.uivo) letreiro(g, b.pausa ? NOME_DA_PAUSA[b.pausa] : "auu!", x, topo - (b.peca.capitao ? 38 : 14), 19 * letra, b.pausa ? "#ffe27a" : "#ffb0a0");
+    const recado = b.pausa ? NOME_DA_PAUSA[b.pausa] : b.uivo ? "auu!" : b.avisou && eVilao(b.peca.corpo) ? VILOES[b.peca.corpo].aviso : b.marcado ? "marcado!" : null;
+    if (recado) letreiro(g, recado, x, topo - (b.peca.capitao ? 38 : 14), 19 * letra, b.pausa ? "#ffe27a" : "#ffb0a0");
   }
 
   /** Os efeitos ficam por cima de todo mundo, para nunca sumirem no aperto. */
   function pintarTombo(q: Tique, b: Boneco, porCima: Array<() => void>): void {
     const g = q.ctx;
-    const id = b.peca.especie;
+    const id = corpoDe(b.peca);
     const { x, y } = b;
     const passou = relogio - b.caiu!;
     // Quem está no chão quando a luta acaba fica para a foto.
@@ -455,7 +544,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       sombra(g, x, y + 4, 44, 14, 0.3 * alfa);
       g.save();
       g.globalAlpha = alfa;
-      carrossel(g, id, cx, cy, girando, false, 1.2);
+      carrossel(g, b.peca.especie, cx, cy, girando, false, 1.2);
       bandeirinha(g, x, y + 4, girando, b.virado, 1.1);
       g.restore();
       const cai = passou < caindo;
@@ -467,7 +556,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.save();
       g.globalAlpha = alfa;
       galo(g, cx, cy, girando, b.virado, 1.15);
-      carrossel(g, id, cx, cy, girando, true, 1.2);
+      carrossel(g, b.peca.especie, cx, cy, girando, true, 1.2);
       g.restore();
       nuvemDeSaida(g, x, y, t);
     });
@@ -522,6 +611,34 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.save();
       g.translate(f.de.x + (f.ate.x - f.de.x) * k, f.de.y + (f.ate.y - f.de.y) * k - Math.sin(k * Math.PI) * 50);
       g.rotate(Math.atan2(f.ate.y - f.de.y - Math.cos(k * Math.PI) * 150, f.ate.x - f.de.x));
+      if (f.leva === "frasco") { // o perfume do gambá
+        g.rotate(relogio / 90);
+        g.strokeStyle = VISUAL.tinta;
+        g.lineWidth = 3;
+        g.fillStyle = "#a9cf5b";
+        g.beginPath();
+        g.arc(0, 4, 11, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = "#b98a52";
+        g.fillRect(-4, -15, 8, 9);
+        g.strokeRect(-4, -15, 8, 9);
+        g.restore();
+        continue;
+      }
+      if (f.leva === "pedra") { // estilingue do urubu e do pombo
+        g.rotate(relogio / 70);
+        g.beginPath();
+        for (const [px, py] of [[-10, -4], [-4, -11], [6, -9], [11, 1], [5, 10], [-7, 8]] as const) g.lineTo(px, py);
+        g.closePath();
+        g.fillStyle = "#a49c90";
+        g.fill();
+        g.strokeStyle = VISUAL.tinta;
+        g.lineWidth = 3.5;
+        g.stroke();
+        g.restore();
+        continue;
+      }
       g.lineCap = "round";
       for (const [cor, l] of [[VISUAL.tinta, 8], ["#e9d3a4", 4]] as const) {
         g.strokeStyle = cor;
@@ -543,6 +660,30 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.stroke();
       g.restore();
     }
+  }
+
+  /** A língua sai da boca do tamanduá, gruda no herói e volta com ele. */
+  function pintarLingua(g: CanvasRenderingContext2D): void {
+    const k = lingua ? (relogio - lingua.desde) / 760 : 1;
+    const dele = lingua ? bonecos.get(lingua.de) : undefined;
+    const pego = lingua ? bonecos.get(lingua.ate) : undefined;
+    if (k >= 1 || !dele || !pego) return void (lingua = null);
+    const lado = dele.virado ? -1 : 1;
+    const altura = ALTURA[corpoDe(dele.peca)];
+    const boca = { x: dele.x + lado * altura * 0.52, y: dele.y - altura * 0.74 };
+    const vai = Math.min(1, k / 0.32);
+    const ponta = { x: boca.x + (pego.x - boca.x) * vai, y: boca.y + (pego.y - 50 - boca.y) * vai };
+    g.save();
+    g.lineCap = "round";
+    for (const [cor, l] of [[VISUAL.tinta, 11], ["#e87f8c", 7]] as const) {
+      g.strokeStyle = cor;
+      g.lineWidth = l;
+      g.beginPath();
+      g.moveTo(boca.x, boca.y);
+      g.quadraticCurveTo((boca.x + ponta.x) / 2, Math.max(boca.y, ponta.y) + 22 * Math.sin(k * 9), ponta.x, ponta.y);
+      g.stroke();
+    }
+    g.restore();
   }
 
   function pintarCasas(g: CanvasRenderingContext2D, casas: readonly number[], cor: string, traco = 0): void {
@@ -620,6 +761,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     const setas = arrumando?.setas ?? [];
     for (const s of setas) pintarSeta(g, s, setas.length === 1);
     pintarFlechas(g);
+    pintarLingua(g);
 
     estouros = estouros.filter((e) => relogio - e.desde < 260);
     for (const e of estouros) estouro(g, e.x, e.y, e.tamanho, (relogio - e.desde) / 260);
@@ -678,6 +820,29 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       avisar = null;
     },
   };
+}
+
+/** Terra revirada onde a toupeira entra ou sai. */
+function monteDeTerra(g: CanvasRenderingContext2D, x: number, y: number, r: number, t: number): void {
+  g.save();
+  g.strokeStyle = VISUAL.tinta;
+  g.lineWidth = 3;
+  for (const [cor, k] of [["#7a5230", 1], ["#9a6b40", 0.66]] as const) {
+    g.beginPath();
+    g.ellipse(x, y, r * k, r * 0.34 * k, 0, Math.PI, 0);
+    g.quadraticCurveTo(x, y + r * 0.3 * k, x - r * k, y);
+    g.fillStyle = cor;
+    g.fill();
+    if (k === 1) g.stroke();
+  }
+  g.fillStyle = "#7a5230";
+  for (let i = 0; i < 6; i++) {
+    const k = (t / 420 + i / 6) % 1;
+    g.beginPath();
+    g.arc(x + (i - 2.5) * r * 0.34 * (0.5 + k), y - Math.sin(k * Math.PI) * r * 0.9, 4 * (1 - k * 0.5), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
 }
 
 /** Estrela do impacto: abre rápido e some. */

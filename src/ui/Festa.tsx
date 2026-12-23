@@ -53,7 +53,7 @@ export function Festa({ game, ocupado, onComecar }: { game: GameWithWorld; ocupa
           <h3>Causos da temporada</h3>
           <ul>
             <li>{vitorias + derrotas === 0
-              ? "Nenhuma luta. A tropa engordou, mas engordou unida."
+              ? "Nenhuma luta. O bando engordou, mas engordou unido."
               : `Lutas: ${vitorias} vencidas e ${derrotas} perdidas${derrotas > vitorias ? ", todas com muita pose" : ""}.`}</li>
             {gosta(fa) > 0 && <li>{fa.chefe} dançou com você a noite toda.</li>}
             {gosta(bravo) < 0 && <li>{bravo.chefe} veio à festa só para fazer cara feia.</li>}
@@ -65,9 +65,9 @@ export function Festa({ game, ocupado, onComecar }: { game: GameWithWorld; ocupa
 
       <h3>E agora?</h3>
       <ul>
-        <li>Sua vila, seus prédios e sua tropa continuam.{linhas[lugar - 1]!.terras > 0 && " A guarda das suas terras volta até encher as camas."}</li>
+        <li>Sua vila, seus prédios, seus heróis e seus ajudantes continuam.</li>
         <li>{BALANCE.temporada.mapaNovo ? "O mapa muda, e a corrida pelas terras recomeça." : "As terras voltam aos donos do começo."}</li>
-        <li>As terras ficam mais difíceis, e os rivais estudam o bicho que você mais usa.</li>
+        <li>As terras ficam mais difíceis, e os rivais voltam mais treinados.</li>
       </ul>
       <div className="wb-linha">
         <button type="button" className="wb-btn forte" id="nova-temporada" disabled={ocupado} onClick={onComecar}>Pegar o prêmio e começar a temporada {numero + 1}</button>

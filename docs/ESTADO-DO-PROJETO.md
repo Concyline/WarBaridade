@@ -12,7 +12,7 @@
 
 ## Falta
 - Áureo validar os números. Teste com jogadores de verdade.
-- Telas com cara de jogo (aldeia, mapa e diplomacia): passo 1 de 7 feito, ver a última passagem.
+- Telas com cara de jogo (aldeia, mapa e diplomacia): passo 5 de 7 feito, ver a última passagem.
 - Fase 2+: jogador contra jogador, Cidade e Império, Rei do Mundo e imposto.
 
 ## Passagens das threads
@@ -374,3 +374,25 @@
   - Tutorial: a lição de trabalhar aponta para o Alojamento (id todos-trabalhando); a de treinar abre a ficha de um herói.
 - Valores provisórios: em qual prédio cada bicho ajuda, até 3 trabalhando por bicho e até 4 cochilando desenhados na vila, tamanho do ajudante, lugar do presente e da placa.
 - Pendente / próximo passo: passo 5, mapa em tela cheia, com a ficha da terra ao lado ou subindo de baixo, marcha com botão Defender e a lista virando busca.
+
+### PASSAGEM — Telas com cara de jogo, passo 5: mapa, música, artes e inimigos — 22/12/2026
+- Entregue:
+  - Mapa: a ficha da terra mostra "Fulano está vindo!", com a tropa, em quantos turnos chega e o botão Defender. A terra ameaçada fica com contorno vermelho e tocar na marcha abre a ficha dela. A busca põe as terras ameaçadas no topo e o Enter abre a primeira. Setas, + e − andam e aproximam o mapa. A própria vila tem Entrar na vila e aparece com o nível dela.
+  - Luta: derrubar o capitão não encerra mais. Os outros inimigos perdem a coragem e a luta vai até o fim.
+  - Música: a trilha "Ópera de Brinquedo" da maquete toca no jogo, com botões separados de Música e Efeitos.
+  - Artes: 60 desenhos de prédio (6 prédios, 10 níveis, cada nível com o seu material), prévia do próximo nível na janela do prédio, ajudantes novos (com carga, voltando, trabalhando e dormindo).
+  - Inimigos: seis valentões (ganso, tatu, urubu, bode, hiena e tamanduá) no lugar dos desenhos dos heróis, e arte própria para os quatro chefes.
+- Regra alterada: fim da luta (GDD §6.4). Acréscimo ao GDD para Áureo validar: valentões (§3.3).
+- Arquivos:
+  - Novos: src/core/valentoes.ts e teste, src/audio/{instrumentos,musica}.ts e teste, src/ui/Trilha.tsx, src/canvas/{inimigos,predios,ajudantes}-data.ts (gerados), img/{inimigos,chefes,predios,ajudantes}/, tools/artes/.
+  - Alterados: src/core/{balance,jogada,tabuleiro,terras}.ts, src/audio/{audio,sons}.ts, src/canvas/{ajudante,aldeia,index,mapa,movimentos,predios,sprites,tabuleiro}.ts, telas de src/ui, GDD, TECNOLOGIA, TRILHA-SONORA, README e este arquivo.
+  - A api não mudou. 387 testes.
+- Contratos/tipos novos que outras threads devem usar:
+  - GameState não mudou: a guarnição e as marchas continuam contadas por SpeciesId. Na tela, inimigo se mostra com VALENTOES[especie] e listarValentoes(tropa), de core/valentoes.ts.
+  - semCapitao(luta), em core/tabuleiro.ts, e o motivo de golpe "desanimo".
+  - fonteDoPredio(id, nivel) dá a imagem de qualquer nível. desenharAjudante recebe `faz` (parado, carga, volta, trabalha, dorme); a cena chama carregarAjudantes() antes.
+  - Música: <Trilha id="..."/> toca a faixa enquanto a tela existe.
+  - Arte nova: mexer em tools/artes e rodar o gerar-*.cjs. Os arquivos *-data.ts não se editam à mão.
+- Saves antigos: abrem iguais. Luta aberta antes da mudança segue a regra nova.
+- Valores provisórios: `BALANCE.tabuleiro.semCapitao` 0,3 (sem capitão, os inimigos batem com 30% da força), `rodadasDaEstrela` 7 (era 5), `desafio` 2,8, 3,35, 3,75, 4,15 e 4,4 (era 2,95, 3,5, 3,9, 4,3 e 4,6), nomes e superpoderes dos valentões, material de cada nível, volume da música, castelo dos rivais no mapa no nível 6.
+- Pendente / próximo passo: passo 6, diplomacia como encontro com os quatro chefes.

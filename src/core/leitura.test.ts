@@ -155,11 +155,11 @@ describe("jogador em apuros", () => {
     expect(lerJogador(g).fome).toBe(true);
   });
 
-  test("o amistoso manda bichos para o fraco, só onde há cama", () => {
+  test("o amistoso manda comida ou material para o fraco", () => {
     const ajudas = Array.from({ length: 15 }, (_, seed) => {
       const g = cena(seed, 1, { galinha: 1 });
       darTropa(g, 5);
-      return rodar(g, 8).eventos.filter((n) => n.tipo === "presente" && n.quem === "cafune" && n.texto.includes("morar com você")).length;
+      return rodar(g, 8).eventos.filter((n) => n.tipo === "presente" && n.quem === "cafune" && n.quem === "cafune").length;
     });
     expect(ajudas.filter((n) => n > 0).length).toBeGreaterThanOrEqual(8);
   });

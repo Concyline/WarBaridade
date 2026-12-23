@@ -106,6 +106,7 @@ O tipo é `GameState` (`src/core/game.ts:114`) e a leitura passa por `parseGameS
 | `lastTickAt` | Última conta de produção | Save inválido |
 | `queues` | Filas de obra e treino | Filas vazias |
 | `world` | Mapa, IAs, marchas e diplomacia | `ensureWorld` cria outro |
+| `ajudantes` | Os seis ajudantes: lugar, hora extra, experiência, montes, cercas e preparo do bando | Criados na hora. A tropa que trabalhava se aposenta e vira experiência deles; treino no Quartel volta em recursos |
 | `herois` | Treino e classe de cada herói | Convertido da tropa: 4 camas viram 1 treino |
 | `feitos` | Sonhos e amizade das duplas | Tudo no zero |
 | `battle` | Luta em andamento: arrumação, planos e gritos do chefe | Nenhuma |

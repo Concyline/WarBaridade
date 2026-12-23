@@ -6,11 +6,12 @@ import { DUPLAS, HEROIS } from "../core/herois";
 import { estrelasDaLuta } from "../core/invasao";
 import { resumoDaLuta, type Desfecho } from "../core/jogada";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
+import { listarServos, vilaoDaTerra, vilaoDoChefe } from "../core/viloes";
 import type { Territorio } from "../core/world";
 import type { Aba } from "./Janela";
 import { Custo } from "./Icone";
 import { BarraDoSonho } from "./HeroisDaVila";
-import { emTurnos, listarTropa } from "./textos";
+import { emTurnos } from "./textos";
 import { Rosto } from "./Rosto";
 import "./jogo.css";
 import "./tabuleiro.css";
@@ -23,6 +24,9 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
   const titulo = venceu
     ? d.lado === "ataque" ? `${lugar} é seu!` : `${lugar} continua seu!`
     : d.lado === "ataque" ? "Recuar também é estratégia" : `${lugar} foi embora`;
+
+  // A terra já é da pessoa: os servos são do vilão de quem ela foi.
+  const guarda = d.guarda && game.world ? listarServos(chefe ? vilaoDoChefe(chefe.id) : vilaoDaTerra(game.world, terra), d.guarda) : "";
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const foto = useRef({ bando: d.bando, venceu, terreno: terra.terreno });
@@ -62,8 +66,7 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
       <div className="wb-ganhos">
         <p><strong>{venceu ? "Saque" : "Consolo que veio no bolso"}</strong><Custo custo={d.premio} /></p>
         {venceu && d.lado === "ataque" && <p><strong>Terra nova</strong>{lugar} agora produz para você.</p>}
-        {d.chegaram && <p><strong>Mudaram de lado</strong>{listarTropa(d.chegaram)}. Já estão trabalhando na vila.</p>}
-        {d.guarda && <p><strong>Sem cama livre</strong>{listarTropa(d.guarda)}. Ficaram morando em {lugar}.</p>}
+        {guarda && <p><strong>Mudaram de lado</strong>{guarda}. Agora tomam conta de {lugar} para você.</p>}
         {!venceu && d.lado === "defesa" && <p><strong>A terra mudou de dono</strong>Mas dá para tomar de volta.</p>}
         {!venceu && (
           <p>

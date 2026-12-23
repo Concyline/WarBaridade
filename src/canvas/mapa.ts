@@ -8,7 +8,6 @@
  */
 import { attackStatus } from "../core/ai";
 import type { GameWithWorld } from "../core/diplomacy";
-import { SPECIES_IDS, type SpeciesId } from "../core/game";
 import {
   atePraia,
   dayOrNight,
@@ -26,6 +25,7 @@ import {
 import { acaso, bandeira, elipse, letreiro, plaquinha, poteDeMel } from "./desenho";
 import {
   carvalho,
+  cerca,
   estradas,
   feno,
   florzinha,
@@ -40,10 +40,14 @@ import {
   tufo,
 } from "./pintura";
 import { criarPalco, type Tique } from "./palco";
-import { respirar, andar } from "./animacao";
 import { imagemDoPredio, PROPORCAO } from "./predios";
-import { carregarSprites, desenharBicho } from "./sprites";
+import { carregarSprites, desenharBicho, figuraDoChefe } from "./sprites";
 import { VISUAL } from "./visual";
+import { ajudantesDe, cercaDe, montesEm, terraDoLugar } from "../core/ajudantes";
+import { AJUDANTE_IDS, type AjudanteId } from "../core/game";
+import { servosDaTropa, vilaoDaTerra, vilaoDoChefe, type ServoId } from "../core/viloes";
+import { montinho } from "./montes";
+import { desenharMovimento, quadroEm } from "./movimentos";
 import {
   aplicarCamera,
   dentro,
@@ -72,6 +76,10 @@ export interface CenaMapa {
   escolher(territorioId: string | null): void;
   /** Leva a câmera até um território. */
   focar(territorioId: string): void;
+  /** Anda pelo mapa, em pixels de tela. */
+  andar(dx: number, dy: number): void;
+  /** Mais de 1 chega perto; menos de 1 afasta. */
+  aproximar(fator: number): void;
   destruir(): void;
 }
 
@@ -81,9 +89,17 @@ export function corDoDono(w: WorldState, dono: PlayerId | null): string {
   return dono === JOGADOR ? VISUAL.cor.jogador : (w.ias.find((ia) => ia.id === dono)?.cor ?? VISUAL.cor.neutro);
 }
 
-/** O bicho mais forte da guarnição vira o retrato do território. */
-export function retrato(t: Territorio): SpeciesId | null {
-  return [...SPECIES_IDS].reverse().find((id) => (t.guarnicao[id] ?? 0) > 0) ?? null;
+/** O servo que mais aparece na guarda vira o retrato da terra. */
+export function retrato(w: WorldState, t: Territorio): ServoId | null {
+  return servosDaTropa(vilaoDaTerra(w, t), t.guarnicao).sort((a, b) => b.n - a.n)[0]?.servo ?? null;
+}
+
+function quemNasTerras(state: GameWithWorld): Map<string, AjudanteId> {
+  const { time } = ajudantesDe(state);
+  return new Map(AJUDANTE_IDS.flatMap((id) => {
+    const terra = time[id].lugar && terraDoLugar(time[id].lugar);
+    return terra ? [[terra, id] as const] : [];
+  }));
 }
 
 /** Quebra o nome em até duas linhas parecidas. */
@@ -114,6 +130,8 @@ export function origemDaMarcha(w: WorldState, m: Marcha): Territorio {
 const DETALHE = 2;
 /** No celular e no tablet a pintura é um pouco menor: o mapa ficou maior e a memória da tela é curta. */
 const DETALHE_NO_TOQUE = 1.6;
+/** O castelo dos rivais no mapa é de pedra; o da pessoa é o que ela construiu. */
+const NIVEL_DO_CASTELO_RIVAL = 6;
 /** Sobra de mar em volta, para a borda nunca aparecer. */
 const SOBRA = 420;
 
@@ -323,6 +341,8 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
   let terra: { chave: string; tela: HTMLCanvasElement } | null = null;
   let contornos: Record<string, Ponto[]> = {};
   let state = inicial;
+  /** Que ajudante está em cada terra, colhendo ou cercando. */
+  let naTerra = quemNasTerras(inicial);
   let celulas: Record<string, Ponto[]> = {};
   let mapa = mapaDe(inicial.world);
   let desenhoAtual: string | null = null;
@@ -334,6 +354,7 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
 
   function atualizar(novo: GameWithWorld): void {
     state = novo;
+    naTerra = quemNasTerras(novo);
     // O desenho só muda com o mapa. A costa entra na conta: a ilha antiga e o continente podem ter a mesma seed.
     const desenho = `${novo.world.seed}|${novo.world.costa?.length ?? 0}`;
     if (desenhoAtual !== desenho) {
@@ -932,8 +953,8 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
   }
 
   /** A capital usa o mesmo desenho do Centro do Chefe, com a bandeira do dono. */
-  function castelo(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, cor: string, t: number): void {
-    const im = imagemDoPredio("commandCenter", 5);
+  function castelo(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, cor: string, t: number, nivel: number): void {
+    const im = imagemDoPredio("commandCenter", nivel);
     const l = 92 * s;
     const a = l / PROPORCAO;
     sombra(ctx, x, y, l * 0.55, l * 0.13, 0.45);
@@ -941,10 +962,13 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     bandeira(ctx, x, y - a * 0.88, s * 1.05, cor, t);
   }
 
-  const vivo = (id: SpeciesId, tempo: number, semente: number, o: { altura: number; densidade: number }) => {
-    const m = respirar(id, tempo, Math.round(semente) % 13);
-    return { ...o, esticaX: m.esticaX, esticaY: m.esticaY, curva: m.curva };
-  };
+  /** A cerca em volta da base: um pedaço por degrau. Só aparece quando o jumento e os outros já levantaram alguma. */
+  function cercado(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, degraus: number): void {
+    const [l, a, k] = [36 * s, 13 * s, Math.max(0.42, 0.55 * s)];
+    if (degraus > 0) cerca(ctx, x - l, y - a * 0.3, x, y - a * 1.35, k);
+    if (degraus > 1) cerca(ctx, x, y - a * 1.35, x + l, y - a * 0.3, k);
+    if (degraus > 2) { cerca(ctx, x - l, y - a * 0.3, x - l * 0.72, y + a * 0.75, k); cerca(ctx, x + l * 0.72, y + a * 0.75, x + l, y - a * 0.3, k); }
+  }
 
   /** Castelo da capital, ou base, bandeira e bicho de uma terra comum. */
   function figura(ctx: CanvasRenderingContext2D, t: Territorio, densidade: number, tempo: number): void {
@@ -955,11 +979,11 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     const letra = Math.min(16, Math.max(10.5, 15 * s));
     if (t.capital) {
       const eu = t.dono === JOGADOR;
-      castelo(ctx, p.x, p.y + 12 * s, Math.max(0.55, s * 1.15), corDoDono(mundo, t.dono), tempo);
+      castelo(ctx, p.x, p.y + 12 * s, Math.max(0.55, s * 1.15), corDoDono(mundo, t.dono), tempo, eu ? state.buildings.commandCenter : NIVEL_DO_CASTELO_RIVAL);
       const ia = mundo.ias.find((i) => i.id === t.dono);
       const larg = plaquinha(ctx, eu ? (state.villageName ?? "Sua vila") : (ia?.vila ?? t.nome), p.x, p.y + 16 * s, letra);
       if (ia) {
-        desenharBicho(ctx, ia.especieFavorita, "parado", p.x - larg / 2 - Math.max(12, 20 * s), p.y + 18 * s + letra, {
+        desenharBicho(ctx, figuraDoChefe(ia), "parado", p.x - larg / 2 - Math.max(12, 20 * s), p.y + 18 * s + letra, {
           altura: Math.max(26, 48 * s),
           densidade,
         });
@@ -980,20 +1004,21 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       }
       return;
     }
-    const total = SPECIES_IDS.reduce((a, id) => a + (t.guarnicao[id] ?? 0), 0),
-      bicho =
-        [...SPECIES_IDS].reverse().find((id) => (t.guarnicao[id] ?? 0) > 0 && (t.guarnicao[id] ?? 0) >= total * 0.2) ?? null;
+    const minha = t.dono === JOGADOR;
+    const bicho = minha ? null : retrato(mundo, t);
+    if (minha) cercado(ctx, p.x, p.y, s, cercaDe(state, t.id));
     base3d(ctx, p.x, p.y + 1 * s, 25 * s, t.dono === null ? "#cdbb93" : corDoDono(mundo, t.dono), s);
     if (t.dono !== null) bandeira(ctx, p.x + 21 * s, p.y - 1 * s, Math.max(0.45, s * 0.72), corDoDono(mundo, t.dono), tempo);
-    if (bicho)
-      desenharBicho(
-        ctx,
-        bicho,
-        "parado",
-        p.x - 2 * s,
-        p.y + 3 * s,
-        vivo(bicho, tempo, t.x, { altura: Math.max(26, 50 * s), densidade }),
-      );
+    if (bicho) desenharMovimento(ctx, bicho, "parado", quadroEm(bicho, "parado", tempo + t.x * 7), p.x - 2 * s, p.y + 3 * s, Math.max(28, 52 * s), { densidade });
+    if (!minha) return;
+    // Nas terras da pessoa mandam os ajudantes: quem está lá aparece, e o que ninguém colheu fica em montes.
+    montinho(ctx, "terra", p.x - 15 * s, p.y + 5 * s, Math.max(0.5, 0.72 * s), montesEm(state, `colher:${t.id}`));
+    const quem = naTerra.get(t.id);
+    if (quem) {
+      const t2 = tempo + t.x * 7;
+      const batendo = tempo > 0 && t2 % 1_900 < 620;
+      desenharMovimento(ctx, quem, batendo ? "bater" : "parado", quadroEm(quem, batendo ? "bater" : "parado", batendo ? t2 % 1_900 : t2), p.x + 3 * s, p.y + 6 * s, Math.max(30, 54 * s), { densidade });
+    }
   }
 
   /** Nome e dificuldade. Vai por cima de todas as figuras, para o bicho da terra da frente não tapar a letra. */
@@ -1023,6 +1048,9 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     }
   }
 
+  /** Onde cada marcha foi desenhada: tocar nela abre a terra ameaçada. */
+  const marchasNaTela = new Map<number, { x: number; y: number; raio: number; alvo: string }>();
+
   function desenharMarcha(q: Tique, m: Marcha): void {
     const { ctx } = q;
     const de = origemDaMarcha(state.world, m);
@@ -1048,26 +1076,23 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     const k = Math.min(0.85, Math.max(0.2, 1 - faltam / 4));
     const x = a.x + (b.x - a.x) * k;
     const y = a.y + (b.y - a.y) * k;
-    const fila = SPECIES_IDS.filter((id) => (m.tropa[id] ?? 0) > 0).slice(-3);
-    const altura = Math.max(30, 54 * vista.escala);
+    // Na frente vai o vilão, e atrás os servos dele.
+    const vilao = vilaoDoChefe(m.ia);
+    const fila = [...servosDaTropa(vilao, m.tropa).map((x) => x.servo), vilao];
+    const altura = Math.max(38, 84 * vista.escala);
+    marchasNaTela.set(m.id, { x, y: y - altura * 0.4, raio: Math.max(30, altura * 0.8), alvo: m.alvo });
+    elipse(ctx, x, y, altura * (0.3 + fila.length * 0.24), altura * 0.15, "#a8281caa");
     fila.forEach((id, i) => {
-      const m2 = andar(id, (q.calmo ? 0 : q.t / 620) + i * 0.3);
-      desenharBicho(ctx, id, "correndo", x + (i - (fila.length - 1) / 2) * altura * 0.55, y + m2.dy * altura, {
-        altura,
-        densidade: q.densidade,
-        virado: b.x < a.x,
-        esticaX: m2.esticaX,
-        esticaY: m2.esticaY,
-        curva: m2.curva,
-        pernas: m2.pernas,
-      });
+      const lado = b.x < a.x ? -1 : 1;
+      const onde = x + (i - (fila.length - 1) / 2) * altura * 0.6 * lado;
+      desenharMovimento(ctx, id, "andar", quadroEm(id, "andar", q.calmo ? 0 : q.t + i * 170), onde, y, altura * (id === vilao ? 1 : 0.8), { densidade: q.densidade, virado: lado < 0 });
     });
     letreiro(
       ctx,
       faltam === 0 ? "CHEGOU!" : `chega em ${faltam} ${faltam === 1 ? "turno" : "turnos"}`,
       x,
-      y + 11,
-      12,
+      y + altura * 0.24 + 12,
+      14,
       "#ffd0c4",
       false,
     );
@@ -1138,6 +1163,15 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
         ctx.stroke();
       }
     }
+    // Terra minha com marcha a caminho: contorno vermelho que pulsa.
+    for (const { alvo } of mundo.marchas) {
+      caminho(ctx, contornos[alvo]!);
+      for (const [cor, l] of [["#e0301e55", 18], ["#4a0d06", 8], ["#ff4a34", 4.6]] as const) {
+        ctx.strokeStyle = cor;
+        ctx.lineWidth = Math.max(l * 0.6, l * vista.escala) + (q.calmo ? 0 : 1.2 + Math.sin(q.t / 240) * 1.2);
+        ctx.stroke();
+      }
+    }
     if (emCima && emCima !== escolhido && celulas[emCima]) {
       caminho(ctx, contornos[emCima]!);
       ctx.fillStyle = "#ffffff26";
@@ -1163,6 +1197,7 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
     for (const t of [...mundo.territorios].sort((a, b) => Number(b.capital) - Number(a.capital) || a.y - b.y))
       figura(ctx, t, q.densidade, q.calmo ? 0 : q.t);
     for (const t of mundo.territorios) rotulo(ctx, t);
+    marchasNaTela.clear();
     for (const m of mundo.marchas) desenharMarcha(q, m);
     if (!q.calmo) {
       for (let i = 0; i < 3; i++) {
@@ -1181,24 +1216,27 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
   }
 
   const territorioEm = (px: number, py: number): string | null => {
+    for (const m of marchasNaTela.values()) if (Math.hypot(px - m.x, py - m.y) < m.raio) return m.alvo;
     const p = paraMundo(vista, px, py);
     return state.world.territorios.find((t) => dentro(p, celulas[t.id]!))?.id ?? null;
   };
 
+  const aproximar = (fator: number, x: number, y: number) => {
+    if (!camera) return;
+    const zoomMax = Math.max(VISUAL.mapa.zoomMax, (VISUAL.mapa.escalaLegivel / base.escala) * 1.6);
+    camera = zoomNoPonto(base, camera, fator, x, y, quadro, zoomMax, SOBRA);
+  };
+  const andarPeloMapa = (dx: number, dy: number) => {
+    if (camera) camera = { ...camera, x: camera.x - dx / vista.escala, y: camera.y - dy / vista.escala };
+  };
   const palco = criarPalco(canvas, {
     desenhar,
     aoTocar(x, y) {
       escolhido = territorioEm(x, y);
       o.aoEscolher?.(escolhido);
     },
-    aoMover(dx, dy) {
-      if (camera) camera = { ...camera, x: camera.x - dx / vista.escala, y: camera.y - dy / vista.escala };
-    },
-    aoAproximar(fator, x, y) {
-      if (!camera) return;
-      const zoomMax = Math.max(VISUAL.mapa.zoomMax, (VISUAL.mapa.escalaLegivel / base.escala) * 1.6);
-      camera = zoomNoPonto(base, camera, fator, x, y, quadro, zoomMax, SOBRA);
-    },
+    aoMover: andarPeloMapa,
+    aoAproximar: aproximar,
     temAlgo: (x, y) => {
       const id = territorioEm(x, y);
       if (id !== emCima) emCima = id;
@@ -1217,6 +1255,8 @@ export function criarCenaMapa(canvas: HTMLCanvasElement, inicial: GameWithWorld,
       escolhido = id;
       camera = { zoom: Math.max(camera?.zoom ?? 1, 0.9 / base.escala), x: t.x, y: t.y };
     },
+    andar: andarPeloMapa,
+    aproximar: (fator) => aproximar(fator, quadro.meioX, quadro.meioY),
     destruir: () => { canvas.removeEventListener("pointerleave", saiu); palco.destruir(); },
   };
 }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { attackStatus } from "./ai";
 import { BALANCE } from "./balance";
 import { hasWorld, type GameWithWorld } from "./diplomacy";
-import { calculateRates, createInitialGameState, parseGameState, SPECIES_IDS, type GameState, type SpeciesId } from "./game";
+import { createInitialGameState, parseGameState, SPECIES_IDS, type GameState, type SpeciesId } from "./game";
 import { bandoSugerido, terraDaLuta, type OndeLutar } from "./invasao";
 import { alvoDoTutorial, emDia, jogar, lutaEmAndamento, passoAtual, presentePronto, type Acao } from "./jogada";
 import { gritar, proximoLance, type GritoDado, type Luta } from "./tabuleiro";
@@ -22,8 +22,6 @@ function fazer(g: GameState, acao: Acao, agora = T0): GameState {
   return r.state;
 }
 const vila = () => mundo(fazer(createInitialGameState(T0), { tipo: "renomear", nome: "Vila Pataca Feroz" }));
-const comTrabalho = (g: GameState, galinhas: number, ovelhas: number) =>
-  ({ ...g.troops, galinha: { ...g.troops.galinha, working: galinhas }, ovelha: { ...g.troops.ovelha, working: ovelhas } });
 const bando = (g: GameWithWorld, onde: OndeLutar) => bandoSugerido(g, terraDaLuta(g, onde), vagasDoBando(g));
 const ataque = (g: GameWithWorld, territorio = alvoDoTutorial(g)!.id): Acao =>
   ({ tipo: "atacar", territorio, bando: bando(g, { territorio, marcha: null }) });
@@ -43,9 +41,9 @@ describe("primeira sessão de ponta a ponta", () => {
   test("nomear, trabalhar, construir, treinar, passar o turno, batalhar, saquear e conversar", () => {
     let g: GameState = vila();
     expect(passoAtual(g)).toBe("trabalhar");
-    g = fazer(g, { tipo: "alocar", tropa: comTrabalho(g, 4, 2) });
-    expect(passoAtual(g)).toBe("trabalhar"); // ainda são 7 no batente
-    g = fazer(g, { tipo: "alocar", tropa: comTrabalho(g, 5, 4) });
+    g = fazer(g, { tipo: "mandarAjudante", ajudante: "capivara", lugar: "farm" });
+    expect(passoAtual(g)).toBe("trabalhar"); // falta mais um no batente
+    g = fazer(g, { tipo: "mandarAjudante", ajudante: "castor", lugar: "sawmill" });
     expect(passoAtual(g)).toBe("construir");
 
     g = fazer(g, { tipo: "construir", predio: "farm" });
@@ -55,7 +53,7 @@ describe("primeira sessão de ponta a ponta", () => {
     expect(passoAtual(g)).toBe("turno");
     expect(g.buildings.farm).toBe(1);
     const virou = jogar(g, { tipo: "passarTurno" }, depois(0.4));
-    expect(virou.mensagem).toBe("Turno 1, de dia. Ficou pronto: Fazenda no nível 2.");
+    expect(virou.mensagem).toBe("Turno 1, de dia. Os ajudantes trouxeram 135 de Madeira e 165 de Comida. Ficou pronto: Fazenda no nível 2.");
     g = virou.state;
     expect(passoAtual(g)).toBe("batalhar");
     expect(g.buildings.farm).toBe(2);
@@ -71,7 +69,7 @@ describe("primeira sessão de ponta a ponta", () => {
     expect(passoAtual(r.state)).toBe("diplomacia");
 
     const d = jogar(r.state, { tipo: "alianca", ia: "encrenca" }, depois(2));
-    expect(d.ok).toBe(false); // o Capitão Rosnado não gosta de ninguém
+    expect(d.ok).toBe(false); // o Capitão Grasnado não gosta de ninguém
     expect(d.mensagem).not.toBe("");
     expect(passoAtual(d.state)).toBe("fim");
   });
@@ -83,11 +81,11 @@ describe("primeira sessão de ponta a ponta", () => {
     g = fazer(g, { tipo: "construir", predio: "commandCenter" });
     fazer(g, { tipo: "treinarHeroi", heroi: "urso", atributo: "forca" });
   });
-  test("quem gasta tudo num ajudante passa o turno e treina o herói depois: ninguém trava", () => {
-    let g: GameState = { ...vila(), tutorial: { passo: "treinar", revisao: false } };
-    g = fazer(g, { tipo: "treinar", especie: "galinha", quantidade: 2 });
-    expect(passoAtual(g)).toBe("treinar"); // recrutar pode, mas a lição é treinar um herói
+  test("quem gasta tudo numa obra passa o turno e treina o herói depois: ninguém trava", () => {
+    let g: GameState = { ...vila(), resources: { patacas: 40, madeira: 100, comida: 100 }, tutorial: { passo: "treinar", revisao: false } };
+    g = fazer(g, { tipo: "construir", predio: "farm" });
     expect(jogar(g, { tipo: "treinarHeroi", heroi: "lobo", atributo: "forca" }, T0).ok).toBe(false);
+    g = fazer(g, { tipo: "mandarAjudante", ajudante: "esquilo", lugar: "mint" });
     g = fazer(g, { tipo: "passarTurno" });
     g = fazer(g, { tipo: "treinarHeroi", heroi: "lobo", atributo: "forca" });
     expect(["turno", "batalhar"]).toContain(passoAtual(g));
@@ -140,7 +138,7 @@ describe("batalha gravada", () => {
     for (const acao of [{ tipo: "alianca", ia: "cafune" }, { tipo: "atacar", territorio: "t1", bando: [] }]) {
       expect(jogar(g, acao, T0)).toMatchObject({ ok: false, mensagem: expect.stringContaining("batalha") });
     }
-    expect(jogar(g, { tipo: "alocar", tropa: comTrabalho(g, 8, 5) }, T0).ok).toBe(true);
+    expect(jogar(g, { tipo: "mandarAjudante", ajudante: "castor", lugar: "sawmill" }, T0).ok).toBe(true);
   });
   test("defender uma marcha: vencer guarda a terra e não gasta o ataque do turno", () => {
     const g = structuredClone(vila());
@@ -205,9 +203,11 @@ describe("cliente mal-educado", () => {
     const bom = bando(g, onde);
     const muitos = bandoSugerido(g, terraDaLuta(g, onde), vagasDoBando(g) + 1);
     const tortos: unknown[] = [
-      null, 3, {}, { tipo: "toString" }, { tipo: "constructor" }, { tipo: "alocar" }, { tipo: "alocar", tropa: { urso: { working: 99 } } },
-      { tipo: "construir", predio: "castelo" }, { tipo: "treinar", especie: "dragao", quantidade: 1 },
-      { tipo: "treinar", especie: "galinha", quantidade: -5 }, { tipo: "cancelar", id: "x" },
+      null, 3, {}, { tipo: "toString" }, { tipo: "constructor" }, { tipo: "mandarAjudante" }, { tipo: "mandarAjudante", ajudante: "urso", lugar: "farm" },
+      { tipo: "mandarAjudante", ajudante: "preguica", lugar: "farm" }, { tipo: "mandarAjudante", ajudante: "castor", lugar: "__proto__" },
+      { tipo: "mandarAjudante", ajudante: "castor", lugar: `colher:${alvo}` }, { tipo: "horaExtra", ajudante: "castor", ligada: true },
+      { tipo: "construir", predio: "castelo" }, { tipo: "alocar", tropa: g.troops }, { tipo: "treinar", especie: "galinha", quantidade: 1 },
+      { tipo: "cancelar", id: "x" },
       { tipo: "atacar", territorio: "atlantida", bando: bom }, { tipo: "atacar", territorio: "capital", bando: bom },
       ...[undefined, [], "oi", [null], [...bom, ...bom], [bom[0], bom[0]], [{ ...bom[0], casa: 76 }], [{ ...bom[0], casa: 0.5 }], [{ ...bom[0], heroi: "dragao" }],
         [{ ...bom[0], plano: "fugir" }], [bom[0], { ...bom[1]!, casa: bom[0]!.casa }], muitos].map((bando) => ({ tipo: "atacar", territorio: alvo, bando })),
@@ -222,7 +222,7 @@ describe("cliente mal-educado", () => {
       expect([acao, r.ok]).toEqual([acao, false]);
       expect(r.mensagem.length).toBeGreaterThan(5);
       expect(r.state.resources).toEqual(g.resources);
-      expect(r.state.troops).toEqual(g.troops);
+      expect(r.state.ajudantes).toEqual(g.ajudantes);
     }
   });
   test("treino e classe mandados junto com o bando não valem: o servidor usa os da vila", () => {
@@ -260,23 +260,5 @@ describe("presente do dia", () => {
     expect(jogar(virou, { tipo: "presenteDoDia" }, depois(horas * 60)).ok).toBe(true);
     expect(jogar(virou, { tipo: "presenteDoDia" }, depois(-600)).ok).toBe(false); // relógio para trás não engana
     expect(parseGameState(JSON.parse(JSON.stringify(virou)))).toEqual(virou);
-  });
-});
-
-describe("ajudante só trabalha ou descansa", () => {
-  test("save antigo com bicho parado: todos passam a descansar, comem menos e ninguém some", () => {
-    const antigo = vila();
-    antigo.troops = Object.fromEntries(SPECIES_IDS.map((id) => [id, { ...antigo.troops[id], standbyMode: "ready" }])) as typeof antigo.troops;
-    const { state, mudou } = emDia(antigo, T0);
-    expect(mudou).toBe(true);
-    for (const id of SPECIES_IDS) expect(state.troops[id]).toEqual({ ...antigo.troops[id], standbyMode: "reserve" });
-    expect(calculateRates(state).comida).toBeGreaterThan(calculateRates(antigo).comida);
-    expect(emDia(state, T0)).toEqual({ state, mudou: false });
-  });
-  test("cliente antigo não consegue deixar ninguém parado, e os chefes continuam com guerreiro de elmo", () => {
-    const g = vila();
-    const tropa = { ...g.troops, galinha: { count: 8, working: 2, standbyMode: "ready" as const } };
-    expect(fazer(g, { tipo: "alocar", tropa }).troops.galinha).toEqual({ count: 8, working: 2, standbyMode: "reserve" });
-    for (const ia of g.world.ias) for (const id of SPECIES_IDS) expect(ia.tropa[id].standbyMode).toBe("ready");
   });
 });

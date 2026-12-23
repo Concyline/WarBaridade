@@ -4,9 +4,9 @@
  * Só consulta, nunca altera. A tela usa a mesma leitura, então o que ela avisa é o que os chefes veem.
  * Ordem de imports: diplomacy < leitura < ai.
  */
+import { rendaDoTurno } from "./ajudantes";
 import { BALANCE } from "./balance";
 import { fullStrength, hash, type GameWithWorld } from "./diplomacy";
-import { calculateRates } from "./game";
 import { getAi, isBetrayed, JOGADOR, pactBetween, relation, territoriesOf, type PlayerId, type WorldState } from "./world";
 
 const R = BALANCE.ia.reage;
@@ -34,12 +34,12 @@ export function lerJogador(g: GameWithWorld): LeituraDoJogador {
   const A = BALANCE.ia.ajuda;
   const total = fullStrength(g, JOGADOR);
   const media = w.ias.reduce((soma, ia) => soma + fullStrength(g, ia.id), 0) / Math.max(1, w.ias.length);
-  const saldo = calculateRates(g).comida;
+  const saldo = rendaDoTurno(g).comida;
   return {
     terras: territoriesOf(w, JOGADOR).length,
     aMais: terrasAMais(w),
     fraco: total < media * A.fracoAbaixoDe,
-    fome: saldo < 0 && g.resources.comida <= -saldo * BALANCE.mundo.turnoMin * A.fomeEmTurnos,
+    fome: saldo < 0 && g.resources.comida <= -saldo * A.fomeEmTurnos,
   };
 }
 

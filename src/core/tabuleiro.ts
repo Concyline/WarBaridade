@@ -12,13 +12,18 @@
  * Determinismo: não existe sorteio. A mesma terra, o mesmo bando e os mesmos gritos nos mesmos lances dão
  * sempre a mesma luta. `luta.historico` guarda os gritos, e `repetirLuta` refaz tudo no servidor.
  *
+ * O jogador luta com os seis heróis. Do outro lado vêm os vilões e os servos (viloes.ts): a peça deles traz `corpo`, com
+ * ficha e truques próprios, e `especie` só diz de quem ela é freguesa. Peça inimiga sem `corpo` luta como a espécie.
+ *
  * A luta é JSON puro (dá para salvar com JSON.stringify) e é ALTERADA por proximoLance e gritar.
  */
 import { BALANCE } from "./balance";
 import { SPECIES_IDS, type SpeciesId } from "./game";
 import { HEROIS, parceiroDe, type ClasseId } from "./herois";
+import { classeDoCorpo, eVilao, SERVOS, type CorpoId, type VilaoId } from "./viloes";
 
 const T = BALANCE.tabuleiro;
+const V = T.viloes;
 export const COLUNAS: number = T.colunas;
 export const LINHAS: number = T.linhas;
 export const CASAS = COLUNAS * LINHAS;
@@ -55,10 +60,12 @@ export interface HeroiNoTabuleiro {
 
 export interface InimigoNoTabuleiro {
   especie: SpeciesId;
+  /** Vilão ou servo. Ausente = luta com a ficha e o poder da espécie. */
+  corpo?: CorpoId;
   nome: string;
   casa: number;
   plano: Plano;
-  /** Cada terra tem um capitão: se ele cair, a luta acaba. */
+  /** Cada terra tem um capitão: se ele cair, os outros perdem a coragem. */
   capitao?: boolean;
   peso?: Partial<Peso>;
 }
@@ -90,6 +97,7 @@ export type Pausa = "tonto" | "sono" | "medo";
 export interface Peca {
   id: string;
   especie: SpeciesId;
+  corpo?: CorpoId;
   nome: string;
   time: Time;
   capitao: boolean;
@@ -117,6 +125,14 @@ export interface Peca {
   dupla: number;
   /** Em quem bateu por último, e quando: é o que o amigo da dupla aproveita. */
   bateuEm: { alvo: string; rodada: number } | null;
+  /** Levou recado do pombo: o próximo golpe nele dói mais. */
+  marcado?: boolean;
+  /** Quantas mordidas de cupim a arma dele já levou. */
+  roido?: number;
+  /** Rodada em que o casco do tatu já amorteceu um golpe. */
+  cascoNaRodada?: number;
+  /** O truque de uma vez só (frasco do gambá, túnel da toupeira) já foi. */
+  gastou?: boolean;
 }
 
 export type Grito =
@@ -136,12 +152,14 @@ export interface FimDaLuta {
 /** O que entrou na conta de um golpe, para a tela explicar. */
 export type MotivoDoGolpe =
   | "fregues" | "dupla" | "cerco" | "costas" | "morro" | "mata" | "guarda" | "uivo"
-  | "casulo" | "devolvido" | "voo" | "investida" | "abraco";
+  | "desanimo" | "casulo" | "devolvido" | "voo" | "investida" | "abraco"
+  // Dos vilões e dos servos
+  | "fila" | "recado" | "mauOlhado" | "escudo" | "casco" | "bicada" | "bola" | "rapina" | "lingua";
 
 export type EventoDoTabuleiro =
   | { tipo: "rodada"; rodada: number }
   | { tipo: "vez"; peca: string }
-  | { tipo: "anda"; peca: string; caminho: number[]; voando: boolean }
+  | { tipo: "anda"; peca: string; caminho: number[]; voando: boolean; cavando?: true }
   | { tipo: "golpe"; peca: string; alvo: string; dano: number; motivos: MotivoDoGolpe[]; deLonge: boolean; vida: number }
   | { tipo: "caiu"; peca: string }
   | { tipo: "cura"; peca: string; pontos: number; vida: number }
@@ -150,7 +168,13 @@ export type EventoDoTabuleiro =
   /** Pedras que a investida quebrou, e pote que o urso comeu sem perder a vez. */
   | { tipo: "quebrou"; peca: string; casas: number[] }
   | { tipo: "comeu"; peca: string; casa: number }
-  | { tipo: "efeito"; peca: string; efeito: Pausa | "casulo" | "uivo" }
+  | { tipo: "efeito"; peca: string; efeito: Pausa | "casulo" | "uivo" | "recado" | "roido" }
+  /** Um servo novo entra no meio da luta. A peça vai inteira, porque a tela ainda não a conhece. */
+  | { tipo: "chegou"; peca: string; quem: Peca }
+  /** O urubu levou um grito do chefe. */
+  | { tipo: "roubou"; peca: string }
+  /** O vilão vai soltar a habilidade na próxima rodada. */
+  | { tipo: "avisou"; peca: string }
   | { tipo: "perdeuVez"; peca: string; motivo: Pausa | "mel" }
   | { tipo: "fim"; fim: FimDaLuta };
 
@@ -165,6 +189,8 @@ export interface Luta {
   /** Potes de mel que ninguém comeu ainda. */
   mel: number[];
   gritos: number;
+  /** Vida e força dos inimigos nesta luta, para o reforço chegar do mesmo tamanho. */
+  pesoDosInimigos: Peso;
   historico: GritoDado[];
   /** Quanto o sonho de cada herói do jogador andou dentro da luta. */
   feitos: Partial<Record<SpeciesId, number>>;
@@ -230,16 +256,16 @@ export function problemaDaArrumacao(terra: TerraDeLuta, bando: readonly HeroiNoT
 }
 
 function novaPeca(
-  dados: { especie: SpeciesId; nome: string; casa: number; plano: Plano },
+  dados: { especie: SpeciesId; corpo?: CorpoId; nome: string; casa: number; plano: Plano },
   time: Time, peso: Peso, extra: Partial<Pick<Reforco, "guarda" | "classe" | "sonho" | "dupla">> & { capitao?: boolean } = {},
 ): Peca {
-  const ficha = T.fichas[dados.especie];
+  const ficha = dados.corpo ? V.fichas[dados.corpo] : T.fichas[dados.especie];
   const classe = extra.classe ?? null;
   const vida = Math.round(ficha.vida * peso.vida);
   const forcaDaClasse = classe === "espadachim" || classe === "lutador" ? T.classes[classe].forca : 1;
   return {
-    id: `${time}-${dados.especie}-${dados.casa}`,
-    especie: dados.especie, nome: dados.nome, time, capitao: extra.capitao ?? false, classe,
+    id: `${time}-${dados.corpo ?? dados.especie}-${dados.casa}`,
+    especie: dados.especie, ...(dados.corpo ? { corpo: dados.corpo } : {}), nome: dados.nome, time, capitao: extra.capitao ?? false, classe,
     vida, vidaMax: vida,
     forca: ficha.forca * peso.forca * forcaDaClasse,
     guarda: (extra.guarda ?? 0) + (classe === "couracado" ? T.classes.couracado.guarda : 0),
@@ -258,13 +284,14 @@ export function criarLuta(terra: TerraDeLuta, bando: readonly HeroiNoTabuleiro[]
     { especie: m.heroi, nome: HEROIS[m.heroi].nome, casa: m.casa, plano: m.plano },
     "jogador", m.reforco ?? { vida: 1, forca: 1 }, m.reforco,
   ));
+  const pesoDosInimigos = { vida: ajuste.vida * terra.peso.vida, forca: ajuste.forca * terra.peso.forca };
   const inimigos = terra.inimigos.map((i) => novaPeca(i, "inimigo", {
-    vida: (i.peso?.vida ?? 1) * ajuste.vida * terra.peso.vida,
-    forca: (i.peso?.forca ?? 1) * ajuste.forca * terra.peso.forca,
+    vida: (i.peso?.vida ?? 1) * pesoDosInimigos.vida,
+    forca: (i.peso?.forca ?? 1) * pesoDosInimigos.forca,
   }, { capitao: i.capitao }));
   return {
     terra, pecas: [...herois, ...inimigos], rodada: 0, lances: 0, fila: [], mel: [...terra.mel],
-    gritos: opcoes.gritos ?? T.gritos, historico: [], feitos: {}, fim: null,
+    gritos: opcoes.gritos ?? T.gritos, pesoDosInimigos, historico: [], feitos: {}, fim: null,
   };
 }
 
@@ -316,6 +343,9 @@ export function pelasCostas(casa: number, alvo: Peca): boolean {
 const alcanceNa = (luta: Luta, peca: Peca, casa: number) =>
   peca.alcance + (peca.alcance > 1 && luta.terra.morro.includes(casa) ? T.morroAlcance : 0);
 
+/** O capitão inimigo já caiu? Daí em diante os outros batem mais fraco, e o tempo joga a favor do bando. */
+export const semCapitao = (luta: Luta): boolean => luta.pecas.some((p) => p.capitao && !p.vida);
+
 /** Dano que a peça faria no alvo, batendo da casa dada, e o que entrou na conta. */
 export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa): { dano: number; motivos: MotivoDoGolpe[]; deLonge: boolean } {
   const motivos: MotivoDoGolpe[] = [];
@@ -330,13 +360,26 @@ export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa
     const amigo = luta.pecas.find((p) => p.time === peca.time && p.especie === parceiroDe(peca.especie));
     if (amigo?.bateuEm?.alvo === alvo.id && amigo.bateuEm.rodada === luta.rodada) conta("dupla", peca.dupla);
   }
-  const amigos = emPe(luta, peca.time).filter((p) => p !== peca && encostado(p, alvo)).length;
-  if (amigos && !deLonge) conta("cerco", 1 + T.dano.cerco * Math.min(T.dano.cercoMaximo, amigos));
+  const amigos = emPe(luta, peca.time).filter((p) => p !== peca && encostado(p, alvo));
+  if (amigos.length && !deLonge) conta("cerco", 1 + T.dano.cerco * Math.min(T.dano.cercoMaximo, amigos.length));
+  if (peca.corpo === "formiga") {
+    const equipe = amigos.filter((p) => p.corpo === "formiga").length;
+    if (equipe) conta("fila", 1 + V.formiga.porAmiga * equipe);
+  }
+  if (peca.corpo === "marreco") {
+    const fila = emPe(luta, peca.time).filter((p) => p !== peca && p.corpo === "marreco" && distancia(p.casa, casa) === 1).length;
+    if (fila) conta("fila", 1 + V.marreco.porAmigo * Math.min(V.marreco.maximo, fila));
+  }
+  if (peca.corpo === "urubu" && alvo.vida < alvo.vidaMax / 2) conta("mauOlhado", V.urubu.fraco);
+  if (alvo.marcado && peca.time === "inimigo") conta("recado", V.pombo.marcado);
+  if (alvo.corpo === "rinoceronte" && deLonge) conta("escudo", V.rinoceronte.deLonge);
+  if (alvo.corpo === "tatu" && alvo.cascoNaRodada !== luta.rodada) conta("casco", V.tatu.casco);
   if (!deLonge && pelasCostas(casa, alvo)) conta("costas", peca.classe === "cacador" ? T.classes.cacador.costas : T.dano.costas);
   if (luta.terra.morro.includes(casa)) conta("morro", T.dano.morro);
   if (deLonge && luta.terra.mata.includes(alvo.casa)) conta("mata", T.dano.mata);
   if (alvo.plano === "proteger") conta("guarda", T.planos.proteger.dano);
   if (peca.uivo) conta("uivo", T.dano.uivo);
+  if (peca.time === "inimigo" && semCapitao(luta)) conta("desanimo", T.semCapitao);
   return { dano: Math.round(dano * (1 - alvo.guarda)), motivos, deLonge };
 }
 
@@ -430,6 +473,7 @@ function tirarVida(alvo: Peca, dano: number, eventos: Eventos, golpe: Omit<Extra
 
 function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, motivo?: MotivoDoGolpe) {
   const golpe = preverGolpe(luta, peca, alvo);
+  if (motivo === "bola") golpe.deLonge = false; // atropelou e já passou adiante
   const dano = Math.round(golpe.dano * vezes);
   peca.uivo = false;
   peca.bateuEm = { alvo: alvo.id, rodada: luta.rodada };
@@ -443,6 +487,31 @@ function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, 
     return;
   }
   tirarVida(alvo, dano, eventos, { peca: peca.id, motivos: motivo ? [motivo, ...golpe.motivos] : golpe.motivos, deLonge: golpe.deLonge });
+  alvo.marcado = false;
+  if (alvo.corpo === "tatu") alvo.cascoNaRodada = luta.rodada;
+  if (alvo.corpo === "ganso" && alvo.vida && !golpe.deLonge) {
+    tirarVida(peca, Math.round(dano * V.ganso.bicada), eventos, { peca: alvo.id, motivos: ["bicada"], deLonge: false });
+  }
+  if (peca.vida) truqueDoServo(peca, alvo, dano, eventos);
+}
+
+/** O que cada servo faz quando acerta um golpe. */
+function truqueDoServo(peca: Peca, alvo: Peca, dano: number, eventos: Eventos) {
+  if (peca.corpo === "morcego") curar(peca, Math.round(dano * V.morcego.cura), eventos);
+  if (!alvo.vida) return;
+  if (peca.corpo === "pombo") {
+    alvo.marcado = true;
+    eventos.push({ tipo: "efeito", peca: alvo.id, efeito: "recado" });
+  }
+  if (peca.corpo === "gamba" && !peca.gastou) {
+    peca.gastou = true;
+    pausar(alvo, "tonto", eventos);
+  }
+  if (peca.corpo === "cupim" && (alvo.roido ?? 0) < V.cupim.maximo) {
+    alvo.roido = (alvo.roido ?? 0) + 1;
+    alvo.forca *= V.cupim.forca;
+    eventos.push({ tipo: "efeito", peca: alvo.id, efeito: "roido" });
+  }
 }
 
 function curar(peca: Peca, pontos: number, eventos: Eventos) {
@@ -553,17 +622,122 @@ const PODERES: Record<SpeciesId, Poder> = {
   },
 };
 
-/** Estes três soltam o poder e ainda andam e batem no mesmo lance. */
-const PODER_E_GOLPE: readonly SpeciesId[] = ["galinha", "ovelha", "lobo"];
+/** A reta em que o tatu atropela mais gente, até bater na pedra ou na beira. Termina na última casa livre. */
+function retaDaBola(luta: Luta, peca: Peca) {
+  let melhor: { alvos: Peca[]; casas: number[]; fim: number } | null = null;
+  for (let direcao = 0; direcao < DIRECOES.length; direcao++) {
+    const casas: number[] = [];
+    const alvos: Peca[] = [];
+    let ultimo = 0; // quantas casas ele anda: passa por cima de quem atropelou e para na última livre
+    for (let casa = vizinhaEm(peca.casa, direcao); casa !== null && casas.length < V.tatu.casas; casa = vizinhaEm(casa, direcao)) {
+      if (luta.terra.pedra.includes(casa)) break;
+      casas.push(casa);
+      const quem = pecaEm(luta, casa);
+      if (quem && quem.time !== peca.time) alvos.push(quem);
+      if (!quem) ultimo = casas.length;
+    }
+    if (alvos.length > (melhor?.alvos.length ?? 0)) melhor = { alvos, casas, fim: ultimo ? casas[ultimo - 1]! : peca.casa };
+  }
+  return melhor;
+}
 
-/** O abraço precisa de alguém ao lado: até lá, o grito fica guardado. */
-const podeSoltar = (luta: Luta, peca: Peca) =>
-  peca.especie !== "urso" || emPe(luta, outroTime(peca.time)).some((p) => encostado(p, peca));
+/** Quem a língua alcança: o herói mais distante, se houver uma casa livre do lado do tamanduá. */
+function presaDaLingua(luta: Luta, peca: Peca) {
+  const alvo = emPe(luta, outroTime(peca.time)).filter((p) => distancia(p.casa, peca.casa) > 1 && distancia(p.casa, peca.casa) <= V.tamandua.lingua)
+    .sort((a, b) => distancia(b.casa, peca.casa) - distancia(a.casa, peca.casa) || a.vida - b.vida)[0];
+  const casa = alvo && vizinhas(peca.casa).filter((c) => livre(luta, c)).sort((a, b) => distancia(a, alvo.casa) - distancia(b, alvo.casa) || a - b)[0];
+  return alvo && casa !== undefined ? { alvo, casa } : null;
+}
+
+const HABILIDADES: Record<VilaoId, Poder> = {
+  ganso(luta, peca, eventos) {
+    const servos = emPe(luta, peca.time).filter((p) => p !== peca);
+    eventos.push({ tipo: "poder", peca: peca.id, casas: servos.map((p) => p.casa) });
+    for (const p of servos) p.pausa = null; // o grasnado acorda até quem estava tonto
+    luta.fila = [...servos.sort((a, b) => b.ordem - a.ordem || a.casa - b.casa).map((p) => p.id), ...luta.fila];
+  },
+  tatu(luta, peca, eventos) {
+    const { alvos, casas, fim } = retaDaBola(luta, peca)!;
+    eventos.push({ tipo: "poder", peca: peca.id, casas });
+    if (fim !== peca.casa) {
+      peca.casa = fim;
+      peca.posto = fim;
+      eventos.push({ tipo: "anda", peca: peca.id, caminho: casas.slice(0, casas.indexOf(fim) + 1), voando: false });
+    }
+    for (const alvo of alvos) if (peca.vida) bater(luta, peca, alvo, eventos, V.tatu.dano, "bola");
+  },
+  urubu(luta, peca, eventos) {
+    const alvo = emPe(luta, outroTime(peca.time)).sort((a, b) => a.vida / a.vidaMax - b.vida / b.vidaMax || a.vida - b.vida)[0]!;
+    const pouso = vizinhas(alvo.casa).filter((casa) => livre(luta, casa)).sort((a, b) => distancia(b, colado(luta, alvo)) - distancia(a, colado(luta, alvo)) || a - b)[0];
+    eventos.push({ tipo: "poder", peca: peca.id, casas: [alvo.casa] });
+    if (pouso !== undefined && !encostado(peca, alvo)) {
+      peca.casa = pouso;
+      eventos.push({ tipo: "anda", peca: peca.id, caminho: [pouso], voando: true });
+    }
+    bater(luta, peca, alvo, eventos, V.urubu.dano, "rapina");
+    if (luta.gritos < 1) return;
+    luta.gritos--;
+    eventos.push({ tipo: "roubou", peca: peca.id });
+  },
+  tamandua(luta, peca, eventos) {
+    const { alvo, casa } = presaDaLingua(luta, peca)!;
+    eventos.push({ tipo: "poder", peca: peca.id, casas: [alvo.casa, casa] });
+    alvo.casa = casa;
+    eventos.push({ tipo: "empurrado", peca: alvo.id, casa });
+    bater(luta, peca, alvo, eventos, V.tamandua.dano, "lingua");
+  },
+};
+
+/** O herói mais perto deste, para o urubu pousar longe do socorro. Sozinho, vale a própria casa. */
+const colado = (luta: Luta, alvo: Peca): number =>
+  emPe(luta, alvo.time).filter((p) => p !== alvo).sort((a, b) => distancia(a.casa, alvo.casa) - distancia(b.casa, alvo.casa) || a.casa - b.casa)[0]?.casa ?? alvo.casa;
+
+/** Estes três soltam o poder e ainda andam e batem no mesmo lance. O ganso também, depois de grasnar. */
+const PODER_E_GOLPE: readonly SpeciesId[] = ["galinha", "ovelha", "lobo"];
+const aindaBate = (peca: Peca) => (peca.corpo ? peca.corpo === "ganso" : PODER_E_GOLPE.includes(peca.especie));
+
+/** O abraço precisa de alguém ao lado, a bola precisa de alguém na reta e a língua, de alguém longe: até lá, fica guardado. */
+function podeSoltar(luta: Luta, peca: Peca): boolean {
+  if (peca.corpo === "tatu") return retaDaBola(luta, peca) !== null;
+  if (peca.corpo === "tamandua") return presaDaLingua(luta, peca) !== null;
+  return peca.corpo !== undefined || peca.especie !== "urso" || emPe(luta, outroTime(peca.time)).some((p) => encostado(p, peca));
+}
+
+/** O tamanduá também não resiste a mel. */
+const gostaDeMel = (peca: Peca) => (peca.corpo ? peca.corpo === "tamandua" : peca.especie === "urso");
+
+/** A toupeira some no chão e aparece encostada em quem ficou mais longe da briga. */
+function cavar(luta: Luta, peca: Peca, eventos: Eventos) {
+  peca.gastou = true;
+  const alvo = emPe(luta, "jogador").sort((a, b) => colunaDe(a.casa) - colunaDe(b.casa) || a.vida - b.vida || a.casa - b.casa)[0]!;
+  const saida = vizinhas(alvo.casa).filter((casa) => livre(luta, casa)).sort((a, b) => Number(pelasCostas(b, alvo)) - Number(pelasCostas(a, alvo)) || a - b)[0];
+  if (saida === undefined || encostado(peca, alvo)) return;
+  peca.casa = saida;
+  eventos.push({ tipo: "anda", peca: peca.id, caminho: [saida], voando: false, cavando: true });
+}
+
+/** O formigueiro não acaba: com o tamanduá em pé, entra uma formiga nova pela direita. */
+function chamarFormiga(luta: Luta, eventos: Eventos) {
+  const dono = emPe(luta, "inimigo").find((p) => p.corpo === "tamandua");
+  if (!dono || !(V.tamandua.reforcos as readonly number[]).includes(luta.rodada)) return;
+  const casa = TODAS_AS_CASAS.filter((c) => colunaDe(c) >= COLUNAS - 2 && livre(luta, c)).sort((a, b) => colunaDe(b) - colunaDe(a) || distancia(a, dono.casa) - distancia(b, dono.casa) || a - b)[0];
+  if (casa === undefined) return;
+  const quem = novaPeca({ especie: classeDoCorpo("formiga"), corpo: "formiga", nome: SERVOS.formiga.nome, casa, plano: "avancar" }, "inimigo", luta.pesoDosInimigos);
+  quem.id = `inimigo-formiga-r${luta.rodada}`;
+  luta.pecas.push(quem);
+  eventos.push({ tipo: "chegou", peca: quem.id, quem: { ...quem } });
+}
+
+/** Rodadas em que o vilão solta a habilidade: a primeira e depois de tantas em tantas. */
+const rodadaDaHabilidade = (rodada: number) => rodada >= T.capitaoGritaNaRodada && (rodada - T.capitaoGritaNaRodada) % V.habilidadeCada === 0;
 
 // ───────────────────────────── Andamento da luta ─────────────────────────────
 
 function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
-  if (peca.capitao && luta.rodada >= T.capitaoGritaNaRodada && !peca.usouPoder) peca.chamado = true;
+  if (eVilao(peca.corpo)) {
+    if (rodadaDaHabilidade(luta.rodada)) peca.chamado = true;
+    else if (rodadaDaHabilidade(luta.rodada + 1) && luta.rodada < RODADAS) eventos.push({ tipo: "avisou", peca: peca.id });
+  } else if (!peca.corpo && peca.capitao && luta.rodada >= T.capitaoGritaNaRodada && !peca.usouPoder) peca.chamado = true;
 
   if (peca.pausa) {
     eventos.push({ tipo: "perdeuVez", peca: peca.id, motivo: peca.pausa });
@@ -571,7 +745,7 @@ function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
     return;
   }
 
-  if (peca.especie === "urso") {
+  if (gostaDeMel(peca)) {
     const pote = [peca.casa, ...vizinhas(peca.casa)].find((casa) => luta.mel.includes(casa));
     if (pote !== undefined) {
       luta.mel = luta.mel.filter((casa) => casa !== pote);
@@ -592,9 +766,11 @@ function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
   if (peca.chamado && podeSoltar(luta, peca)) {
     peca.chamado = false;
     peca.usouPoder = true;
-    PODERES[peca.especie](luta, peca, eventos);
-    if (!PODER_E_GOLPE.includes(peca.especie)) return;
+    if (eVilao(peca.corpo)) HABILIDADES[peca.corpo](luta, peca, eventos);
+    else PODERES[peca.especie](luta, peca, eventos);
+    if (!aindaBate(peca)) return;
   }
+  if (peca.corpo === "toupeira" && !peca.gastou && luta.rodada >= V.toupeira.rodada) cavar(luta, peca, eventos);
 
   const jogada = escolherJogada(luta, peca);
   if (!jogada) return;
@@ -628,7 +804,6 @@ function anotarFeitos(luta: Luta, eventos: readonly EventoDoTabuleiro[]): void {
 }
 
 function conferirFim(luta: Luta): FimDaLuta | null {
-  if (luta.pecas.some((p) => p.capitao && !p.vida)) return { venceu: true, motivo: "capitao" };
   if (!emPe(luta, "inimigo").length) return { venceu: true, motivo: "inimigosCairam" };
   if (!emPe(luta, "jogador").length) return { venceu: false, motivo: "bandoCaiu" };
   return null;
@@ -646,11 +821,12 @@ export function proximoLance(luta: Luta): EventoDoTabuleiro[] {
 
   if (!luta.fila.length) {
     if (luta.rodada >= RODADAS) {
-      luta.fim = { venceu: false, motivo: "tempo" };
+      luta.fim = semCapitao(luta) ? { venceu: true, motivo: "capitao" } : { venceu: false, motivo: "tempo" };
     } else {
       luta.rodada++;
-      luta.fila = ordemDaRodada(luta).map((p) => p.id);
       eventos.push({ tipo: "rodada", rodada: luta.rodada });
+      chamarFormiga(luta, eventos);
+      luta.fila = ordemDaRodada(luta).map((p) => p.id);
     }
   } else {
     const peca = pecaDe(luta, luta.fila.shift()!)!;

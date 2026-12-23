@@ -1,11 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { ensureWorld } from "./ai";
 import { BALANCE } from "./balance";
 import { createInitialGameState, parseGameState, SPECIES_IDS } from "./game";
 import { jogar } from "./jogada";
 import { readyTroops, troopSlots, troopStrength } from "./tropa";
-import { housing } from "./village";
-import { JOGADOR } from "./world";
 
 const T0 = new Date("2026-12-22T12:00:00Z");
 const E = BALANCE.especies;
@@ -39,21 +37,6 @@ test("força, camas e quem está de elmo", () => {
   expect(troopSlots({ galinha: 2, urso: 1 })).toBe(2 * E.galinha.vagas + E.urso.vagas);
   expect(troopStrength({ galinha: 2, lobo: 1 }, "dia")).toBe(Math.round(2 * E.galinha.forca + E.lobo.forca));
   expect(troopStrength({ coruja: 10 }, "noite")).toBeGreaterThan(troopStrength({ coruja: 10 }, "dia"));
-});
-
-describe("guarda que sobrou por falta de cama", () => {
-  test("vem para a vila até encher as camas, e ninguém some", () => {
-    const g = structuredClone(mundo());
-    const t = g.world.territorios.find((x) => !x.capital)!;
-    Object.assign(t, { dono: JOGADOR, guarnicao: { galinha: 60 } });
-    const antes = g.troops.galinha.count;
-    const r = jogar(g, { tipo: "chamarGuarda", territorio: t.id }, T0);
-    expect(r.ok).toBe(true);
-    const ficou = r.state.world!.territorios.find((x) => x.id === t.id)!.guarnicao.galinha!;
-    expect(ficou).toBeGreaterThan(0);
-    expect(r.state.troops.galinha.count + ficou).toBe(antes + 60);
-    expect(housing(r.state).free).toBe(0);
-  });
 });
 
 test("save do tempo da luta antiga abre, joga e larga o que não existe mais", () => {

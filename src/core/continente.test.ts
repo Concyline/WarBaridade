@@ -60,11 +60,13 @@ describe("da ilha oval para o continente", () => {
     w.temporada = { numero: 2, vitorias: 6, derrotas: 1 };
     setPact(w, w.ias[0]!.id, JOGADOR, "alianca");
     const novo = aberto(g);
-    const semMapa = ({ world, ...vila }: GameWithWorld) => {
+    const { troops: _tropa, ajudantes: _ajudantes, ...hoje } = novo;
+    const { troops: _antiga, ...antes } = g;
+    const semMapa = ({ world, ...vila }: Omit<GameWithWorld, "troops">) => {
       const { territorios: _t, costa: _c, seed: _s, rng: _r, noticias: _n, ...resto } = world;
       return { vila, resto };
     };
-    expect(semMapa(novo)).toEqual(semMapa(g));
+    expect(semMapa(hoje)).toEqual(semMapa(antes));
   });
 
   test("cada um fica com a mesma quantidade de terras, e as do jogador ficam juntas e coladas na vila", () => {
@@ -167,6 +169,6 @@ describe("nome dos chefes", () => {
     velho.world.ias.find((ia) => ia.id === "pataquinha")!.chefe = "Barão Melado";
     Object.assign(velho.world.noticias[0]!, { texto: "Barão Melado contou moedas.", porque: "Dona Lãzinha pediu." });
     expect(comChefesDeHoje(velho)).toEqual(g);
-    expect(AI_PROFILES.map((p) => p.chefe)).toEqual(["Dona Cafuné", "Corujão Migué", "Barão Pataquinha", "Capitão Rosnado"]);
+    expect(AI_PROFILES.map((p) => p.chefe)).toEqual(["Dona Cafuné", "Urubu Migué", "Barão Pataquinha", "Capitão Grasnado"]);
   });
 });

@@ -107,6 +107,21 @@ Existe **um só herói de cada espécie**, com nome, história, sonho e amigo de
 - **Não se compra:** sonho e amizade só andam lutando. Perder também conta nas ações de luta. O progresso continua de uma temporada para outra.
 - **Chefes vizinhos:** Dona Cafuné (Vila Cafuné), Corujão Migué (Toca do Jeitinho), Barão Pataquinha (Porto Pataquinha) e Capitão Rosnado (Forte Encrenca).
 
+### 3.3 Os valentões (pedido de 22/12/2026, Áureo valida)
+
+Os inimigos têm bichos próprios, para ninguém confundir com os heróis. Cada um luta com as mesmas regras de uma das seis espécies, e o freguês de cada herói continua valendo.
+
+| Valentão | Luta como | Superpoder |
+|---|---|---|
+| **Ganso** | Galinha | Grasnado do Susto |
+| **Tatu** | Ovelha | Bola de Casco |
+| **Urubu** | Coruja | Voo Rasante |
+| **Bode** | Javali | Cabeçada |
+| **Hiena** | Lobo | Gargalhada Geral |
+| **Tamanduá** | Urso | Abraço de Tamanduá |
+
+- Os quatro chefes vizinhos também têm arte própria. Terra conquistada: os valentões fogem, e os ajudantes que trabalhavam para eles mudam de lado.
+
 ## 4. Público-alvo e sessões
 
 - **Público família, 10+ (definido por Áureo):** jogadores casuais/médios de estratégia que gostam de montar a base (city builder) e de confrontos planejados, sem a complexidade de um RTS em tempo real. Linguagem simples, humor slapstick sem gore e multiplayer com moderação de nomes (e de chat, se houver).
@@ -184,7 +199,7 @@ Recursos propostos a partir da temática (balanceamento TBD):
 **Durante a luta**
 - Até 12 rodadas. Em cada uma, cada peça age uma vez, na ordem da espécie (§3.1). **Não há sorteio:** a mesma arrumação e os mesmos gritos dão sempre a mesma luta.
 - O chefe tem **3 gritos**. Cada grito solta o superpoder de um herói ou troca o plano dele. É esse momento que separa a batalha perfeita do vexame.
-- **Vence** quem derruba o **capitão** inimigo (o da coroa) ou o time todo. Se o bando cai ou as rodadas acabam, é derrota.
+- **A luta vai até o fim (pedido de 22/12/2026).** Vence quem derruba o time todo. Derrubar o **capitão** (o da coroa) não encerra mais a luta: os outros perdem a coragem, batem bem mais fraco, e se as rodadas acabarem com o capitão no chão a vitória é do bando. Se o bando cai, ou as rodadas acabam com o capitão de pé, é derrota.
 - Um golpe fica mais forte por **freguês** (50%), **cerco** (25% por amigo encostado no alvo, até 2), **pelas costas** (30%), do alto do **morro** (25%), depois do **uivo** (50%) e em **dupla** (§3.2). O motivo aparece escrito em cima do golpe.
 - **O chão conta:** o morro ajuda quem bate e quem atira; a mata corta pela metade a flecha; a lama segura; a pedra fecha o caminho; o pote de mel distrai o Urso. Cada terra do mapa tem o próprio tabuleiro, conforme o terreno (campo, floresta, forte ou mel) e o nível.
 
@@ -243,8 +258,8 @@ Recursos propostos a partir da temática (balanceamento TBD):
 ## 8. Telas principais (UX)
 
 1. **Menu inicial** — logo WarBaridade, "Jogue Agora!", identidade da key art.
-2. **Aldeia** — nome da vila em destaque (editável), os seis heróis na frente, e três abas: Heróis (história, sonho, treino e classe), Prédios e Ajudantes.
-3. **Mapa de territórios** — vizinhos, alianças, alvos de ataque, progresso de conquista.
+2. **Aldeia** — nome da vila em destaque (editável), os seis heróis na frente, e tudo se abre tocando no lugar: prédio (com a prévia do próximo nível), herói ou presente. Cada nível de prédio tem material próprio, do barro ao mármore com ouro.
+3. **Mapa de territórios** — em tela cheia. A ficha da terra abre ao lado no computador e sobe de baixo no celular. Marcha contra o jogador aparece no mapa, num aviso e na ficha, com o botão Defender. Procurar terra é uma busca por nome, dono ou terreno.
 4. **Diplomacia** — lista de contatos/facções, reputação, propostas e acordos.
 5. **Preparação de batalha** — tabuleiro da terra, inimigos com setas de alvo, cartas dos heróis, planos, ajuda dos aliados e avisos (fome, vergonha).
 6. **Luta** — tabuleiro em tela cheia, ordem de quem age, vida dos heróis e gritos. Dá para pausar, acelerar ou pular.
@@ -338,6 +353,7 @@ Objetivo: provar o loop completo jogável em escala mínima, divertido, antes de
 - **Bando:** os 4 a 6 heróis que vão a uma luta.
 - **Grito:** ordem do chefe durante a luta. São 3 por luta: soltar um superpoder ou trocar um plano (§6.4).
 - **Plano:** Avançar, Proteger ou Flanquear.
-- **Capitão:** o inimigo de coroa. Derrubou, venceu.
+- **Capitão:** o inimigo de coroa. Sem ele, os outros perdem a coragem.
+- **Valentão:** o inimigo das terras e das marchas. São seis, com arte própria (§3.3).
 - **Freguês:** a espécie em que um herói bate 50% mais forte.
 - **Turno e temporada:** a ilha anda um turno por vez; 42 turnos fazem uma temporada (§6.7).

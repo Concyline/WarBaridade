@@ -20,6 +20,7 @@ import { Relatorio } from "./Relatorio";
 import type { PublicUser, RespostaDoJogo } from "./servico";
 import { TelaAldeia } from "./TelaAldeia";
 import { TelaDiplomacia } from "./TelaDiplomacia";
+import { Trilha } from "./Trilha";
 import { emTurnos } from "./textos";
 import { alvoFacil, GuiaDoTutorial } from "./Tutorial";
 import { useJogo } from "./useJogo";
@@ -143,10 +144,12 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     setVirada({ titulo: `Turno ${w.turno}`, texto: nova?.texto ?? resumo, resto: nova && resumo, noite: dayOrNight(w) === "noite" });
   }
 
-  async function fechar(gritos: GritoDado[]) {
+  /** `viuOFim`: a luta tocou até o fim na tela, e a música do resultado já saiu. */
+  async function fechar(gritos: GritoDado[], viuOFim = false) {
     setFecho(gritos);
     const r = await jogada({ tipo: "fecharBatalha", gritos });
     if (!r) return; // sem rede: a tela oferece mandar de novo
+    if (r.desfecho && !viuOFim) audio.fimDeLuta(r.desfecho.venceu ? "vitoria" : "derrota");
     setFecho(null);
     setLutando(null);
   }
@@ -169,14 +172,17 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   if (!jogo.game.villageName) {
     return (
-      <NameVillageScreen
-        user={user}
-        onLogout={onLogout}
-        onName={async (nome) => {
-          const r = await agir({ tipo: "renomear", nome });
-          return r ? (r.ok ? null : r.mensagem) : "Não consegui falar com o servidor. Tente de novo.";
-        }}
-      />
+      <>
+        <Trilha id="tema" />
+        <NameVillageScreen
+          user={user}
+          onLogout={onLogout}
+          onName={async (nome) => {
+            const r = await agir({ tipo: "renomear", nome });
+            return r ? (r.ok ? null : r.mensagem) : "Não consegui falar com o servidor. Tente de novo.";
+          }}
+        />
+      </>
     );
   }
 
@@ -227,7 +233,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
           terreno={terreno}
           ensinar={passo === "batalhar"}
           onMarcar={(gritos, lance) => jogo.marcar({ tipo: "luta", desde: batalha.desde, gritos, lance })}
-          onEnd={(gritos) => void fechar(gritos)}
+          onEnd={(gritos, viuOFim) => void fechar(gritos, viuOFim)}
         />
       );
     } else {
@@ -270,6 +276,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         abrir={setJanela}
         jogada={jogada}
         onChefe={(id) => irPara("diplomacia", { tipo: "chefe", id })}
+        onVila={() => irPara("aldeia")}
         onBattle={async (acao) => {
           const r = await jogada(acao);
           if (!r?.ok || !r.state.battle) return;
@@ -285,12 +292,15 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     tela = <TelaAldeia jogo={jogo} jogada={jogada} passo={passo} formato={formato} avisos={avisos} janela={janela} abrir={setJanela} />;
   }
 
+  // A luta na tela cuida da música dela, e o resultado toca por cima do silêncio.
+  const musica = festa ? "festa" : emLuta && (fecho || lutando === batalha?.desde) ? null : livre && passo !== "fim" ? "tutorial" : livre ? aba : "mapa";
   const comGuia = livre && passo !== "fim" && !arrumando;
   const classes = [
     "wb-jogo", formato, grande && "grande", jogo.game.world && dayOrNight(jogo.game.world) === "noite" && "noite", livre && janela && "com-janela", comGuia && "com-guia",
   ].filter(Boolean).join(" ");
   return (
     <main className={classes}>
+      {musica && <Trilha id={musica} />}
       {livre ? <Fragment key={aba}>{tela}</Fragment> : <div className="wb-palco">{tela}</div>}
 
       <BarraDeCima game={jogo.game} onMenu={livre ? () => setJanela(janela?.tipo === "menu" ? null : { tipo: "menu" }) : undefined} />
@@ -328,6 +338,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
               <dt>V, M, D</dt><dd>Vila, mapa e diplomacia</dd>
               <dt>T</dt><dd>Passar o turno</dd>
               <dt>B</dt><dd>Procurar terra no mapa</dd>
+              <dt>Setas, + e −</dt><dd>Andar e aproximar o mapa</dd>
               <dt>Esc</dt><dd>Fechar a janela</dd>
               <dt>Tab e Enter</dt><dd>Escolher prédio, herói ou chefe</dd>
             </dl>

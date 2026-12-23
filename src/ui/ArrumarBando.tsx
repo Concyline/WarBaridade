@@ -8,6 +8,7 @@ import { bandoSugerido, inimigoEm, preparoEm, terraDaLuta, type LugarDoHeroi, ty
 import type { Acao } from "../core/jogada";
 import { casaDoJogador, casasAoAlcance, criarLuta, emPe, escolherJogada, pecaEm, PLANOS, TODAS_AS_CASAS, type Plano } from "../core/tabuleiro";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
+import { eVilao, SERVOS, VILOES, type CorpoId } from "../core/viloes";
 import { getAi, getTerritory, JOGADOR, pactBetween } from "../core/world";
 import { Custo } from "./Icone";
 import { Rosto } from "./Rosto";
@@ -174,7 +175,8 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
             {inimigo ? (
               <p>
                 <strong>{inimigo.nome}</strong>: vida {inimigo.vidaMax}, força {Math.round(inimigo.forca)}.
-                {" "}{alvoDele ? `Vai primeiro em ${alvoDele.nome}.` : ""}{inimigo.capitao && " É o capitão: derrube ele e a luta acaba!"}
+                {" "}{alvoDele ? `Vai primeiro em ${alvoDele.nome}.` : ""}{inimigo.capitao && " É quem manda: derrube ele e os outros perdem a coragem!"}
+                {inimigo.corpo && oQueFaz(inimigo.corpo).map((x) => <span key={x.nome} className="wb-truque"><b>{x.nome}:</b> {x.faz}.</span>)}
               </p>
             ) : escolhido ? (
               <>
@@ -213,6 +215,9 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
     </section>
   );
 }
+
+/** O truque do servo, ou o jeito e a habilidade do vilão. */
+const oQueFaz = (corpo: CorpoId) => (eVilao(corpo) ? [VILOES[corpo].jeito, VILOES[corpo].poder] : [SERVOS[corpo].truque]);
 
 /** Os três planos, com o que cada um faz. */
 export function Planos({ atual, onPlano, problema }: { atual: Plano; onPlano(plano: Plano): void; problema?(plano: Plano): string | null }) {

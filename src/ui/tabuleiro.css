@@ -118,7 +118,7 @@
 .wb-sonho-feito p { margin: 0 0 0 6px; }
 .wb-sonho-feito strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.2rem; }
 
-@media (max-width: 900px) {
+@media (max-width: 619px), (max-width: 900px) and (min-height: 501px) {
   .wb-arrumar { overflow-y: auto; }
   .wb-arrumar-corpo { flex: none; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
   .wb-arrumar .wb-moldura { position: sticky; top: -4px; z-index: 3; flex: none; height: min(46dvh, 66vw); min-height: 300px; }
@@ -151,4 +151,50 @@
   .wb-luta-pe p { flex-basis: 100%; margin: 0; text-align: center; }
   .wb-luta-pe p small { display: none; }
   .wb-luta-pe .wb-btn { flex: 1; padding: 6px; }
+}
+
+/* ── Celular deitado: o campo fica grande à esquerda; os gritos, ou as cartas do bando, à direita ── */
+@media (max-height: 500px) and (min-width: 620px) {
+  .wb-luta { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 316px; gap: 6px 10px; padding-block: 6px; }
+  .wb-luta .wb-placar { grid-column: 1 / -1; }
+  .wb-luta .wb-placar p { padding-block: 2px; font-size: 1rem; }
+  .wb-luta .wb-moldura { grid-column: 1; grid-row: 2 / -1; min-height: 0; }
+  .wb-luta .wb-ordem { grid-column: 1; grid-row: 3; align-self: end; justify-self: center; z-index: 2; gap: 3px; min-height: 0; margin-bottom: 7px; padding: 3px 8px; border-radius: 20px; background: #2a180cb0; }
+  .wb-luta .wb-ordem > span:not(.wb-rosto) { display: none; }
+  .wb-luta .wb-ordem .wb-rosto { width: 24px; height: 24px; border-width: 2px; }
+  .wb-luta .wb-ordem .vez { width: 30px; height: 30px; border-width: 3px; }
+  .wb-luta .wb-ordem .depois { width: 20px; height: 20px; }
+  .wb-luta .wb-gritos { grid-column: 2; grid-row: 2; align-content: start; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .wb-luta .wb-lutador { gap: 3px; padding: 4px; }
+  .wb-luta .wb-lutador .wb-quem { min-height: 44px; gap: 5px; }
+  .wb-luta .wb-quem .wb-rosto { width: 30px; height: 30px; border-width: 2px; }
+  .wb-luta .wb-quem strong { font-size: .84rem; }
+  .wb-luta .wb-quem small { font-size: .75rem; line-height: 1; }
+  .wb-luta .wb-vidinha { height: 6px; }
+  .wb-luta .wb-lutador .wb-poder { min-height: 44px; padding: 2px; font-size: .82rem; }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) .wb-quem { flex-direction: row; gap: 3px; text-align: left; }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) .wb-rosto { flex: none; width: 24px; height: 24px; }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) strong { font-size: .76rem; }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) .wb-poder { font-size: .76rem; }
+  .wb-luta .wb-gritos:is(.de-5, .de-6) .wb-quem small { display: none; }
+  .wb-luta .wb-luta-pe { grid-column: 2; grid-row: 3; flex-wrap: wrap; gap: 4px 6px; }
+  .wb-luta .wb-luta-pe p { flex-basis: 100%; margin: 0; text-align: center; font-size: .95rem; line-height: 1.1; }
+  .wb-luta .wb-luta-pe p strong { font-size: 1rem; }
+  .wb-luta .wb-luta-pe p small { display: none; }
+  .wb-luta .wb-luta-pe .wb-btn { flex: 1; min-height: 44px; padding: 4px; }
+  .wb-arrumar { gap: 6px; padding-block: 6px; }
+  .wb-arrumar-topo { gap: 10px; }
+  .wb-arrumar-topo h2 { font-size: 1.15rem; }
+  .wb-arrumar-topo p { margin: 0; font-size: .85rem; }
+  .wb-arrumar-corpo { grid-template-columns: minmax(0, 1fr) 316px; gap: 10px; }
+  .wb-arrumar-lado { gap: 8px; padding: 8px 10px 0; border-width: 4px; }
+  .wb-arrumar-lado h3 { font-size: 1.1rem; }
+  .wb-arrumar .wb-cartas .wb-rosto { width: 36px; height: 36px; }
+  .wb-arrumar .wb-carta { padding: 3px 2px; }
+  .wb-arrumar .wb-carta strong { font-size: .84rem; }
+  .wb-arrumar .wb-carta small { font-size: .76rem; }
+  .wb-dica { padding: 5px 8px 5px 5px; font-size: .9rem; line-height: 1.15; }
+  .wb-dica .wb-rosto { width: 34px; height: 34px; }
+  .wb-arrumar-pe { margin-inline: -10px; padding: 6px 10px 8px; font-size: .9rem; }
 }

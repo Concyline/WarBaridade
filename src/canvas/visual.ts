@@ -14,10 +14,6 @@ export const VISUAL = {
   /** Acima de 2, o celular gasta bateria e ninguém nota. */
   densidadeMax: 2,
 
-  aldeia: {
-    /** Quantos ajudantes de cada bicho aparecem trabalhando, e quantos cochilam no Alojamento. */
-    trabalhandoPorEspecie: 3, cochilandoPorEspecie: 2, cochilando: 4,
-  },
   /**
    * Jeito de cada corpo. pulo e inclina em alturas do bicho; ginga em radianos; mole = quanto achata ao pisar;
    * passada = alturas andadas por ciclo de dois passos; forca = exagero do golpe.

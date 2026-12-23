@@ -4,19 +4,26 @@ import { criarCenaMapa, type CenaMapa, type FolgaDaTela, type Formato } from "..
 import { BALANCE } from "../core/balance";
 import type { Tropa } from "../core/tropa";
 import type { GameWithWorld } from "../core/diplomacy";
-import { SPECIES_IDS } from "../core/game";
+import { TERRA_SOZINHA, type Resources } from "../core/game";
 import { attackStatus, problemaDoAtaque } from "../core/invasao";
 import { alvoDoTutorial, type Acao } from "../core/jogada";
 import { placar } from "../core/temporada";
-import { getAi, getTerritory, JOGADOR, relation, type Territorio } from "../core/world";
-import { emTerras, emTurnos, listarTropa, porTurno, RELACOES, TERRENOS } from "./textos";
+import { cercaDe } from "../core/ajudantes";
+import { listarServos, SERVOS, servosDaTropa, vilaoDaTerra, vilaoDoChefe, VILOES, type VilaoId } from "../core/viloes";
+import { getAi, getTerritory, JOGADOR, relation, type Marcha, type Territorio } from "../core/world";
+import { emTerras, emTurnos, porTurno, RELACOES, TERRENOS } from "./textos";
 import type { Jogo } from "./useJogo";
+import type { RespostaDoJogo } from "./servico";
+import { EscalarAjudante } from "./Ajudantes";
 import { ArrumarBando } from "./ArrumarBando";
 import { Custo } from "./Icone";
 import { Janela, type Janelas } from "./Janela";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import "./cenas.css";
 import "./jogo.css";
+import "./tabuleiro.css";
+
+type Jogada = (acao: Acao) => Promise<RespostaDoJogo | null>;
 
 interface Props extends Janelas {
   jogo: Jogo;
@@ -26,12 +33,14 @@ interface Props extends Janelas {
   /** Avisos que valem para qualquer tela, como marcha a caminho. */
   avisos: ReactNode;
   onBattle(acao: Acao): Promise<void>;
-  jogada(acao: Acao): Promise<unknown>;
+  jogada: Jogada;
   /** Vai para a diplomacia já conversando com este chefe. */
   onChefe(ia: string): void;
+  /** Tocou na própria capital: entra na vila. */
+  onVila(): void;
 }
 
-export function MapaDeGuerra({ jogo, tutorial, formato, avisos, janela, abrir, onBattle, jogada, onChefe }: Props) {
+export function MapaDeGuerra({ jogo, tutorial, formato, avisos, janela, abrir, onBattle, jogada, onChefe, onVila }: Props) {
   const mundo = jogo.game as GameWithWorld;
   const facil = tutorial ? (alvoDoTutorial(mundo)?.id ?? null) : null;
   const [foco, setFoco] = useState<Foco | null>(null);
@@ -86,7 +95,9 @@ export function MapaDeGuerra({ jogo, tutorial, formato, avisos, janela, abrir, o
           ocupado={jogo.ocupado}
           onPrepare={() => abrir({ tipo: "bando", onde: { territorio: terra.id, marcha: null } })}
           onChefe={onChefe}
-          onGuarda={() => void jogada({ tipo: "chamarGuarda", territorio: terra.id })}
+          onVila={onVila}
+          onDefender={(m) => abrir({ tipo: "bando", onde: { territorio: terra.id, marcha: m.id } })}
+          jogada={jogada}
           onFechar={fechar}
         />
       )}
@@ -121,6 +132,8 @@ function situacao(mundo: GameWithWorld): string {
     (lugar === 0 ? `Logo atrás vem ${vila}, com ${outro.terras}.` : `${vila} lidera com ${outro.terras}.`);
 }
 
+const vezes = (r: Resources, n: number): Resources => ({ patacas: Math.round(r.patacas * n), madeira: Math.round(r.madeira * n), comida: Math.round(r.comida * n) });
+
 /** O mapa anda até lá. O objeto é novo a cada escolha, para repetir o mesmo lugar funcionar. */
 type Foco = { id: string };
 
@@ -128,13 +141,18 @@ type Foco = { id: string };
 function gruposDeTerras(mundo: GameWithWorld): Array<{ nome: string; terras: Territorio[] }> {
   const terras = [...mundo.world.territorios].sort((a, b) => a.nivel - b.nivel || a.nome.localeCompare(b.nome, "pt-BR"));
   const alcanca = (t: Territorio) => attackStatus(mundo, t.id) === null;
+  const ameacada = (t: Territorio) => mundo.world.marchas.some((m) => m.alvo === t.id);
   return [
+    { nome: "Vão ser atacadas", terras: terras.filter(ameacada) },
     { nome: "Dá para atacar agora", terras: terras.filter(alcanca) },
-    { nome: "Suas terras", terras: terras.filter((t) => t.dono === JOGADOR) },
+    { nome: "Suas terras", terras: terras.filter((t) => t.dono === JOGADOR && !ameacada(t)) },
     { nome: "Vilas dos rivais", terras: terras.filter((t) => t.capital && t.dono !== JOGADOR) },
     { nome: "Outras terras", terras: terras.filter((t) => !t.capital && t.dono !== JOGADOR && !alcanca(t)) },
   ];
 }
+
+/** Quanto o mapa anda a cada seta apertada, em pixels de tela. */
+const PASSO_DAS_SETAS: Record<string, [number, number]> = { ArrowLeft: [70, 0], ArrowRight: [-70, 0], ArrowUp: [0, 70], ArrowDown: [0, -70] };
 
 function Mapa({ mundo, alvo, foco, folga, onPick }: {
   mundo: GameWithWorld;
@@ -147,6 +165,7 @@ function Mapa({ mundo, alvo, foco, folga, onPick }: {
   const cena = useRef<CenaMapa | null>(null);
   const primeiro = useRef(mundo);
   const atual = useRef({ folga, onPick });
+  const abriuEm = useRef(alvo);
   const [emCima, setEmCima] = useState<{ id: string; x: number; y: number } | null>(null);
 
   useEffect(() => { atual.current = { folga, onPick }; });
@@ -157,7 +176,20 @@ function Mapa({ mundo, alvo, foco, folga, onPick }: {
       aoPassar: (id, x, y) => setEmCima(id ? { id, x, y } : null),
     });
     cena.current = nova;
+    // Voltou da arrumação do bando: o mapa abre onde estava.
+    if (abriuEm.current) nova.focar(abriuEm.current);
+    const apertou = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest?.(".wb-janela, input, select")) return;
+      const passo = PASSO_DAS_SETAS[e.key];
+      if (passo) nova.andar(...passo);
+      else if (e.key === "+" || e.key === "=") nova.aproximar(1.25);
+      else if (e.key === "-") nova.aproximar(0.8);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", apertou);
     return () => {
+      window.removeEventListener("keydown", apertou);
       nova.destruir();
       cena.current = null;
     };
@@ -169,10 +201,10 @@ function Mapa({ mundo, alvo, foco, folga, onPick }: {
   const t = emCima && emCima.id !== alvo ? getTerritory(mundo.world, emCima.id) : null;
   return (
     <div className="wb-cena">
-      <canvas ref={canvas} role="img" aria-label="Mapa do continente. Use Procurar terra para chegar a cada lugar pelo teclado." />
+      <canvas ref={canvas} role="img" aria-label="Mapa do continente. As setas andam, mais e menos aproximam. Use Procurar terra para chegar a cada lugar pelo teclado." />
       {emCima && t && (
         <div className="wb-balao" aria-hidden="true" style={{ left: `clamp(110px, ${emCima.x}px, calc(100% - 110px))`, top: Math.max(118, emCima.y - 14) }}>
-          <strong>{t.nome}</strong><span>{doDono(mundo, t)}</span>
+          <strong>{nomeDe(mundo, t)}</strong><span>{doDono(mundo, t)}</span>
         </div>
       )}
     </div>
@@ -181,26 +213,35 @@ function Mapa({ mundo, alvo, foco, folga, onPick }: {
 
 function doDono(mundo: GameWithWorld, t: Territorio): string {
   const nivel = t.capital || t.dono === JOGADOR ? "" : `, dificuldade ${t.nivel} de 5`;
-  return (t.dono === JOGADOR ? "É sua" : t.dono ? `De ${getAi(mundo.world, t.dono).vila}` : "Sem dono") + nivel;
+  return deQuem(mundo, t) + nivel;
 }
+
+const deQuem = (mundo: GameWithWorld, t: Territorio): string =>
+  t.dono === JOGADOR ? "É sua" : t.dono ? `De ${getAi(mundo.world, t.dono).vila}` : "Sem dono";
+
+/** A capital da pessoa atende pelo nome que ela deu à vila. */
+const nomeDe = (mundo: GameWithWorld, t: Territorio): string => (t.capital && t.dono === JOGADOR ? mundo.villageName ?? t.nome : t.nome);
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function Busca({ mundo, onEscolher, onFechar }: { mundo: GameWithWorld; onEscolher(id: string): void; onFechar(): void }) {
   const [texto, setTexto] = useState("");
   const grupos = gruposDeTerras(mundo)
-    .map(({ nome, terras }) => ({ nome, terras: terras.filter((t) => semAcento(`${t.nome} ${doDono(mundo, t)} ${TERRENOS[t.terreno].nome}`).includes(semAcento(texto))) }))
+    .map(({ nome, terras }) => ({ nome, terras: terras.filter((t) => semAcento(`${nomeDe(mundo, t)} ${doDono(mundo, t)} ${TERRENOS[t.terreno].nome}`).includes(semAcento(texto))) }))
     .filter(({ terras }) => terras.length > 0);
+  const primeira = grupos[0]?.terras[0];
   return (
     <Janela titulo="Procurar terra" sub={situacao(mundo)} lado="dir" onFechar={onFechar}>
-      <input className="wb-campo-de-texto" type="search" value={texto} placeholder="Nome, dono ou terreno" aria-label="Nome, dono ou terreno" onChange={(e) => setTexto(e.target.value)} />
+      <form role="search" onSubmit={(e) => { e.preventDefault(); if (primeira && texto.trim()) onEscolher(primeira.id); }}>
+        <input className="wb-campo-de-texto" type="search" value={texto} placeholder="Nome, dono ou terreno" aria-label="Nome, dono ou terreno. Enter abre a primeira da lista." onChange={(e) => setTexto(e.target.value)} />
+      </form>
       {grupos.length === 0 && <p>Nenhuma terra com esse nome. Tente “floresta” ou o nome de um rival.</p>}
       {grupos.map(({ nome, terras }) => (
         <section key={nome}>
           <h3>{nome}</h3>
           <ul className="wb-lista">
             {terras.map((t) => (
-              <li key={t.id}><button type="button" onClick={() => onEscolher(t.id)}><strong>{t.nome}</strong><small>{doDono(mundo, t)}</small></button></li>
+              <li key={t.id}><button type="button" onClick={() => onEscolher(t.id)}><strong>{nomeDe(mundo, t)}</strong><small>{doDono(mundo, t)}</small></button></li>
             ))}
           </ul>
         </section>
@@ -209,60 +250,105 @@ function Busca({ mundo, onEscolher, onFechar }: { mundo: GameWithWorld; onEscolh
   );
 }
 
-function Ficha({ mundo, territorio: t, destaque, ocupado, onPrepare, onGuarda, onChefe, onFechar }: {
+function Ficha({ mundo, territorio: t, destaque, ocupado, jogada, onPrepare, onDefender, onChefe, onVila, onFechar }: {
   mundo: GameWithWorld;
   territorio: Territorio;
   destaque: boolean;
   ocupado: boolean;
   onPrepare(): void;
-  /** Traz a guarda de uma terra sua para a vila. */
-  onGuarda(): void;
+  onDefender(m: Marcha): void;
+  jogada: Jogada;
   onChefe(ia: string): void;
+  onVila(): void;
   onFechar(): void;
 }) {
+  const minha = t.dono === JOGADOR;
+  const marchas = mundo.world.marchas.filter((m) => m.alvo === t.id);
   const motivo = problemaDoAtaque(mundo, t.id);
   const daIa = t.dono !== null && t.dono !== JOGADOR ? getAi(mundo.world, t.dono) : null;
-  const guarda = listarTropa(t.guarnicao);
+  const vilao = vilaoDaTerra(mundo.world, t);
+  const guarda = listarServos(vilao, t.guarnicao);
   return (
     <Janela
-      titulo={t.nome}
-      sub={<>{doDono(mundo, t)}{daIa && <> <span className={`wb-relacao ${relation(mundo.world, daIa.id)}`}>{RELACOES[relation(mundo.world, daIa.id)]}</span></>}</>}
+      titulo={nomeDe(mundo, t)}
+      sub={<>{deQuem(mundo, t)}{daIa && <> <span className={`wb-relacao ${relation(mundo.world, daIa.id)}`}>{RELACOES[relation(mundo.world, daIa.id)]}</span></>}</>}
       lado="dir"
       onFechar={onFechar}
-      pe={
+      pe={(!minha || t.capital) &&
         <>
-          {motivo ? <p className="wb-motivo">{motivo}</p> : (
+          {t.capital && minha ? <button type="button" className="wb-btn forte wb-cheio" onClick={onVila}>Entrar na vila</button> : minha ? null : motivo ? <p className="wb-motivo">{motivo}</p> : (
             <button type="button" id="preparar" className={`wb-btn forte wb-cheio${destaque ? " wb-alvo" : ""}`} onClick={onPrepare}>Atacar</button>
           )}
           {daIa && <button type="button" className="wb-btn wb-cheio" onClick={() => onChefe(daIa.id)}>Conversar com {daIa.chefe}</button>}
         </>
       }
     >
-      <Fileira tropa={t.guarnicao} />
-      {guarda && <p><strong>De guarda:</strong> {guarda}</p>}
-      <p><strong>{TERRENOS[t.terreno].nome}.</strong> {!t.capital && TERRENOS[t.terreno].papel}</p>
+      {marchas.map((m) => (
+        <section key={m.id} className="wb-vem-ai">
+          <h3>{getAi(mundo.world, m.ia).chefe} está vindo!</h3>
+          <Fileira tropa={m.tropa} vilao={vilaoDoChefe(m.ia)} comChefe />
+          <p>Chega em {emTurnos(Math.max(1, m.chegaNoTurno - mundo.world.turno))}, com {listarServos(vilaoDoChefe(m.ia), m.tropa)}.</p>
+          <button type="button" className="wb-btn forte wb-cheio" onClick={() => onDefender(m)}>Defender</button>
+        </section>
+      ))}
+      {!t.capital && !minha && (
+        <p className="wb-dificuldade"><strong>Dificuldade</strong>
+          <span className="wb-bolinhas" role="img" aria-label={`${t.nivel} de 5`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= t.nivel ? "brava" : ""} />)}</span>
+        </p>
+      )}
+      {minha && !t.capital && <ServicoNaTerra mundo={mundo} terra={t} ocupado={ocupado} jogada={jogada} />}
+      <Fileira tropa={t.guarnicao} vilao={vilao} comChefe={daIa !== null && !t.capital} />
+      {guarda && <p><strong>De guarda:</strong> {guarda}{minha && ". Mudaram de lado quando a terra foi tomada"}.</p>}
+      {!minha && !t.capital && <QuemLuta vilao={vilao} tropa={t.guarnicao} comChefe={daIa !== null} />}
+      <p><strong>{TERRENOS[t.terreno].nome}.</strong> {t.capital ? "Aqui mora o chefe. Capital não se ataca." : TERRENOS[t.terreno].papel}</p>
       {t.passagem && (
         <p><strong>Passagem estreita:</strong> muito caminho entre as vilas passa por aqui. Quem manda nela vê as marchas {emTurnos(BALANCE.mundo.mapa.passagemAvisa)} antes.</p>
       )}
       {!t.capital && t.dono !== JOGADOR && <p><strong>Saque:</strong> <Custo custo={t.saque} /></p>}
-      {!t.capital && <p><strong>Produz por turno:</strong> <Custo custo={porTurno(t.bonus)} /></p>}
-      {t.dono === JOGADOR && guarda && (
-        <>
-          <p className="wb-nota">Eles não couberam no Alojamento. Aqui não comem da vila, e os vizinhos pensam duas vezes antes de invadir.</p>
-          <button type="button" className="wb-btn" disabled={ocupado} onClick={onGuarda}>Chamar a guarda para a vila</button>
-        </>
-      )}
+      {!t.capital && <p><strong>{minha ? "Rende sozinha, por turno:" : "Rende por turno, sem ajudante:"}</strong> <Custo custo={vezes(porTurno(t.bonus), TERRA_SOZINHA)} /></p>}
     </Janela>
   );
 }
 
-/** A tropa desenhada, com o número de cada um. O texto ao lado diz a mesma coisa. */
-function Fileira({ tropa, virado = false }: { tropa: Tropa; virado?: boolean }) {
-  const ids = SPECIES_IDS.filter((id) => (tropa[id] ?? 0) > 0);
-  if (ids.length === 0) return null;
+/** Os servos desenhados, com o número de cada um. O texto ao lado diz a mesma coisa. */
+function Fileira({ tropa, vilao, comChefe = false }: { tropa: Tropa; vilao: VilaoId; comChefe?: boolean }) {
+  const servos = servosDaTropa(vilao, tropa);
+  if (servos.length === 0) return null;
   return (
     <div className="cena-tropa" aria-hidden="true">
-      {ids.map((id) => <span key={id}><RetratoDoBicho id={id} altura={56} virado={virado} /><b>{tropa[id]}</b></span>)}
+      {comChefe && <span><RetratoDoBicho id={vilao} altura={74} virado /></span>}
+      {servos.map(({ servo, n }) => <span key={servo}><RetratoDoBicho id={servo} altura={58} virado /><b>{n}</b></span>)}
     </div>
+  );
+}
+
+/** Quem se enfrenta nesta terra: o truque de cada servo e, com o vilão presente, o jeito e a habilidade dele. */
+function QuemLuta({ vilao, tropa, comChefe }: { vilao: VilaoId; tropa: Tropa; comChefe: boolean }) {
+  const { bicho, jeito, poder } = VILOES[vilao];
+  return (
+    <ul className="wb-truques">
+      {comChefe && <li><strong>{bicho}, {jeito.nome}:</strong> {jeito.faz}.</li>}
+      {comChefe && <li><strong>{poder.nome}:</strong> {poder.faz}. Ele avisa uma rodada antes.</li>}
+      {servosDaTropa(vilao, tropa).map(({ servo }) => <li key={servo}><strong>{SERVOS[servo].nome}, {SERVOS[servo].truque.nome}:</strong> {SERVOS[servo].truque.faz}.</li>)}
+    </ul>
+  );
+}
+
+/** Colher ou cercar uma terra sua: um ajudante para cada coisa. */
+function ServicoNaTerra({ mundo, terra, ocupado, jogada }: { mundo: GameWithWorld; terra: Territorio; ocupado: boolean; jogada: Jogada }) {
+  const pronta = cercaDe(mundo, terra.id) >= BALANCE.ajudantes.cerca.degraus;
+  const [cercar, setCercar] = useState(() => !pronta && mundo.world.marchas.some((m) => m.alvo === terra.id));
+  const fazCerca = cercar && !pronta;
+  return (
+    <>
+      <div className="wb-dois" role="group" aria-label="O que fazer nesta terra">
+        <button type="button" className={`wb-btn${fazCerca ? "" : " ligado"}`} aria-pressed={!fazCerca} onClick={() => setCercar(false)}>Colher</button>
+        <button type="button" className={`wb-btn${fazCerca ? " ligado" : ""}`} aria-pressed={fazCerca} disabled={pronta} onClick={() => setCercar(true)}>{pronta ? "Cerca pronta" : "Fazer cerca"}</button>
+      </div>
+      <EscalarAjudante
+        key={String(fazCerca)} game={mundo} lugar={`${fazCerca ? "cercar" : "colher"}:${terra.id}`} ocupado={ocupado} jogada={jogada}
+        titulo={fazCerca ? "Quem levanta a cerca" : "Quem colhe aqui neste turno"}
+      />
+    </>
   );
 }

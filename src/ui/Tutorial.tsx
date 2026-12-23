@@ -1,5 +1,6 @@
 import { BALANCE } from "../core/balance";
-import { SPECIES_IDS, type GameState, type PassoTutorial } from "../core/game";
+import { trabalhando } from "../core/ajudantes";
+import { type GameState, type PassoTutorial } from "../core/game";
 import { hasWorld } from "../core/diplomacy";
 import { alvoDoTutorial, passoAtual } from "../core/jogada";
 import type { Aba, JanelaAberta } from "./Janela";
@@ -26,8 +27,8 @@ export function alvoFacil(game: GameState): JanelaAberta | null {
 export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   trabalhar: {
     titulo: "Bota esse povo para trabalhar!",
-    texto: `Bicho trabalhando gera Patacas a cada turno. Abra o Alojamento, ponha ${BALANCE.tutorial.trabalhando} no batente e olhe o número lá em cima.`,
-    aba: "aldeia", janela: () => ({ tipo: "predio", id: "housing" }), alvo: "todos-trabalhando",
+    texto: `Cada construção aceita um ajudante por turno. Mande a Capi, a capivara, para a Fazenda, depois outro para onde você quiser, e olhe os números lá em cima.`,
+    aba: "aldeia", janela: () => ({ tipo: "predio", id: "farm" }), alvo: "mandar-capivara",
   },
   construir: {
     titulo: "Hora da obra!",
@@ -41,7 +42,7 @@ export const LICOES: Record<Exclude<PassoTutorial, "fim">, Licao> = {
   },
   turno: {
     titulo: "Passe o turno!",
-    texto: "Aqui ninguém espera relógio. Quando terminar suas ordens, passe o turno: a vila produz, a obra anda e os rivais jogam.",
+    texto: "Aqui ninguém espera relógio. Quando terminar suas ordens, passe o turno: os ajudantes trazem a colheita, a obra anda e os rivais jogam.",
     aba: null, janela: () => null, alvo: "passar-turno",
   },
   batalhar: {
@@ -78,7 +79,6 @@ export function GuiaDoTutorial({ game, ocupado, onMostrar, onTutorial }: {
   if (passo === "fim") return null;
   const licao = LICOES[passo];
   const n = PASSOS.indexOf(passo) + 2; // o passo 1 foi dar nome à vila
-  const trabalhando = SPECIES_IDS.reduce((soma, id) => soma + game.troops[id].working, 0);
 
   return (
     <aside className="wb-guia" aria-label="Tutorial" aria-live="polite">
@@ -87,7 +87,7 @@ export function GuiaDoTutorial({ game, ocupado, onMostrar, onTutorial }: {
         <p className="wb-guia-passo">Passo {n} de {PASSOS.length + 1}, com Cocó, a conselheira</p>
         <strong>{licao.titulo}</strong>
         <p className="wb-guia-texto">{licao.texto}</p>
-        {passo === "trabalhar" && <p>Agora: {trabalhando} de {BALANCE.tutorial.trabalhando}.</p>}
+        {passo === "trabalhar" && <p>Agora: {trabalhando(game)} de {BALANCE.tutorial.trabalhando}.</p>}
         <div className="wb-linha">
           <button
             type="button"

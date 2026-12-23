@@ -1,0 +1,81 @@
+/** GERADO por tools/artes/gerar-predios.cjs, junto com img/predios: não edite à mão. Um desenho por nível, do 1 ao 10. */
+import type { BuildingId } from "../core/game";
+
+/** Ponto no desenho, em partes da largura e da altura (0 a 1, a partir do canto de cima). */
+export type NoDesenho = readonly [number, number];
+export interface DesenhoDoPredio { url: string; fumaca?: NoDesenho; moinho?: NoDesenho; serra?: NoDesenho }
+
+export const DESENHOS_DOS_PREDIOS: Record<BuildingId, readonly DesenhoDoPredio[]> = {
+  commandCenter: [
+    { url: new URL("../../img/predios/commandCenter-1.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-2.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-3.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-4.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-5.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-6.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-7.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-8.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-9.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/commandCenter-10.webp", import.meta.url).href },
+  ],
+  barracks: [
+    { url: new URL("../../img/predios/barracks-1.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-2.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-3.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-4.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-5.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-6.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-7.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-8.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-9.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/barracks-10.webp", import.meta.url).href },
+  ],
+  farm: [
+    { url: new URL("../../img/predios/farm-1.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/farm-2.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/farm-3.webp", import.meta.url).href, moinho: [0.7458, 0.5177] },
+    { url: new URL("../../img/predios/farm-4.webp", import.meta.url).href, moinho: [0.7458, 0.5048] },
+    { url: new URL("../../img/predios/farm-5.webp", import.meta.url).href, moinho: [0.7458, 0.4919] },
+    { url: new URL("../../img/predios/farm-6.webp", import.meta.url).href, moinho: [0.7458, 0.4790] },
+    { url: new URL("../../img/predios/farm-7.webp", import.meta.url).href, moinho: [0.7458, 0.4661] },
+    { url: new URL("../../img/predios/farm-8.webp", import.meta.url).href, moinho: [0.7458, 0.4532] },
+    { url: new URL("../../img/predios/farm-9.webp", import.meta.url).href, moinho: [0.7458, 0.4403] },
+    { url: new URL("../../img/predios/farm-10.webp", import.meta.url).href, moinho: [0.7458, 0.4274] },
+  ],
+  sawmill: [
+    { url: new URL("../../img/predios/sawmill-1.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-2.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-3.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-4.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-5.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-6.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-7.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-8.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-9.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+    { url: new URL("../../img/predios/sawmill-10.webp", import.meta.url).href, serra: [0.2500, 0.8952] },
+  ],
+  mint: [
+    { url: new URL("../../img/predios/mint-1.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-2.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-3.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-4.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-5.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-6.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-7.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-8.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-9.webp", import.meta.url).href },
+    { url: new URL("../../img/predios/mint-10.webp", import.meta.url).href },
+  ],
+  housing: [
+    { url: new URL("../../img/predios/housing-1.webp", import.meta.url).href, fumaca: [0.5875, 0.3484] },
+    { url: new URL("../../img/predios/housing-2.webp", import.meta.url).href, fumaca: [0.5875, 0.3419] },
+    { url: new URL("../../img/predios/housing-3.webp", import.meta.url).href, fumaca: [0.5875, 0.3355] },
+    { url: new URL("../../img/predios/housing-4.webp", import.meta.url).href, fumaca: [0.5875, 0.3290] },
+    { url: new URL("../../img/predios/housing-5.webp", import.meta.url).href, fumaca: [0.5875, 0.3226] },
+    { url: new URL("../../img/predios/housing-6.webp", import.meta.url).href, fumaca: [0.5875, 0.3161] },
+    { url: new URL("../../img/predios/housing-7.webp", import.meta.url).href, fumaca: [0.5875, 0.3097] },
+    { url: new URL("../../img/predios/housing-8.webp", import.meta.url).href, fumaca: [0.5875, 0.3032] },
+    { url: new URL("../../img/predios/housing-9.webp", import.meta.url).href, fumaca: [0.5875, 0.2968] },
+    { url: new URL("../../img/predios/housing-10.webp", import.meta.url).href, fumaca: [0.5875, 0.2903] },
+  ],
+};
