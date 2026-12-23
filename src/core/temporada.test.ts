@@ -68,7 +68,7 @@ describe("festa", () => {
   });
   test("uma luta em aberto termina antes da festa", () => {
     const g = noFim();
-    expect(temporadaAcabou({ ...g, battle: { territorio: "t6", marcha: null, bando: [], opcoes: { gritos: 3, inimigo: { vida: 1, forca: 1 } }, gritos: [], visto: 0, desde: T0.toISOString() } })).toBe(false);
+    expect(temporadaAcabou({ ...g, battle: { territorio: "t6", marcha: null, bando: [], opcoes: { gritos: 3, inimigo: { vida: 1, forca: 1 }, semente: 1 }, gritos: [], visto: 0, desde: T0.toISOString() } })).toBe(false);
   });
   test("o placar conta terras, e a força desempata", () => {
     const g = noFim(5);

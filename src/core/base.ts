@@ -11,7 +11,7 @@
  * Ordem de imports: game < balance < ajudantes, herois < tabuleiro < sonhos, village, world < diplomacy < base. As ações não alteram o
  * state recebido e recebem os pedidos do cliente sem confiar neles.
  */
-import { ajudantesDe, cercaDe, comFome, pesoDaCerca } from "./ajudantes";
+import { cercaDe, comFome, pesoDaCerca } from "./ajudantes";
 import { BALANCE } from "./balance";
 import { fightsAshamed, type GameWithWorld } from "./diplomacy";
 import {
@@ -19,8 +19,9 @@ import {
   type Atributo, type ClasseId, type GameState, type Herois, type Resources, type SpeciesId, type TreinoDoHeroi,
 } from "./game";
 import { CLASSES, HEROIS } from "./herois";
+import { pesoDoPoder } from "./poder";
 import { golpeDaDupla, sonhoDe } from "./sonhos";
-import type { OpcoesDaLuta, Peso, Reforco } from "./tabuleiro";
+import type { AjustesDaLuta, Peso, Reforco } from "./tabuleiro";
 import { addResources, isSpeciesId, missingText, type VillageResult } from "./village";
 import { alliesOf, getAi, JOGADOR, pactBetween, type Personalidade, type PlayerId, type Territorio, type WorldState } from "./world";
 
@@ -181,8 +182,8 @@ export interface Preparo {
   vagas: number;
   /** Treino, classe, sonho, dupla e ajudas de cada herói. */
   reforcos: Record<SpeciesId, Reforco>;
-  /** Passe direto para criarLuta e repetirLuta. */
-  opcoes: Required<OpcoesDaLuta>;
+  /** Passe direto para criarLuta. A semente da luta entra em prepararBatalha (invasao.ts). */
+  opcoes: AjustesDaLuta;
   /** O que está ajudando ou atrapalhando, em frases para a tela. */
   avisos: string[];
 }
@@ -194,20 +195,12 @@ export function preparoDaLuta(state: GameWithWorld, contra: PlayerId | null, def
   const aliados = aliadosNaLuta(w, contra);
   const avisos = aliados.map((p) => AJUDA[p]);
   const bando: Peso = { vida: 1, forca: 1 };
-  const treino = treinoDosRivais(w);
+  // O poder secreto entra aqui, calado: ninguém escreve aviso sobre ele.
+  const treino = treinoDosRivais(w) * pesoDoPoder(state);
   const inimigo: Peso = { vida: treino, forca: treino };
 
   if (aliados.includes("amistoso")) bando.vida *= B.ajuda.vida;
   if (aliados.includes("oportunista")) inimigo.vida *= B.ajuda.inimigoVida;
-  const { preparo } = ajudantesDe(state);
-  if (preparo.forca > 0) {
-    bando.forca *= 1 + preparo.forca;
-    avisos.push(`Armas amoladas no Quartel: o bando bate ${maisPorcento(1 + preparo.forca)} mais forte.`);
-  }
-  if (preparo.vida > 0) {
-    bando.vida *= 1 + preparo.vida;
-    avisos.push(`Sopa do Alojamento: o bando entra com ${maisPorcento(1 + preparo.vida)} mais vida.`);
-  }
   if (defendida !== null && cercaDe(state, defendida) > 0) {
     const peso = pesoDaCerca(state, defendida);
     inimigo.vida *= peso;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   answerProposal, attackStatus, canAiAttack, createWorld, ensureWorld, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
 } from "./ai";
+import { ajudantesNovos } from "./ajudantes";
 import { BALANCE } from "./balance";
 import type { Tropa } from "./tropa";
 import {
@@ -230,6 +231,40 @@ describe("personalidades", () => {
       return;
     }
     throw new Error("Nenhuma seed teve traição.");
+  });
+});
+
+describe("chefes mais rápidos", () => {
+  test("quem briga ainda resolve outra coisa no mesmo turno", () => {
+    let dobradas = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      rodar(comTerras(seed), 20, (g, eventos) => {
+        for (const ia of g.world.ias) {
+          const feitas = eventos.filter((n) => n.quem === ia.id && n.porque);
+          expect(feitas.length).toBeLessThanOrEqual(2);
+          if (feitas.length === 2) dobradas++;
+        }
+      });
+    }
+    expect(dobradas).toBeGreaterThan(10);
+  });
+  test("preferem a terra com ajudante colhendo e evitam a cercada", () => {
+    // Mesmo mundo, duas arrumações: a terra atacada muda conforme quem está nela.
+    const alvos = (arruma: (g: GameWithWorld, terra: string) => void) => {
+      let nela = 0;
+      let marchas = 0;
+      for (let seed = 1; seed <= 24; seed++) {
+        const g = comTerras(seed);
+        g.ajudantes = ajudantesNovos();
+        const terra = territoriesOf(g.world, JOGADOR).find((t) => !t.capital)!.id;
+        arruma(g, terra);
+        rodar(g, 14, (_, eventos) => { for (const n of eventos) if (n.tipo === "marcha") { marchas++; if (n.territorio === terra) nela++; } });
+      }
+      return nela / marchas;
+    };
+    const colhendo = alvos((g, terra) => { g.ajudantes!.time.capivara.lugar = `colher:${terra}`; });
+    const cercada = alvos((g, terra) => { g.ajudantes!.cercas[terra] = 3; });
+    expect(colhendo).toBeGreaterThan(cercada);
   });
 });
 

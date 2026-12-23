@@ -10,11 +10,12 @@ interface Props {
   vila: string | null;
   logado: boolean;
   onJogar(): void;
+  onGuia?(): void;
   onRefazerTutorial?(): void;
   onSair(): void;
 }
 
-export function MenuInicial({ vila, logado, onJogar, onRefazerTutorial, onSair }: Props) {
+export function MenuInicial({ vila, logado, onJogar, onGuia, onRefazerTutorial, onSair }: Props) {
   return (
     <main className="wb-menu">
       <Trilha id="tema" />
@@ -28,6 +29,7 @@ export function MenuInicial({ vila, logado, onJogar, onRefazerTutorial, onSair }
         </button>
         <div className="wb-linha centro">
           <BotaoSom className="wb-btn" />
+          {vila && onGuia && <button type="button" className="wb-btn" onClick={onGuia}>Guia do jogo</button>}
           {vila && onRefazerTutorial && (
             <button type="button" className="wb-btn" onClick={onRefazerTutorial}>Refazer o tutorial</button>
           )}

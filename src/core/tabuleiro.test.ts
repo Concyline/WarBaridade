@@ -5,9 +5,11 @@ import { CLASSES, classesDe, HEROIS, type ClasseId } from "./herois";
 import {
   casaDoJogador, casaEm, casasAoAlcance, CASAS, COLUNAS, criarLuta, distancia, emPe, escolherJogada, gritar,
   ordemDaRodada, pecaDe, preverGolpe, problemaDaArrumacao, problemaDoGrito, proximoLance, repetirLuta, RODADAS, vizinhas,
-  type EventoDoTabuleiro, type HeroiNoTabuleiro, type InimigoNoTabuleiro, type Luta, type Peca, type TerraDeLuta,
+  type Estado, type EventoDoTabuleiro, type HeroiNoTabuleiro, type InimigoNoTabuleiro, type Luta, type Peca, type TerraDeLuta,
 } from "./tabuleiro";
+import { SOLTAS_DE, type HabilidadeId } from "./habilidades";
 import { TERRAS_DE_TREINO } from "./terras-de-treino";
+import { classeDoCorpo, VILAO_IDS, type VilaoId } from "./viloes";
 
 const T = BALANCE.tabuleiro;
 const MEIO = casaEm(3, 5);
@@ -113,30 +115,57 @@ describe("conta do golpe", () => {
   };
   const forca = T.fichas.urso.forca;
   test("de frente, sem nada por perto, vale a força", () => {
-    expect(golpe(terra({ inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)])).toEqual({ dano: forca, motivos: [], deLonge: false });
+    expect(golpe(terra({ inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)])).toEqual({ dano: forca, motivos: [], lado: 0, deLonge: false });
   });
   test("freguês apanha mais, com os mesmos pares da tabela de espécies", () => {
     for (const id of SPECIES_IDS) {
       const g = golpe(terra({ inimigos: [inimigo(BALANCE.especies[id].fregues, FRENTE)] }), [heroi(id, MEIO)]);
       expect(g.motivos).toEqual(["fregues"]);
-      expect(g.dano).toBe(Math.round(T.fichas[id].forca * T.dano.fregues));
+      expect(g.dano).toBe(Math.round(T.fichas[id].forca * T.dano.vantagem));
     }
   });
-  test("cerco soma por amigo encostado, até o limite", () => {
-    const [a, b, c] = vizinhas(FRENTE).filter((casa) => casa !== MEIO);
+  test("cercado é ter um amigo do outro lado do alvo; mais amigos em volta não somam", () => {
     const alvo = terra({ inimigos: [inimigo("urso", FRENTE)] });
-    const com = (n: number) => golpe(alvo, [heroi("urso", MEIO), heroi("lobo", a!), heroi("ovelha", b!), heroi("javali", c!)].slice(0, n + 1)).dano;
-    expect(com(1)).toBe(Math.round(forca * 1.25));
-    expect(com(2)).toBe(Math.round(forca * 1.5));
-    expect(com(3)).toBe(com(2));
+    const doOutroLado = casaEm(3, 7);
+    const doMesmoLado = vizinhas(MEIO).find((casa) => distancia(casa, FRENTE) === 1)!;
+    const com = (...casas: number[]) => golpe(alvo, [heroi("urso", MEIO), ...casas.map((casa, i) => heroi((["lobo", "javali", "ovelha"] as const)[i]!, casa))]);
+    expect(com(doMesmoLado)).toMatchObject({ dano: forca, motivos: [], lado: 0 });
+    expect(com(doOutroLado)).toMatchObject({ dano: Math.round(forca * T.dano.vantagem), motivos: ["cerco"], lado: 1 });
+    expect(com(doOutroLado, ...vizinhas(FRENTE).filter((c) => c !== MEIO && c !== doOutroLado).slice(0, 2)).dano).toBe(Math.round(forca * T.dano.vantagem));
   });
-  test("pelas costas bate mais, para os dois times", () => {
-    expect(golpe(terra({ inimigos: [inimigo("urso", MEIO)] }), [heroi("urso", FRENTE)])).toMatchObject({ dano: Math.round(forca * T.dano.costas), motivos: ["costas"] });
-    const luta = criarLuta(terra({ inimigos: [inimigo("urso", MEIO)] }), [heroi("urso", FRENTE)]);
-    expect(preverGolpe(luta, luta.pecas[1]!, luta.pecas[0]!).motivos).toEqual(["costas"]);
+  test("de que lado o golpe vem não importa: ninguém tem costas", () => {
+    expect(golpe(terra({ inimigos: [inimigo("urso", MEIO)] }), [heroi("urso", FRENTE)])).toMatchObject({ dano: forca, motivos: [] });
+  });
+  test("vantagens não somam, e uma desvantagem cancela todas", () => {
+    // Coruja é freguesa do lobo, está caída e cercada: ainda é uma vantagem só.
+    const luta = criarLuta(terra({ inimigos: [inimigo("coruja", FRENTE)] }), [heroi("lobo", MEIO), heroi("urso", casaEm(3, 7))]);
+    const [lobo, coruja] = [meu(luta, "lobo"), deles(luta)[0]!];
+    coruja.estados = ["caido"];
+    const bom = preverGolpe(luta, lobo, coruja);
+    expect(bom).toMatchObject({ dano: Math.round(T.fichas.lobo.forca * T.dano.vantagem), lado: 1 });
+    expect([...bom.motivos].sort()).toEqual(["caido", "cerco", "fregues"]);
+    lobo.estados = ["acuado"];
+    expect(preverGolpe(luta, lobo, coruja)).toMatchObject({ dano: T.fichas.lobo.forca, lado: 0 });
+    // O uivo é a exceção: nada tira.
+    lobo.uivo = true;
+    expect(preverGolpe(luta, lobo, coruja)).toMatchObject({ dano: Math.round(T.fichas.lobo.forca * T.dano.uivo), lado: 1 });
+  });
+  test("cada condição de quem apanha dá vantagem; caído é o contrário para quem atira", () => {
+    const com = (estado: "caido" | "preso" | "tosquiada", quem: "urso" | "coruja", casa: number) => {
+      const luta = criarLuta(terra({ inimigos: [inimigo("urso", casa)] }), [heroi(quem, MEIO)]);
+      deles(luta)[0]!.estados = [estado];
+      return preverGolpe(luta, luta.pecas[0]!, deles(luta)[0]!);
+    };
+    for (const estado of ["caido", "preso", "tosquiada"] as const) expect(com(estado, "urso", FRENTE)).toMatchObject({ lado: 1, motivos: [estado] });
+    expect(com("caido", "coruja", casaEm(3, 7))).toMatchObject({ lado: -1, motivos: ["deitado"], dano: Math.round(T.fichas.coruja.forca * T.dano.desvantagem) });
+  });
+  test("atirar com inimigo colado e bater em quem está no morro dão desvantagem", () => {
+    const luta = criarLuta(terra({ inimigos: [inimigo("urso", casaEm(3, 7)), inimigo("lobo", casaEm(3, 4))] }), [heroi("coruja", MEIO)]);
+    expect(preverGolpe(luta, luta.pecas[0]!, deles(luta)[0]!)).toMatchObject({ lado: -1, motivos: ["encostado"] });
+    expect(golpe(terra({ morro: [FRENTE], inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)])).toMatchObject({ lado: -1, motivos: ["subida"] });
   });
   test("morro aumenta o dano e o alcance de quem atira", () => {
-    expect(golpe(terra({ morro: [MEIO], inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)]).dano).toBe(Math.round(forca * T.dano.morro));
+    expect(golpe(terra({ morro: [MEIO], inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)]).dano).toBe(Math.round(forca * T.dano.vantagem));
     const alvo = inimigo("urso", casaEm(3, 5 + T.fichas.coruja.alcance + 1));
     const bate = (morro: number[]) => {
       const cerca = vizinhas(MEIO);
@@ -148,11 +177,11 @@ describe("conta do golpe", () => {
   });
   test("mata protege de flecha, mas não de quem está ao lado", () => {
     const longe = casaEm(3, 8);
-    expect(golpe(terra({ mata: [longe], inimigos: [inimigo("urso", longe)] }), [heroi("coruja", MEIO)])).toMatchObject({ dano: T.fichas.coruja.forca * T.dano.mata, motivos: ["mata"], deLonge: true });
+    expect(golpe(terra({ mata: [longe], inimigos: [inimigo("urso", longe)] }), [heroi("coruja", MEIO)])).toMatchObject({ dano: Math.round(T.fichas.coruja.forca * T.dano.desvantagem), motivos: ["mata"], deLonge: true });
     expect(golpe(terra({ mata: [FRENTE], inimigos: [inimigo("urso", FRENTE)] }), [heroi("urso", MEIO)]).motivos).toEqual([]);
   });
   test("quem protege e quem tem guarda apanham menos", () => {
-    expect(golpe(terra({ inimigos: [inimigo("urso", FRENTE, { plano: "proteger" })] }), [heroi("urso", MEIO)]).dano).toBe(Math.round(forca * 0.75));
+    expect(golpe(terra({ inimigos: [inimigo("urso", FRENTE, { plano: "proteger" })] }), [heroi("urso", MEIO)]).dano).toBe(Math.round(forca * T.dano.desvantagem));
     const luta = criarLuta(terra({ inimigos: [inimigo("urso", FRENTE)] }), [{ ...heroi("urso", MEIO), reforco: { vida: 1, forca: 1, guarda: 0.25, classe: null } }]);
     expect(preverGolpe(luta, luta.pecas[1]!, luta.pecas[0]!).dano).toBe(Math.round(forca * 0.75));
   });
@@ -204,10 +233,10 @@ describe("superpoderes e fraquezas", () => {
     const antes = urso.vida;
     luta.fila = [urso.id];
     const eventos = golpes(proximoLance(luta));
-    const devolvido = Math.round(Math.round(T.fichas.urso.forca * T.dano.fregues * T.planos.proteger.dano) * T.poderes.ovelha.devolve);
+    const devolvido = Math.round(T.fichas.urso.forca * T.poderes.ovelha.devolve);
     expect(eventos).toMatchObject([{ dano: 0, motivos: ["casulo"] }, { alvo: urso.id, dano: devolvido, motivos: ["devolvido"] }]);
     expect(urso.vida).toBe(antes - devolvido);
-    expect(ovelha).toMatchObject({ casulo: 0, vida: ovelha.vidaMax });
+    expect(ovelha).toMatchObject({ casulo: 0, vida: ovelha.vidaMax, estados: ["tosquiada"] });
   });
 
   test("Casulo cobre a ovelha e os vizinhos, e mais ninguém", () => {
@@ -222,7 +251,7 @@ describe("superpoderes e fraquezas", () => {
     const luta = criarLuta(terra({ pedra, inimigos: [parado("urso", casaEm(3, 4))] }), [heroi("lobo", casaEm(2, 2), "proteger"), heroi("javali", casaEm(3, 3))]);
     soltar(luta, "lobo");
     const javali = meu(luta, "javali");
-    expect(golpes(ateAVezDe(luta, javali))[0]).toMatchObject({ dano: Math.round(T.fichas.javali.forca * 0.75 * T.dano.uivo), motivos: ["guarda", "uivo"] });
+    expect(golpes(ateAVezDe(luta, javali))[0]).toMatchObject({ dano: Math.round(T.fichas.javali.forca * T.dano.uivo), motivos: ["uivo"] });
     expect(javali.uivo).toBe(false);
   });
 
@@ -231,7 +260,7 @@ describe("superpoderes e fraquezas", () => {
     const eventos = soltar(luta, "coruja");
     const [, alvo] = deles(luta) as [Peca, Peca];
     expect(eventos.find((e) => e.tipo === "anda")).toMatchObject({ voando: true });
-    expect(golpes(eventos)[0]).toMatchObject({ alvo: alvo.id, motivos: ["voo", "costas", "guarda"] });
+    expect(golpes(eventos)[0]).toMatchObject({ alvo: alvo.id, motivos: ["voo", "guarda"] });
     expect(ateAVezDe(luta, meu(luta, "coruja"))[1]).toMatchObject({ tipo: "perdeuVez", motivo: "sono" });
   });
 
@@ -240,7 +269,7 @@ describe("superpoderes e fraquezas", () => {
     const eventos = soltar(luta, "javali");
     const p = T.poderes.javali;
     expect(tipos(eventos)).toEqual(["vez", "poder", "anda", "golpe", "empurrado"]);
-    expect(golpes(eventos)[0]!.dano).toBe(Math.round(Math.round(T.fichas.javali.forca * 0.75) * (p.dano + 3 * p.porCasa)));
+    expect(golpes(eventos)[0]!.dano).toBe(Math.round(Math.round(T.fichas.javali.forca * T.dano.desvantagem) * (p.dano + 3 * p.porCasa)));
     expect(meu(luta, "javali").casa).toBe(casaEm(3, 4));
     expect(deles(luta)[0]!.casa).toBe(casaEm(3, 6));
   });
@@ -337,21 +366,139 @@ describe("classes", () => {
     expect(voo("assombracao").pausa).toBeNull();
     expect(voo("assombracao").dano).toBeGreaterThan(voo(null).dano);
   });
-  test("Aríete investe mais forte e Caçador bate mais pelas costas", () => {
+  test("Aríete investe mais forte e Caçador aproveita mais o cerco", () => {
     const investida = (classe: ClasseId | null) => golpes(soltar(sozinho("javali", classe, terra({ inimigos: [inimigo("urso", casaEm(3, 5), { plano: "proteger" })] })).luta, "javali"))[0]!.dano;
     expect(investida("ariete")).toBeGreaterThan(investida(null));
-    const costas = (classe: ClasseId | null) => {
-      const luta = criarLuta(terra({ inimigos: [inimigo("urso", MEIO)] }), [heroi("lobo", FRENTE, "avancar", classe)]);
-      return preverGolpe(luta, luta.pecas[0]!, luta.pecas[1]!).dano;
+    const cerco = (classe: ClasseId | null) => {
+      const luta = criarLuta(terra({ inimigos: [inimigo("urso", MEIO)] }), [heroi("lobo", FRENTE, "avancar", classe), heroi("galinha", casaEm(3, 4))]);
+      return preverGolpe(luta, meu(luta, "lobo"), deles(luta)[0]!).dano;
     };
-    expect(costas("cacador")).toBe(Math.round(T.fichas.lobo.forca * 1.6));
-    expect(costas(null)).toBe(Math.round(T.fichas.lobo.forca * 1.3));
+    expect(cerco("cacador")).toBe(Math.round(T.fichas.lobo.forca * T.classes.cacador.cerco));
+    expect(cerco(null)).toBe(Math.round(T.fichas.lobo.forca * T.dano.vantagem));
   });
   test("Glutão se cura com o mel", () => {
     const { luta, peca } = sozinho("urso", "glutao", terra({ mel: [casaEm(3, 3)], inimigos: longe }));
     peca.vida = 50;
     ateAVezDe(luta, peca);
     expect(peca.vida).toBe(50 + T.classes.glutao.cura);
+  });
+});
+
+describe("condições", () => {
+  const luta = (id: SpeciesId, ...estados: Estado[]) => {
+    const l = criarLuta(terra({ inimigos: [inimigo("urso", casaEm(0, 10), { plano: "proteger", peso: { vida: 9 } })] }), [heroi(id, MEIO)]);
+    l.pecas[0]!.estados = estados;
+    return l;
+  };
+  const longe = (l: Luta) => Math.max(...[...casasAoAlcance(l, l.pecas[0]!).values()].map((c) => c.length));
+  test("preso não anda, lento anda uma casa e caído anda metade", () => {
+    expect(longe(luta("lobo", "preso"))).toBe(0);
+    expect(longe(luta("lobo", "lento"))).toBe(T.estados.lento);
+    expect(longe(luta("lobo", "caido"))).toBe(Math.ceil(T.fichas.lobo.passos * T.estados.caido));
+    expect(longe(luta("lobo", "acuado"))).toBe(T.fichas.lobo.passos);
+  });
+  test("passam no fim da próxima vez de quem foi atingido", () => {
+    const l = luta("lobo", "preso", "acuado");
+    ateAVezDe(l, l.pecas[0]!);
+    expect(l.pecas[0]!.estados ?? []).toEqual([]);
+  });
+  test("a galinha fica acuada com uma pancada grande, e só ela", () => {
+    const depois = (id: SpeciesId) => {
+      const l = criarLuta(terra({ inimigos: [inimigo("urso", FRENTE, { peso: { forca: 1.4 } })] }), [heroi(id, MEIO, "proteger")]);
+      l.fila = [deles(l)[0]!.id];
+      proximoLance(l);
+      return l.pecas[0]!.estados ?? [];
+    };
+    expect(depois("galinha")).toEqual(["acuado"]);
+    expect(depois("coruja")).toEqual([]);
+  });
+});
+
+describe("habilidades que saem sozinhas", () => {
+  /** A primeira semente em que esta habilidade sai no primeiro golpe, e o que aconteceu naquela vez. */
+  function achar(id: HabilidadeId, monta: (semente: number) => Luta, quem: (l: Luta) => Peca): { luta: Luta; eventos: EventoDoTabuleiro[] } {
+    for (let semente = 1; semente < 400; semente++) {
+      const luta = monta(semente);
+      luta.fila = [quem(luta).id];
+      const eventos = proximoLance(luta);
+      if (eventos.some((e) => e.tipo === "habilidade" && e.habilidade === id)) return { luta, eventos };
+    }
+    throw new Error(`${id} nunca saiu`);
+  }
+  const FORTE = { peso: { vida: 9 } };
+  /** Um herói no meio, com um saco de pancada à frente, outro encostado e um amigo machucado do lado. */
+  const doHeroi = (id: SpeciesId, hab: HabilidadeId) => achar(hab, (semente) => {
+    const l = criarLuta(terra({ inimigos: [inimigo("urso", FRENTE, FORTE), inimigo("urso", vizinhas(MEIO).find((c) => distancia(c, FRENTE) === 1)!, FORTE)] }),
+      [heroi(id, MEIO, "proteger"), heroi(id === "javali" ? "ovelha" : "javali", casaEm(3, 4), "proteger")], { semente });
+    l.pecas[1]!.vida = 20;
+    return l;
+  }, (l) => l.pecas[0]!);
+  const doVilao = (corpo: VilaoId, hab: HabilidadeId) => achar(hab, (semente) => {
+    const l = criarLuta(terra({ inimigos: [inimigo(classeDoCorpo(corpo), FRENTE, { corpo, ...FORTE })] }), [heroi("urso", MEIO, "proteger")], { semente });
+    l.pecas[0]!.vida = l.pecas[0]!.vidaMax = 500;
+    return l;
+  }, (l) => l.pecas.find((p) => p.corpo === corpo)!);
+  const usado = (r: { luta: Luta; eventos: EventoDoTabuleiro[] }) => {
+    const e = r.eventos.find((x) => x.tipo === "habilidade")!;
+    return { ...r, em: pecaDe(r.luta, e.alvo)! };
+  };
+
+  test("todo herói tem duas e todo vilão tem uma, cada uma de um dono só", () => {
+    for (const id of SPECIES_IDS) expect(SOLTAS_DE[id]).toHaveLength(2);
+    for (const id of VILAO_IDS) expect(SOLTAS_DE[id]).toHaveLength(1);
+    expect(Object.values(SOLTAS_DE).flat().sort()).toEqual((Object.keys(T.habilidades.chance) as HabilidadeId[]).sort());
+  });
+  test("as que deixam uma condição", () => {
+    const casos = [["galinha", "ovoNaCara", "acuado"], ["ovelha", "noDeTrico", "preso"], ["coruja", "flechaNoPe", "preso"], ["javali", "pisao", "lento"], ["lobo", "rasteiraDoLobo", "caido"], ["urso", "lambuzada", "lento"]] as const;
+    for (const [id, hab, estado] of casos) expect([hab, usado(doHeroi(id, hab)).em.estados]).toEqual([hab, [estado]]);
+    const viloes = [["ganso", "asaNaCara", "acuado"], ["tatu", "rasteiraDeRabo", "caido"], ["tamandua", "abracoApertado", "preso"]] as const;
+    for (const [id, hab, estado] of viloes) expect([hab, usado(doVilao(id, hab)).em.estados]).toEqual([hab, [estado]]);
+    expect(usado(doVilao("urubu", "agouro")).em.marcado).toBe(true);
+  });
+  test("Escudada deixa tonto, e Cobertorzinho cura o amigo mais machucado", () => {
+    expect(usado(doHeroi("galinha", "escudada")).em.pausa).toBe("tonto");
+    expect(usado(doHeroi("ovelha", "cobertorzinho")).em).toMatchObject({ time: "jogador", vida: 20 + T.habilidades.cobertorzinho });
+  });
+  test("Duas Flechas bate outra vez no mesmo, e Patada Larga pega o outro encostado", () => {
+    const flechas = golpes(doHeroi("coruja", "duasFlechas").eventos);
+    expect(flechas).toHaveLength(2);
+    expect(flechas[1]!.alvo).toBe(flechas[0]!.alvo);
+    expect(flechas[1]!.dano).toBe(Math.round(flechas[0]!.dano * T.habilidades.segundoGolpe));
+    const patada = golpes(doHeroi("urso", "patadaLarga").eventos);
+    expect(patada).toHaveLength(2);
+    expect(patada[1]!.alvo).not.toBe(patada[0]!.alvo);
+  });
+  test("Cabeçada empurra, e Desafinada acua todo mundo encostado", () => {
+    expect(tipos(doHeroi("javali", "cabecada").eventos)).toContain("empurrado");
+    expect(deles(doHeroi("lobo", "desafinada").luta).map((p) => p.estados)).toEqual([["acuado"], ["acuado"]]);
+  });
+  test("a mesma semente repete a luta inteira; sem semente, nenhuma sai", () => {
+    const bando = [heroi("lobo", 11), heroi("urso", 24), heroi("ovelha", 35)];
+    const joga = (semente?: number) => jogarTudo(criarLuta(TERRAS_DE_TREINO.media, bando, { semente }));
+    const soltas = (eventos: EventoDoTabuleiro[]) => eventos.filter((e) => e.tipo === "habilidade").length;
+    expect(joga(5)).toEqual(joga(5));
+    expect(soltas(Array.from({ length: 8 }, (_, i) => joga(i + 1)).flat())).toBeGreaterThan(5);
+    expect(soltas(joga())).toBe(0);
+  });
+});
+
+describe("inimigos mais espertos", () => {
+  test("guarda que não achou ninguém larga o posto na rodada marcada", () => {
+    const l = criarLuta(terra({ inimigos: [inimigo("lobo", casaEm(3, 10), { corpo: "marreco", plano: "proteger" })] }), [heroi("ovelha", casaEm(3, 0), "proteger")]);
+    const guarda = deles(l)[0]!;
+    while (l.rodada < T.guardaAcordaNaRodada - 1) ateAVezDe(l, guarda);
+    expect(guarda.casa).toBe(casaEm(3, 10));
+    ateAVezDe(l, guarda);
+    expect(distancia(guarda.casa, casaEm(3, 0))).toBeLessThan(9);
+  });
+  test("entre dois alvos iguais, procuram o que já está machucado, e fogem do casulo", () => {
+    const l = criarLuta(terra({ inimigos: [inimigo("lobo", MEIO, { corpo: "marreco" })] }), [heroi("javali", casaEm(2, 2), "proteger"), heroi("urso", casaEm(4, 2), "proteger")]);
+    const [javali, urso] = [meu(l, "javali"), meu(l, "urso")];
+    for (const p of [javali, urso]) p.vidaMax = p.vida = 100;
+    urso.vida = 40;
+    expect(escolherJogada(l, deles(l)[0]!)!.alvo).toBe(urso);
+    urso.casulo = 1;
+    expect(escolherJogada(l, deles(l)[0]!)!.alvo).toBe(javali);
   });
 });
 

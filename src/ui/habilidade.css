@@ -1,0 +1,40 @@
+/* A imagem da habilidade é uma cena de 240 x 140 que cresce por igual com --cena. */
+.wb-cena-hab { --cena: 1; position: relative; display: block; flex: none; width: calc(240px * var(--cena)); height: calc(140px * var(--cena)); overflow: hidden; border: 3px solid var(--traco); border-radius: 12px; box-sizing: content-box; background: linear-gradient(#bfe0ea 0 45%, #cfe3a8 78%); }
+.wb-cena-hab.noite { background: linear-gradient(#3c4c74, #6f7fa8 70%, #7f9a74); }
+.wb-cena-hab.roxo { background: linear-gradient(#5d4775, #a07fa8 70%, #b59d8a); }
+.wb-cena-hab.quente { background: linear-gradient(#f7cf86, #f3e0a6 60%, #dcc27e); }
+.wb-cena-hab > span { position: absolute; left: 0; top: 0; width: 240px; height: 140px; transform: scale(var(--cena)); transform-origin: 0 0; }
+.wb-cena-hab > span > * { position: absolute; }
+.wb-cena-hab svg { left: 0; top: 0; width: 240px; height: 140px; overflow: visible; }
+.wb-cena-hab .chao { fill: #8fb75c; }
+.wb-cena-hab.noite .chao { fill: #55724f; }
+.wb-cena-hab.roxo .chao { fill: #7c7358; }
+.wb-cena-hab.quente .chao { fill: #c9a45c; }
+.wb-cena-hab .retrato { animation: none; }
+
+.wb-habs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; }
+.wb-hab { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 10px; border: 2px solid #d2b178; border-radius: 14px; background: #fffaf0; }
+.wb-hab > div { width: 100%; min-width: 0; }
+.wb-hab strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.14rem; line-height: 1.12; }
+.wb-hab small { display: inline-block !important; margin: 3px 0 5px; padding: 1px 9px 2px; border-radius: 9px; background: #e4d3a6; color: var(--tinta); font-weight: 800; font-size: .86rem !important; line-height: 1.2; }
+.wb-hab.grito small { background: #ffd968; }
+.wb-hab.aviso small { background: #f6b9a8; }
+.wb-hab.sozinha small { background: #cfe3a8; }
+.wb-hab p { margin: 0 0 5px !important; font-weight: 700; line-height: 1.25; }
+.wb-hab q { display: block; font-style: italic; line-height: 1.25; }
+.wb-hab.curta { flex-direction: row; align-items: flex-start; gap: 9px; padding: 7px; }
+.wb-hab.curta .wb-cena-hab { --cena: .46; border-width: 2px; border-radius: 9px; }
+.wb-hab.curta strong { font-size: 1rem; }
+.wb-hab.curta small { margin: 1px 0 2px; font-size: .78rem !important; }
+.wb-hab.curta p { margin: 0 !important; font-size: .92rem; line-height: 1.18; }
+.wb-detalhe .wb-habs { grid-template-columns: 1fr; gap: 6px; }
+
+/* Na luta: a imagem do grito aberto fica do lado do texto, e a da habilidade que saiu aparece no canto. */
+.wb-grito-aberto .wb-cena-hab { --cena: .52; float: left; margin: 0 11px 8px 0; border-width: 2px; }
+.wb-grito-aberto .wb-planos { clear: both; }
+.wb-saiu { position: absolute; z-index: 3; left: 12px; top: 12px; pointer-events: none; animation: wb-saiu 2.1s ease-out forwards; }
+.wb-saiu .wb-cena-hab { --cena: .72; border-color: #2f66b8; box-shadow: 0 4px 0 #0005; }
+.wb-saiu.inimigo .wb-cena-hab { border-color: #c03a2b; }
+@keyframes wb-saiu { 0% { opacity: 0; transform: scale(.6) rotate(-6deg); } 9% { opacity: 1; transform: scale(1.06) rotate(1deg); } 14%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+@media (max-width: 700px), (max-height: 500px) { .wb-saiu { left: 6px; top: 6px; } .wb-saiu .wb-cena-hab { --cena: .44; } }
+@media (prefers-reduced-motion: reduce) { .wb-saiu { animation-name: wb-saiu-calmo; } @keyframes wb-saiu-calmo { 0%, 90% { opacity: 1; } 100% { opacity: 0; } } }

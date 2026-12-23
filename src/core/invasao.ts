@@ -10,10 +10,11 @@
  *
  * Ordem de imports: (base, terras) < invasao < ai < temporada < jogada.
  */
+import { AJUDANTES, fugirDaInvasao } from "./ajudantes";
 import { BALANCE } from "./balance";
 import { comHerois, nivelDoHeroi, premioDaLuta, preparoDaLuta, type Preparo } from "./base";
-import { declararGuerra, juntar, mandarParaCasa, somar, temBicho, voltarSocios, type GameWithWorld } from "./diplomacy";
-import { SPECIES_IDS, type Resources, type SpeciesId } from "./game";
+import { declararGuerra, hash, juntar, mandarParaCasa, somar, temBicho, voltarSocios, type GameWithWorld } from "./diplomacy";
+import { SPECIES_IDS, type AjudanteId, type Resources, type SpeciesId } from "./game";
 import {
   avancarLuta, casaDoJogador, casaEm, criarLuta, distancia, problemaDaArrumacao, TODAS_AS_CASAS,
   type GritoDado, type HeroiNoTabuleiro, type Luta, type MotivoDoFim, type OpcoesDaLuta, type Plano, type TerraDeLuta,
@@ -66,6 +67,8 @@ export interface Desfecho {
   guarda?: Tropa;
   /** A marcha chegou e o bando se defendeu sem o chefe. */
   sozinho?: true;
+  /** Ajudantes que trabalhavam na terra invadida e se esconderam. */
+  fugiram?: AjudanteId[];
   /** Sonhos e duplas que andaram. Ausente = relatório de antes deles. */
   novidades?: Novidades;
   /** Quando terminou (ISO). */
@@ -157,13 +160,16 @@ export function bandoSugerido(g: GameWithWorld, terra: TerraDeLuta, vagas: numbe
     });
 }
 
+/** De onde sai a sorte das habilidades desta luta. Fica no save: recarregar a página não muda o que vai acontecer. */
+export const sementeDaLuta = (territorio: string, desde: string): number => hash(`${territorio}|${desde}|habilidades`);
+
 /** Confere a arrumação e congela o que vale nesta luta. Devolve a frase do problema se ela não serve. */
 export function prepararBatalha(g: GameWithWorld, onde: OndeLutar, bando: readonly LugarDoHeroi[], desde: string): BatalhaPendente | string {
   const p = preparoEm(g, onde);
   const problema = problemaDaArrumacao(terraDaLuta(g, onde), bando, p.vagas);
   if (problema) return problema;
   return {
-    territorio: onde.territorio, marcha: onde.marcha, desde, opcoes: p.opcoes, gritos: [], visto: 0,
+    territorio: onde.territorio, marcha: onde.marcha, desde, opcoes: { ...p.opcoes, semente: sementeDaLuta(onde.territorio, desde) }, gritos: [], visto: 0,
     bando: bando.map(({ heroi, casa, plano }) => ({ heroi, casa, plano, reforco: p.reforcos[heroi] })),
   };
 }
@@ -256,6 +262,7 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
   const { feitos, novidades } = contarFeitos(g, luta);
   g.feitos = feitos;
   let ganhos: Pick<Desfecho, "guarda"> = {};
+  let fugiram: AjudanteId[] = [];
 
   if (onde.marcha === null) {
     w.ataqueNoTurno = w.turno;
@@ -267,6 +274,11 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
     }
   } else {
     const m = acharMarcha(w, onde.marcha);
+    fugiram = fugirDaInvasao(g, t.id);
+    if (fugiram.length) {
+      const nomes = fugiram.map((id) => AJUDANTES[id].nome).join(" e ");
+      addNews(w, "susto", `${nomes} ${fugiram.length > 1 ? "fugiram" : "fugiu"} da invasão em ${t.nome} e ${fugiram.length > 1 ? "largaram" : "largou"} tudo.`, m.ia, JOGADOR, t.id);
+    }
     if (venceu) {
       mandarParaCasa(w, m.id, apanhar(m.tropa, BALANCE.resultado.perdaPerdedor));
       impressionar(w, m.ia);
@@ -282,7 +294,7 @@ export function aplicarLuta(g: GameWithWorld, onde: OndeLutar, luta: Luta, quand
   return {
     lado: onde.marcha === null ? "ataque" : "defesa", territorio: t.id, contra, venceu, motivo, rodadas: luta.rodada,
     bando: luta.pecas.filter((p) => p.time === "jogador").map((p) => ({ heroi: p.especie, caiu: p.vida <= 0 })),
-    premio, novidades, quando, ...ganhos,
+    premio, novidades, quando, ...ganhos, ...(fugiram.length ? { fugiram } : {}),
   };
 }
 

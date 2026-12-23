@@ -136,7 +136,7 @@ describe("espera a luta e a marcha", () => {
 
   test("com luta aberta o mapa não muda", () => {
     const g = ilha();
-    g.battle = { territorio: "t1", marcha: null, bando: [], opcoes: { gritos: 3, inimigo: { vida: 1, forca: 1 } }, gritos: [], visto: 0, desde: T0.toISOString() };
+    g.battle = { territorio: "t1", marcha: null, bando: [], opcoes: { gritos: 3, inimigo: { vida: 1, forca: 1 }, semente: 1 }, gritos: [], visto: 0, desde: T0.toISOString() };
     expect(irParaOContinente(g)).toBe(g);
   });
 

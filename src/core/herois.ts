@@ -51,7 +51,7 @@ export const HEROIS: Record<SpeciesId, Heroi> = {
     final: "Último ovo no lugar. A ilha inteira virou ninho, e ninguém vai virar canja.",
     papel: "Rápida e barulhenta: age cedo e assusta quem está perto",
     poder: "Cacarejo do Pânico", poderFaz: `os inimigos a até ${T.poderes.galinha.raio} casas perdem a vez`,
-    fraqueza: "Aguenta pouco: não deixe ela sozinha", frase: "Canja é a sua avó!",
+    fraqueza: "Aguenta pouco, e uma pancada grande deixa ela acuada", frase: "Canja é a sua avó!",
   },
   ovelha: {
     id: "ovelha", nome: "Lãzinha", apelido: "alistada por engano",
@@ -62,7 +62,7 @@ export const HEROIS: Record<SpeciesId, Heroi> = {
     final: "O cachecol deu a volta na ilha. Com a sobra, ela finalmente fez o cobertor.",
     papel: "Escudeira: fica ao lado de quem precisa de proteção",
     poder: "Casulo de Lã", poderFaz: "ela e os vizinhos seguram o próximo golpe e devolvem metade",
-    fraqueza: "Bate fraco e tem medo da própria sombra", frase: "Eu só queria um cobertor...",
+    fraqueza: "Bate fraco, e fica tosquiada quando o casulo acaba", frase: "Eu só queria um cobertor...",
   },
   coruja: {
     id: "coruja", nome: "Sargento Pestana", apelido: "vigia da noite, escalado de dia",
@@ -94,7 +94,7 @@ export const HEROIS: Record<SpeciesId, Heroi> = {
     premio: `o uivo também cura ${T.sonhos.lobo.cura} de vida`, contador: "Vozes no coral",
     final: "O coral estreou. A matilha pediu bis, bem de longe.",
     papel: `Flanco: anda ${T.fichas.lobo.passos} casas e dá a volta por trás`,
-    poder: "Uivo da Matilha", poderFaz: `o próximo golpe dos aliados por perto bate ${porcento(T.dano.uivo)} a mais`,
+    poder: "Uivo da Matilha", poderFaz: `o próximo golpe dos aliados por perto bate ${porcento(T.dano.uivo)} a mais, e nada tira essa vantagem`,
     fraqueza: "Fica rouco: um uivo por luta", frase: "Auuu-lá menor!",
   },
   urso: {
@@ -123,7 +123,7 @@ export const CLASSES: Record<ClasseId, Classe> = {
   ariete: { id: "ariete", heroi: "javali", nome: "Aríete", faz: `A investida bate ${porcento(C.ariete.investida)} mais forte` },
   couracado: { id: "couracado", heroi: "javali", nome: "Couraçado", faz: `Leva ${Math.round(C.couracado.guarda * 100)}% menos dano de tudo` },
   maestro: { id: "maestro", heroi: "lobo", nome: "Maestro", faz: `O uivo alcança ${C.maestro.raio} casas em vez de ${T.poderes.lobo.raio}` },
-  cacador: { id: "cacador", heroi: "lobo", nome: "Caçador", faz: `Pelas costas bate ${porcento(C.cacador.costas)} a mais, em vez de ${porcento(T.dano.costas)}` },
+  cacador: { id: "cacador", heroi: "lobo", nome: "Caçador", faz: `Com um amigo do outro lado do alvo, bate ${porcento(C.cacador.cerco)} a mais, em vez de ${porcento(T.dano.vantagem)}` },
   glutao: { id: "glutao", heroi: "urso", nome: "Glutão", faz: `O mel também cura ${C.glutao.cura} de vida` },
   lutador: { id: "lutador", heroi: "urso", nome: "Lutador", faz: `Bate ${porcento(C.lutador.forca)} mais forte` },
 };

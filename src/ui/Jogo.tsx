@@ -11,6 +11,7 @@ import { BotaoSom } from "./BotaoSom";
 import { NameVillageScreen } from "./Entrada";
 import { Festa } from "./Festa";
 import { useFormato } from "./formato";
+import { Guia } from "./Guia";
 import { Janela, type Aba, type JanelaAberta } from "./Janela";
 import { LutaNoTabuleiro } from "./LutaNoTabuleiro";
 import { MapaDeGuerra } from "./MapaDeGuerra";
@@ -160,6 +161,10 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         vila={jogo.game.villageName}
         logado
         onJogar={() => onMenu(false)}
+        onGuia={() => {
+          onMenu(false);
+          irPara("aldeia", { tipo: "guia" });
+        }}
         onRefazerTutorial={() => {
           onMenu(false);
           irPara("aldeia");
@@ -316,6 +321,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
                 if (!jogo.ocupado) void passarTurno();
               } else if (destino) irParaTela(destino);
               else if (tecla === "b") irPara("mapa", { tipo: "busca" });
+              else if (tecla === "g") setJanela(janela?.tipo === "guia" ? null : { tipo: "guia" });
               else return;
               audio.efeito("clique");
             }}
@@ -328,6 +334,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
         <Janela titulo="Menu" sub={`Chefe ${user.nickname}`} lado="meio" onFechar={() => setJanela(null)}>
           {jogo.game.world && <p>A temporada termina em festa daqui a {emTurnos(turnosQueFaltam(jogo.game.world))}.</p>}
           <div className="wb-acoes">
+            <button type="button" className="wb-btn forte wb-cheio" onClick={() => setJanela({ tipo: "guia" })}>Guia do jogo</button>
             <BotaoSom className="wb-btn wb-cheio" />
             <button type="button" className="wb-btn wb-cheio" onClick={() => { setJanela(null); onMenu(true); }}>Ir para a tela inicial</button>
           </div>
@@ -338,6 +345,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
               <dt>V, M, D</dt><dd>Vila, mapa e diplomacia</dd>
               <dt>T</dt><dd>Passar o turno</dd>
               <dt>B</dt><dd>Procurar terra no mapa</dd>
+              <dt>G</dt><dd>Abrir o guia do jogo</dd>
               <dt>Setas, + e −</dt><dd>Andar e aproximar o mapa</dd>
               <dt>Esc</dt><dd>Fechar a janela</dd>
               <dt>Tab e Enter</dt><dd>Escolher prédio, herói ou chefe</dd>
@@ -345,6 +353,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
           </section>
         </Janela>
       )}
+
+      {livre && janela?.tipo === "guia" && <Guia game={jogo.game} inicio={janela.onde} onFechar={() => setJanela(null)} />}
 
       {comGuia && (
         <GuiaDoTutorial

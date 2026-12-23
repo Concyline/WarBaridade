@@ -9,8 +9,8 @@
  *     gritar(luta, { tipo: "poder", heroi: "galinha" });      // clique do jogador, entre dois lances
  *   }
  *
- * Determinismo: não existe sorteio. A mesma terra, o mesmo bando e os mesmos gritos nos mesmos lances dão
- * sempre a mesma luta. `luta.historico` guarda os gritos, e `repetirLuta` refaz tudo no servidor.
+ * Determinismo: golpe e habilidade nunca erram. A única sorte é QUANDO uma habilidade solta sai (habilidades.ts), e ela vem da
+ * semente da luta, da rodada e da peça. A mesma terra, o mesmo bando, a mesma semente e os mesmos gritos dão sempre a mesma luta. `luta.historico` guarda os gritos, e `repetirLuta` refaz tudo no servidor.
  *
  * O jogador luta com os seis heróis. Do outro lado vêm os vilões e os servos (viloes.ts): a peça deles traz `corpo`, com
  * ficha e truques próprios, e `especie` só diz de quem ela é freguesa. Peça inimiga sem `corpo` luta como a espécie.
@@ -19,6 +19,7 @@
  */
 import { BALANCE } from "./balance";
 import { SPECIES_IDS, type SpeciesId } from "./game";
+import { SOLTAS_DE, type HabilidadeId } from "./habilidades";
 import { HEROIS, parceiroDe, type ClasseId } from "./herois";
 import { classeDoCorpo, eVilao, SERVOS, type CorpoId, type VilaoId } from "./viloes";
 
@@ -89,10 +90,23 @@ export interface OpcoesDaLuta {
   gritos?: number;
   /** Ajuste a mais nos inimigos (terra já vencida, ajuda de aliado). */
   inimigo?: Peso;
+  /** De onde sai a sorte das habilidades soltas. Sem ela, nenhuma sai: é a luta de treino e a prévia da arrumação. */
+  semente?: number;
 }
+
+/** O que a vila e a diplomacia decidem, antes de a luta ganhar a semente dela. */
+export type AjustesDaLuta = Required<Omit<OpcoesDaLuta, "semente">>;
 
 /** Por que a peça vai perder a próxima vez. */
 export type Pausa = "tonto" | "sono" | "medo";
+
+/**
+ * Condições. Duram até o fim da próxima vez de quem está com elas.
+ *   caido: levanta devagar; de perto, quem bate nele tem vantagem, e de longe, desvantagem
+ *   preso: não anda, e quem bate nele tem vantagem          acuado: bate com desvantagem
+ *   lento: só anda uma casa                                 tosquiada: sem a lã, quem bate nela tem vantagem
+ */
+export type Estado = "caido" | "preso" | "acuado" | "lento" | "tosquiada";
 
 export interface Peca {
   id: string;
@@ -125,7 +139,8 @@ export interface Peca {
   dupla: number;
   /** Em quem bateu por último, e quando: é o que o amigo da dupla aproveita. */
   bateuEm: { alvo: string; rodada: number } | null;
-  /** Levou recado do pombo: o próximo golpe nele dói mais. */
+  estados?: Estado[];
+  /** Levou recado do pombo ou agouro do urubu: o próximo golpe nele tem vantagem. */
   marcado?: boolean;
   /** Quantas mordidas de cupim a arma dele já levou. */
   roido?: number;
@@ -151,24 +166,34 @@ export interface FimDaLuta {
 
 /** O que entrou na conta de um golpe, para a tela explicar. */
 export type MotivoDoGolpe =
-  | "fregues" | "dupla" | "cerco" | "costas" | "morro" | "mata" | "guarda" | "uivo"
+  // Dão vantagem
+  | "fregues" | "dupla" | "cerco" | "morro" | "uivo" | "caido" | "preso" | "tosquiada" | "fila" | "recado" | "mauOlhado"
+  // Dão desvantagem
+  | "acuado" | "encostado" | "subida" | "mata" | "guarda" | "deitado"
   | "desanimo" | "casulo" | "devolvido" | "voo" | "investida" | "abraco"
   // Dos vilões e dos servos
-  | "fila" | "recado" | "mauOlhado" | "escudo" | "casco" | "bicada" | "bola" | "rapina" | "lingua";
+  | "escudo" | "casco" | "bicada" | "bola" | "rapina" | "lingua"
+  // Habilidades soltas que batem de novo
+  | "segunda" | "respingo";
+
+/** 1 = com vantagem, -1 = com desvantagem, 0 = normal (ou um lado cancelou o outro). */
+export type Lado = 1 | 0 | -1;
 
 export type EventoDoTabuleiro =
   | { tipo: "rodada"; rodada: number }
   | { tipo: "vez"; peca: string }
   | { tipo: "anda"; peca: string; caminho: number[]; voando: boolean; cavando?: true }
-  | { tipo: "golpe"; peca: string; alvo: string; dano: number; motivos: MotivoDoGolpe[]; deLonge: boolean; vida: number }
+  | { tipo: "golpe"; peca: string; alvo: string; dano: number; motivos: MotivoDoGolpe[]; lado: Lado; deLonge: boolean; vida: number }
   | { tipo: "caiu"; peca: string }
   | { tipo: "cura"; peca: string; pontos: number; vida: number }
   | { tipo: "poder"; peca: string; casas: number[] }
+  /** Uma habilidade solta saiu. Os efeitos dela vêm logo depois. */
+  | { tipo: "habilidade"; peca: string; habilidade: HabilidadeId; alvo: string }
   | { tipo: "empurrado"; peca: string; casa: number }
   /** Pedras que a investida quebrou, e pote que o urso comeu sem perder a vez. */
   | { tipo: "quebrou"; peca: string; casas: number[] }
   | { tipo: "comeu"; peca: string; casa: number }
-  | { tipo: "efeito"; peca: string; efeito: Pausa | "casulo" | "uivo" | "recado" | "roido" }
+  | { tipo: "efeito"; peca: string; efeito: Pausa | Estado | "casulo" | "uivo" | "recado" | "roido" }
   /** Um servo novo entra no meio da luta. A peça vai inteira, porque a tela ainda não a conhece. */
   | { tipo: "chegou"; peca: string; quem: Peca }
   /** O urubu levou um grito do chefe. */
@@ -194,6 +219,8 @@ export interface Luta {
   historico: GritoDado[];
   /** Quanto o sonho de cada herói do jogador andou dentro da luta. */
   feitos: Partial<Record<SpeciesId, number>>;
+  /** De onde sai a sorte das habilidades soltas. null = nenhuma sai. */
+  semente: number | null;
   fim: FimDaLuta | null;
 }
 
@@ -291,7 +318,7 @@ export function criarLuta(terra: TerraDeLuta, bando: readonly HeroiNoTabuleiro[]
   }, { capitao: i.capitao }));
   return {
     terra, pecas: [...herois, ...inimigos], rodada: 0, lances: 0, fila: [], mel: [...terra.mel],
-    gritos: opcoes.gritos ?? T.gritos, pesoDosInimigos, historico: [], feitos: {}, fim: null,
+    gritos: opcoes.gritos ?? T.gritos, pesoDosInimigos, historico: [], feitos: {}, semente: opcoes.semente ?? null, fim: null,
   };
 }
 
@@ -304,6 +331,7 @@ export const pecaDe = (luta: Luta, id: string): Peca | undefined => luta.pecas.f
 export const outroTime = (time: Time): Time => (time === "jogador" ? "inimigo" : "jogador");
 const livre = (luta: Luta, casa: number) => !luta.terra.pedra.includes(casa) && !pecaEm(luta, casa);
 const encostado = (a: Peca, b: Peca) => distancia(a.casa, b.casa) === 1;
+export const temEstado = (peca: Peca, estado: Estado): boolean => peca.estados?.includes(estado) ?? false;
 
 /** Ordem fixa da rodada: maior `ordem` primeiro; no empate, o jogador age antes. */
 export function ordemDaRodada(luta: Luta): Peca[] {
@@ -311,10 +339,17 @@ export function ordemDaRodada(luta: Luta): Peca[] {
   return emPe(luta).sort((a, b) => b.ordem - a.ordem || doInimigo(a) - doInimigo(b) || a.casa - b.casa);
 }
 
+function passosDe(peca: Peca): number {
+  if (temEstado(peca, "preso")) return 0;
+  const inteiro = peca.plano === "proteger" ? T.planos.proteger.passos
+    : peca.passos + (peca.plano === "flanquear" ? T.planos.flanquear.passosAMais : 0);
+  const dePe = temEstado(peca, "caido") ? Math.ceil(inteiro * T.estados.caido) : inteiro;
+  return temEstado(peca, "lento") ? Math.min(T.estados.lento, dePe) : dePe;
+}
+
 /** Casas que a peça alcança neste lance e o caminho até cada uma. A lama encerra o passo. */
 export function casasAoAlcance(luta: Luta, peca: Peca): Map<number, number[]> {
-  const passos = peca.plano === "proteger" ? T.planos.proteger.passos
-    : peca.passos + (peca.plano === "flanquear" ? T.planos.flanquear.passosAMais : 0);
+  const passos = passosDe(peca);
   const caminhos = new Map<number, number[]>([[peca.casa, []]]);
   let borda = [peca.casa];
   for (let i = 0; i < passos; i++) {
@@ -346,41 +381,63 @@ const alcanceNa = (luta: Luta, peca: Peca, casa: number) =>
 /** O capitão inimigo já caiu? Daí em diante os outros batem mais fraco, e o tempo joga a favor do bando. */
 export const semCapitao = (luta: Luta): boolean => luta.pecas.some((p) => p.capitao && !p.vida);
 
-/** Dano que a peça faria no alvo, batendo da casa dada, e o que entrou na conta. */
-export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa): { dano: number; motivos: MotivoDoGolpe[]; deLonge: boolean } {
-  const motivos: MotivoDoGolpe[] = [];
-  const deLonge = distancia(casa, alvo.casa) > 1;
-  let dano = peca.forca;
-  const conta = (motivo: MotivoDoGolpe, vezes: number) => {
-    dano *= vezes;
-    motivos.push(motivo);
-  };
-  if (BALANCE.especies[peca.especie].fregues === alvo.especie) conta("fregues", T.dano.fregues);
+/** Um amigo do outro lado do alvo: os dois o deixam sem ter para onde olhar. */
+const cercado = (luta: Luta, peca: Peca, alvo: Peca, casa: number): boolean =>
+  luta.pecas.some((p) => p !== peca && p.vida > 0 && p.time === peca.time && encostado(p, alvo) && distancia(p.casa, casa) === 2);
+
+function vantagens(luta: Luta, peca: Peca, alvo: Peca, casa: number, deLonge: boolean): Array<[MotivoDoGolpe, number]> {
+  const lista: Array<[MotivoDoGolpe, number]> = [];
+  const conta = (motivo: MotivoDoGolpe, vale: number = T.dano.vantagem) => lista.push([motivo, vale]);
+  const amigos = luta.pecas.filter((p) => p !== peca && p.vida > 0 && p.time === peca.time);
+  if (peca.uivo) conta("uivo", T.dano.uivo);
   if (peca.dupla > 1) {
     const amigo = luta.pecas.find((p) => p.time === peca.time && p.especie === parceiroDe(peca.especie));
     if (amigo?.bateuEm?.alvo === alvo.id && amigo.bateuEm.rodada === luta.rodada) conta("dupla", peca.dupla);
   }
-  const amigos = emPe(luta, peca.time).filter((p) => p !== peca && encostado(p, alvo));
-  if (amigos.length && !deLonge) conta("cerco", 1 + T.dano.cerco * Math.min(T.dano.cercoMaximo, amigos.length));
-  if (peca.corpo === "formiga") {
-    const equipe = amigos.filter((p) => p.corpo === "formiga").length;
-    if (equipe) conta("fila", 1 + V.formiga.porAmiga * equipe);
-  }
-  if (peca.corpo === "marreco") {
-    const fila = emPe(luta, peca.time).filter((p) => p !== peca && p.corpo === "marreco" && distancia(p.casa, casa) === 1).length;
-    if (fila) conta("fila", 1 + V.marreco.porAmigo * Math.min(V.marreco.maximo, fila));
-  }
-  if (peca.corpo === "urubu" && alvo.vida < alvo.vidaMax / 2) conta("mauOlhado", V.urubu.fraco);
-  if (alvo.marcado && peca.time === "inimigo") conta("recado", V.pombo.marcado);
-  if (alvo.corpo === "rinoceronte" && deLonge) conta("escudo", V.rinoceronte.deLonge);
-  if (alvo.corpo === "tatu" && alvo.cascoNaRodada !== luta.rodada) conta("casco", V.tatu.casco);
-  if (!deLonge && pelasCostas(casa, alvo)) conta("costas", peca.classe === "cacador" ? T.classes.cacador.costas : T.dano.costas);
-  if (luta.terra.morro.includes(casa)) conta("morro", T.dano.morro);
-  if (deLonge && luta.terra.mata.includes(alvo.casa)) conta("mata", T.dano.mata);
-  if (alvo.plano === "proteger") conta("guarda", T.planos.proteger.dano);
-  if (peca.uivo) conta("uivo", T.dano.uivo);
+  if (!deLonge && cercado(luta, peca, alvo, casa)) conta("cerco", peca.classe === "cacador" ? T.classes.cacador.cerco : undefined);
+  if (BALANCE.especies[peca.especie].fregues === alvo.especie) conta("fregues");
+  if (peca.corpo === "formiga" && amigos.some((p) => p.corpo === "formiga" && encostado(p, alvo))) conta("fila");
+  if (peca.corpo === "marreco" && amigos.some((p) => p.corpo === "marreco" && distancia(p.casa, casa) === 1)) conta("fila");
+  if (peca.corpo === "urubu" && alvo.vida < alvo.vidaMax * V.urubu.fraco) conta("mauOlhado");
+  if (alvo.marcado && peca.time === "inimigo") conta("recado");
+  if (temEstado(alvo, "caido") && !deLonge) conta("caido");
+  if (temEstado(alvo, "preso")) conta("preso");
+  if (temEstado(alvo, "tosquiada")) conta("tosquiada");
+  if (luta.terra.morro.includes(casa) && !luta.terra.morro.includes(alvo.casa)) conta("morro");
+  return lista.sort((a, b) => b[1] - a[1]);
+}
+
+function desvantagens(luta: Luta, peca: Peca, alvo: Peca, casa: number, deLonge: boolean): MotivoDoGolpe[] {
+  const { morro, mata } = luta.terra;
+  const lista: MotivoDoGolpe[] = [];
+  if (temEstado(peca, "acuado")) lista.push("acuado");
+  if (deLonge && luta.pecas.some((p) => p.vida > 0 && p.time !== peca.time && distancia(p.casa, casa) === 1)) lista.push("encostado");
+  if (morro.includes(alvo.casa) && !morro.includes(casa)) lista.push("subida");
+  if (deLonge && mata.includes(alvo.casa)) lista.push("mata");
+  if (deLonge && temEstado(alvo, "caido")) lista.push("deitado");
+  if (alvo.plano === "proteger") lista.push("guarda");
+  return lista;
+}
+
+/**
+ * Dano que a peça faria no alvo, batendo da casa dada, e o que entrou na conta. Vantagens não somam: vale a maior. Vantagem e
+ * desvantagem juntas se cancelam, e aí os motivos trazem as duas, para a tela mostrar o empate.
+ */
+export function preverGolpe(luta: Luta, peca: Peca, alvo: Peca, casa = peca.casa): { dano: number; motivos: MotivoDoGolpe[]; lado: Lado; deLonge: boolean } {
+  const deLonge = distancia(casa, alvo.casa) > 1;
+  const aFavor = vantagens(luta, peca, alvo, casa, deLonge);
+  const contra = peca.uivo ? [] : desvantagens(luta, peca, alvo, casa, deLonge);
+  const lado: Lado = aFavor.length && contra.length ? 0 : aFavor.length ? 1 : contra.length ? -1 : 0;
+  const motivos: MotivoDoGolpe[] = [...aFavor.map(([m]) => m), ...contra];
+  let dano = peca.forca * (lado === 1 ? aFavor[0]![1] : lado === -1 ? T.dano.desvantagem : 1);
+  const conta = (motivo: MotivoDoGolpe, vezes: number) => {
+    dano *= vezes;
+    motivos.push(motivo);
+  };
+  if (alvo.corpo === "rinoceronte" && deLonge) conta("escudo", T.dano.resistencia);
+  if (alvo.corpo === "tatu" && alvo.cascoNaRodada !== luta.rodada) conta("casco", T.dano.resistencia);
   if (peca.time === "inimigo" && semCapitao(luta)) conta("desanimo", T.semCapitao);
-  return { dano: Math.round(dano * (1 - alvo.guarda)), motivos, deLonge };
+  return { dano: Math.round(dano * (1 - alvo.guarda)), motivos, lado, deLonge };
 }
 
 /** Passos de cada casa até o alvo, por caminho livre. Sem caminho, vale a distância reta com um castigo grande. */
@@ -435,6 +492,7 @@ export function escolherJogada(luta: Luta, peca: Peca): Jogada | null {
       if (atira) pontos += longe * m.arqueiroDistancia + rivais.filter((r) => distancia(r.casa, casa) === 1).length * m.arqueiroEncostado;
       if (flanqueia && (alvo.alcance > 1 || alvo.capitao)) pontos += m.flanquearPreferido;
       if (alvo.capitao) pontos += m.capitao;
+      if (peca.time === "inimigo") pontos += (1 - alvo.vida / alvo.vidaMax) * m.foco + (alvo.casulo ? m.casulo : 0);
       // A folga evita que um arredondamento mude a escolha.
       if (!melhor || pontos > melhor.pontos + 1e-6) melhor = { alvo, caminho, bate: true, pontos };
     }
@@ -469,9 +527,17 @@ function tirarVida(alvo: Peca, dano: number, eventos: Eventos, golpe: Omit<Extra
   alvo.vida = Math.max(0, alvo.vida - dano);
   eventos.push({ tipo: "golpe", ...golpe, alvo: alvo.id, dano, vida: alvo.vida });
   if (!alvo.vida) eventos.push({ tipo: "caiu", peca: alvo.id });
+  // Dona Crista se assusta com pancada grande.
+  else if (!alvo.corpo && alvo.especie === "galinha" && dano >= alvo.vidaMax * T.estados.sustoDaGalinha) porEstado(alvo, "acuado", eventos);
 }
 
-function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, motivo?: MotivoDoGolpe) {
+function porEstado(peca: Peca, estado: Estado, eventos: Eventos) {
+  if (!temEstado(peca, estado)) peca.estados = [...(peca.estados ?? []), estado];
+  eventos.push({ tipo: "efeito", peca: peca.id, efeito: estado });
+}
+
+/** Devolve o dano que entrou: 0 quando o casulo segurou. */
+function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, motivo?: MotivoDoGolpe): number {
   const golpe = preverGolpe(luta, peca, alvo);
   if (motivo === "bola") golpe.deLonge = false; // atropelou e já passou adiante
   const dano = Math.round(golpe.dano * vezes);
@@ -479,20 +545,107 @@ function bater(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos, vezes = 1, 
   peca.bateuEm = { alvo: alvo.id, rodada: luta.rodada };
   if (alvo.casulo) {
     alvo.casulo--;
-    eventos.push({ tipo: "golpe", peca: peca.id, alvo: alvo.id, dano: 0, motivos: ["casulo"], deLonge: golpe.deLonge, vida: alvo.vida });
+    eventos.push({ tipo: "golpe", peca: peca.id, alvo: alvo.id, dano: 0, motivos: ["casulo"], lado: 0, deLonge: golpe.deLonge, vida: alvo.vida });
     // A lã só devolve o golpe de quem está encostado.
     if (!golpe.deLonge) {
-      tirarVida(peca, Math.round(dano * T.poderes.ovelha.devolve), eventos, { peca: alvo.id, motivos: ["devolvido"], deLonge: false });
+      tirarVida(peca, Math.round(dano * T.poderes.ovelha.devolve), eventos, { peca: alvo.id, motivos: ["devolvido"], lado: 0, deLonge: false });
     }
-    return;
+    // Acabou a lã: a ovelha fica tosquiada até o fim da próxima vez dela.
+    if (!alvo.casulo && !alvo.corpo && alvo.especie === "ovelha") porEstado(alvo, "tosquiada", eventos);
+    return 0;
   }
-  tirarVida(alvo, dano, eventos, { peca: peca.id, motivos: motivo ? [motivo, ...golpe.motivos] : golpe.motivos, deLonge: golpe.deLonge });
+  tirarVida(alvo, dano, eventos, { peca: peca.id, motivos: motivo ? [motivo, ...golpe.motivos] : golpe.motivos, lado: golpe.lado, deLonge: golpe.deLonge });
   alvo.marcado = false;
   if (alvo.corpo === "tatu") alvo.cascoNaRodada = luta.rodada;
   if (alvo.corpo === "ganso" && alvo.vida && !golpe.deLonge) {
-    tirarVida(peca, Math.round(dano * V.ganso.bicada), eventos, { peca: alvo.id, motivos: ["bicada"], deLonge: false });
+    tirarVida(peca, Math.round(dano * V.ganso.bicada), eventos, { peca: alvo.id, motivos: ["bicada"], lado: 0, deLonge: false });
   }
   if (peca.vida) truqueDoServo(peca, alvo, dano, eventos);
+  return dano;
+}
+
+// ───────────────────────────── Habilidades soltas ─────────────────────────────
+
+/** De 0 a 1, sempre igual para a mesma luta, o mesmo lance e a mesma peça. */
+function sorteio(luta: Luta, peca: Peca): number {
+  let h = 2166136261;
+  for (const c of `${luta.semente}|${luta.lances}|${peca.id}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+interface Solta {
+  /** Em quem ela pega agora, ou undefined se não serviria para nada. */
+  em(luta: Luta, peca: Peca, alvo: Peca): Peca | undefined;
+  faz(luta: Luta, peca: Peca, em: Peca, eventos: Eventos): void;
+}
+
+const vivo = (alvo: Peca) => (alvo.vida ? alvo : undefined);
+const poe = (estado: Estado): Solta => ({
+  em: (_, __, alvo) => (temEstado(alvo, estado) ? undefined : vivo(alvo)),
+  faz: (_, __, alvo, eventos) => porEstado(alvo, estado, eventos),
+});
+const maisFraco = (lista: Peca[]) => lista.sort((a, b) => a.vida / a.vidaMax - b.vida / b.vidaMax || a.casa - b.casa)[0];
+
+const SOLTAS: Record<HabilidadeId, Solta> = {
+  escudada: { em: (_, __, alvo) => (alvo.pausa ? undefined : vivo(alvo)), faz: (_, __, alvo, eventos) => pausar(alvo, "tonto", eventos) },
+  ovoNaCara: poe("acuado"),
+  noDeTrico: poe("preso"),
+  cobertorzinho: {
+    em: (luta, peca) => maisFraco(emPe(luta, peca.time).filter((p) => distancia(p.casa, peca.casa) <= 1 && p.vida < p.vidaMax)),
+    faz: (_, __, amigo, eventos) => curar(amigo, T.habilidades.cobertorzinho, eventos),
+  },
+  flechaNoPe: poe("preso"),
+  duasFlechas: { em: (_, __, alvo) => vivo(alvo), faz: (luta, peca, alvo, eventos) => void bater(luta, peca, alvo, eventos, T.habilidades.segundoGolpe, "segunda") },
+  cabecada: {
+    em: (_, peca, alvo) => (encostado(peca, alvo) ? vivo(alvo) : undefined),
+    faz(luta, peca, alvo, eventos) {
+      const direcao = DIRECOES.findIndex((_, d) => vizinhaEm(peca.casa, d) === alvo.casa);
+      const atras = vizinhaEm(alvo.casa, direcao);
+      if (atras === null || !livre(luta, atras)) return porEstado(alvo, "caido", eventos);
+      alvo.casa = atras;
+      eventos.push({ tipo: "empurrado", peca: alvo.id, casa: atras });
+    },
+  },
+  pisao: poe("lento"),
+  rasteiraDoLobo: poe("caido"),
+  desafinada: {
+    em: (luta, peca) => emPe(luta, outroTime(peca.time)).find((p) => encostado(p, peca) && !temEstado(p, "acuado")),
+    faz: (luta, peca, _, eventos) => { for (const p of emPe(luta, outroTime(peca.time))) if (encostado(p, peca)) porEstado(p, "acuado", eventos); },
+  },
+  patadaLarga: {
+    em: (luta, peca, alvo) => maisFraco(emPe(luta, outroTime(peca.time)).filter((p) => p !== alvo && encostado(p, peca))),
+    faz: (luta, peca, outro, eventos) => void bater(luta, peca, outro, eventos, T.habilidades.segundoGolpe, "respingo"),
+  },
+  lambuzada: poe("lento"),
+  asaNaCara: poe("acuado"),
+  rasteiraDeRabo: poe("caido"),
+  agouro: {
+    em: (_, __, alvo) => (alvo.marcado ? undefined : vivo(alvo)),
+    faz(_, __, alvo, eventos) {
+      alvo.marcado = true;
+      eventos.push({ tipo: "efeito", peca: alvo.id, efeito: "recado" });
+    },
+  },
+  abracoApertado: poe("preso"),
+};
+
+/** Depois de um golpe comum que entrou, uma das habilidades do bicho pode sair sozinha. Saiu, acertou. */
+function soltarHabilidade(luta: Luta, peca: Peca, alvo: Peca, eventos: Eventos) {
+  const minhas = peca.corpo ? (eVilao(peca.corpo) ? SOLTAS_DE[peca.corpo] : []) : SOLTAS_DE[peca.especie];
+  if (luta.semente === null || !minhas.length || !peca.vida) return;
+  let sorte = sorteio(luta, peca);
+  for (const id of minhas) {
+    const chance: number = T.habilidades.chance[id];
+    if (sorte >= chance) {
+      sorte -= chance;
+      continue;
+    }
+    const em = SOLTAS[id].em(luta, peca, alvo);
+    if (!em) return;
+    eventos.push({ tipo: "habilidade", peca: peca.id, habilidade: id, alvo: em.id });
+    return SOLTAS[id].faz(luta, peca, em, eventos);
+  }
 }
 
 /** O que cada servo faz quando acerta um golpe. */
@@ -733,7 +886,14 @@ const rodadaDaHabilidade = (rodada: number) => rodada >= T.capitaoGritaNaRodada 
 
 // ───────────────────────────── Andamento da luta ─────────────────────────────
 
+/** A vez inteira de uma peça. As condições que ela já trazia acabam junto com a vez. */
 function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
+  const trazia = peca.estados ?? [];
+  agir(luta, peca, eventos);
+  if (trazia.length) peca.estados = peca.estados!.filter((e) => !trazia.includes(e));
+}
+
+function agir(luta: Luta, peca: Peca, eventos: Eventos) {
   if (eVilao(peca.corpo)) {
     if (rodadaDaHabilidade(luta.rodada)) peca.chamado = true;
     else if (rodadaDaHabilidade(luta.rodada + 1) && luta.rodada < RODADAS) eventos.push({ tipo: "avisou", peca: peca.id });
@@ -772,13 +932,17 @@ function vezDe(luta: Luta, peca: Peca, eventos: Eventos) {
   }
   if (peca.corpo === "toupeira" && !peca.gastou && luta.rodada >= V.toupeira.rodada) cavar(luta, peca, eventos);
 
-  const jogada = escolherJogada(luta, peca);
+  let jogada = escolherJogada(luta, peca);
+  if (peca.corpo && peca.plano === "proteger" && !jogada?.bate && luta.rodada >= T.guardaAcordaNaRodada) {
+    peca.plano = "avancar";
+    jogada = escolherJogada(luta, peca);
+  }
   if (!jogada) return;
   if (jogada.caminho.length) {
     peca.casa = jogada.caminho.at(-1)!;
     eventos.push({ tipo: "anda", peca: peca.id, caminho: jogada.caminho, voando: false });
   }
-  if (jogada.bate) bater(luta, peca, jogada.alvo, eventos);
+  if (jogada.bate && bater(luta, peca, jogada.alvo, eventos)) soltarHabilidade(luta, peca, jogada.alvo, eventos);
 }
 
 /** Faz o sonho dos heróis do jogador andar com o que acabou de acontecer (herois.ts diz a regra de cada um). */

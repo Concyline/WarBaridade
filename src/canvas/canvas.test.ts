@@ -130,7 +130,9 @@ describe("aldeia", () => {
     const com = mandar(mandar(g, "capivara", "farm").state, "castor", "barracks").state as typeof g;
     const { state, colheita } = colher(com, com);
     const depois = { ...state, world: { ...com.world, turno: com.world.turno + 1 } };
-    expect(mudancas(com, depois).colheita).toEqual([{ id: "capivara", predio: "farm", recursos: colheita.total }]);
+    const naTela = mudancas(com, depois).colheita;
+    expect(naTela.map((c) => [c.id, c.predio])).toEqual([["capivara", "farm"], ["castor", "barracks"]]);
+    for (const r of ["patacas", "madeira", "comida"] as const) expect(naTela.reduce((n, c) => n + c.recursos![r], 0)).toBe(colheita.total[r]);
   });
 
   test("cada ajudante aparece onde está, e quem foi para uma terra sai da vila", () => {

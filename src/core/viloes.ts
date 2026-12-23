@@ -54,12 +54,12 @@ export interface Vilao {
 export const SERVOS: Record<ServoId, Servo> = {
   marreco: {
     id: "marreco", nome: "Marreco", plural: "marrecos", um: "um marreco", classe: "lobo",
-    truque: { nome: "Fila indiana", faz: "bate mais forte quando tem outro marreco do lado" },
+    truque: { nome: "Fila indiana", faz: "tem vantagem quando há outro marreco do lado" },
     chefes: ["Cabo Concha", "Cabo Escorredor", "Cabo Quá-Quá"],
   },
   pombo: {
     id: "pombo", nome: "Pombo", plural: "pombos", um: "um pombo", classe: "coruja",
-    truque: { nome: "Recado", faz: "joga pedra de longe e marca o herói: o próximo golpe nele dói mais" },
+    truque: { nome: "Recado", faz: "joga pedra de longe e marca o herói: o próximo golpe nele tem vantagem" },
     chefes: ["Cabo Correio", "Cabo Migalha", "Cabo Selo"],
   },
   rinoceronte: {
@@ -84,7 +84,7 @@ export const SERVOS: Record<ServoId, Servo> = {
   },
   formiga: {
     id: "formiga", nome: "Formiga", plural: "formigas", um: "uma formiga", classe: "ovelha",
-    truque: { nome: "Trabalho em equipe", faz: "bate mais forte para cada formiga em volta do mesmo herói" },
+    truque: { nome: "Trabalho em equipe", faz: "tem vantagem quando outra formiga cerca o mesmo herói" },
     chefes: ["Cabo Casca de Noz", "Cabo Torrão", "Cabo Fila"],
   },
   cupim: {
@@ -109,7 +109,7 @@ export const VILOES: Record<VilaoId, Vilao> = {
   },
   urubu: {
     id: "urubu", bicho: "Urubu", um: "um urubu", classe: "coruja", servos: ["morcego", "gamba"],
-    jeito: { nome: "Mau-Olhado", faz: "bate muito mais em quem está com menos da metade da vida" },
+    jeito: { nome: "Mau-Olhado", faz: "tem vantagem contra quem está com menos da metade da vida" },
     poder: { nome: "Rapina", faz: "voa até o herói mais fraco e rouba um grito seu" },
     aviso: "escolhendo a vítima…",
   },

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { criarCenaDoResultado } from "../canvas";
+import { AJUDANTES } from "../core/ajudantes";
 import { BALANCE } from "../core/balance";
 import type { GameState, SpeciesId } from "../core/game";
 import { DUPLAS, HEROIS } from "../core/herois";
@@ -68,6 +69,12 @@ export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Des
         {venceu && d.lado === "ataque" && <p><strong>Terra nova</strong>{lugar} agora produz para você.</p>}
         {guarda && <p><strong>Mudaram de lado</strong>{guarda}. Agora tomam conta de {lugar} para você.</p>}
         {!venceu && d.lado === "defesa" && <p><strong>A terra mudou de dono</strong>Mas dá para tomar de volta.</p>}
+        {d.fugiram?.length ? (
+          <p>
+            <strong>{d.fugiram.length === 1 ? "Ajudante assustado" : "Ajudantes assustados"}</strong>
+            {d.fugiram.map((id) => AJUDANTES[id].nome).join(" e ")} {d.fugiram.length === 1 ? "largou" : "largaram"} o trabalho em {lugar} e só {d.fugiram.length === 1 ? "volta" : "voltam"} em {emTurnos(BALANCE.ajudantes.susto)}.
+          </p>
+        ) : null}
         {!venceu && (
           <p>
             <strong>Vergonha passageira</strong>Contra outros chefes, o bando bate {Math.round((1 - BALANCE.base.vergonhaForca) * 100)}% mais fraco
