@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createInitialGameState, type GameState } from "../src/core/game";
+import { bandoSugerido, terraDaLuta } from "../src/core/invasao";
 import { alvoDoTutorial } from "../src/core/jogada";
 import type { GameWithWorld } from "../src/core/diplomacy";
 import { handleGameRequest, PEDIDOS_POR_MINUTO, type GameDeps } from "./jogo";
@@ -57,16 +58,14 @@ describe("rotas do jogo", () => {
     expect((await pedir("GET", "/api/jogo")).dados.state.world).toEqual(r.dados.state.world);
     expect(versao()).toBe(2);
   });
-  test("ler depois de turnos do mundo grava o que aconteceu", async () => {
-    await agir({ tipo: "renomear", nome: "Vila Mel" });
+  test("o tempo só anda com passarTurno, e o pedido repetido não passa dois", async () => {
+    const nome = await agir({ tipo: "renomear", nome: "Vila Mel" });
     agora += 45 * 60_000;
-    const a = await pedir("GET", "/api/jogo");
-    expect(a.dados.state.world!.turno).toBe(4);
-    expect(a.dados.version).toBe(versao());
-    agora += 1_000;
-    const b = await pedir("GET", "/api/jogo");
-    expect(b.dados.state.world).toEqual(a.dados.state.world);
-    expect(b.dados.version).toBe(a.dados.version);
+    expect((await pedir("GET", "/api/jogo")).dados).toMatchObject({ version: nome.dados.version, state: { world: { turno: 0 } } });
+    const pedido = { version: versao(), id: "turno-0001", acao: { tipo: "passarTurno" } };
+    expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.state.world!.turno).toBe(1);
+    expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.state.world!.turno).toBe(1);
+    expect((await pedir("GET", "/api/jogo")).dados.state.world!.turno).toBe(1);
   });
   test("versão velha não faz nada e devolve o estado atual", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
@@ -78,27 +77,33 @@ describe("rotas do jogo", () => {
   test("dois cliques ao mesmo tempo gastam uma vez só", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
     const v = versao();
-    const rs = await Promise.all([1, 2].map(() => agir({ tipo: "treinar", especie: "galinha", quantidade: 1 }, v)));
+    const rs = await Promise.all([1, 2].map(() => agir({ tipo: "treinarHeroi", heroi: "galinha", atributo: "forca" }, v)));
     expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
   });
   test("batalha inteira pelo servidor", async () => {
     const { state } = (await agir({ tipo: "renomear", nome: "Vila Mel" })).dados;
     const alvo = alvoDoTutorial(state as GameWithWorld)!;
-    expect((await agir({ tipo: "atacar", territorio: alvo.id, tropa: { galinha: 3, ovelha: 2, javali: 1, lobo: 1, urso: 1 } })).dados.ok).toBe(true);
-    const r = await agir({ tipo: "fecharBatalha", comandos: [] });
-    expect(r.dados.desfecho.relatorio.conquista).toBe(true);
+    const onde = { territorio: alvo.id, marcha: null };
+    const bando = bandoSugerido(state as GameWithWorld, terraDaLuta(state as GameWithWorld, onde), 4);
+    const comecou = (await agir({ tipo: "atacar", territorio: alvo.id, bando })).dados;
+    expect(comecou.ok).toBe(true);
+    const { desde } = comecou.state.battle!;
+    const gritos = [{ tipo: "poder", heroi: bando[0]!.heroi, lance: 6 }];
+    expect((await agir({ tipo: "luta", desde, gritos, lance: 8 })).dados.state.battle).toMatchObject({ visto: 8, gritos });
+    const r = await agir({ tipo: "fecharBatalha", gritos });
+    expect(r.dados.desfecho).toMatchObject({ venceu: true, territorio: alvo.id });
     expect(r.dados.state.world!.territorios.find((t) => t.id === alvo.id)!.dono).toBe("jogador");
   });
   test("resposta perdida e reenviada não vale duas vezes", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });
-    const pedido = { version: versao(), id: "pedido-0001", acao: { tipo: "treinar", especie: "galinha", quantidade: 1 } };
+    const pedido = { version: versao(), id: "pedido-0001", acao: { tipo: "treinarHeroi", heroi: "galinha", atributo: "forca" } };
     expect((await pedir("POST", "/api/jogo/acoes", pedido)).dados.ok).toBe(true);
     const v = versao();
     const de_novo = await pedir("POST", "/api/jogo/acoes", pedido);
     expect(de_novo).toMatchObject({ status: 200, dados: { ok: true, version: v } });
-    expect(de_novo.dados.state.queues!.train).toHaveLength(1);
+    expect(de_novo.dados.state.herois!.galinha.forca).toBe(1);
     const outro = await pedir("POST", "/api/jogo/acoes", { ...pedido, version: v, id: "pedido-0002" });
-    expect(outro.dados.state.queues!.train).toHaveLength(2);
+    expect(outro.dados.state.herois!.galinha.forca).toBe(outro.dados.ok ? 2 : 1);
   });
   test("pedido recusado que não mudou nada não grava", async () => {
     await agir({ tipo: "renomear", nome: "Vila Mel" });

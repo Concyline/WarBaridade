@@ -1,6 +1,6 @@
 import type { BatalhaPendente, Desfecho } from "./jogada";
 import type { WorldState } from "./world";
-import { parseBatalha, parseDesfecho, parseFolgas, parseWorld } from "./world-save";
+import { parseBatalha, parseDesfecho, parseWorld } from "./world-save";
 
 export const SPECIES_IDS = [
   "galinha",
@@ -12,18 +12,13 @@ export const SPECIES_IDS = [
 ] as const;
 
 export type SpeciesId = (typeof SPECIES_IDS)[number];
+/** "reserve" = descansando. "ready" = de elmo, e só vale nas vilas dos chefes. */
 export type StandbyMode = "ready" | "reserve";
 
 export interface Species {
   id: SpeciesId;
   name: string;
   stars: number;
-  speedLabel: string;
-  role: string;
-  power: string;
-  powerDescription: string;
-  weakness: string;
-  image: string;
   productionPerWorker: Resources;
   foodPerAnimal: number;
 }
@@ -79,7 +74,7 @@ export interface VillageQueues {
 }
 
 /** Passos do tutorial depois de nomear a vila (GDD §8.1), na ordem. */
-export const PASSOS_TUTORIAL = ["trabalhar", "construir", "treinar", "batalhar", "diplomacia", "fim"] as const;
+export const PASSOS_TUTORIAL = ["trabalhar", "construir", "treinar", "turno", "batalhar", "diplomacia", "fim"] as const;
 export type PassoTutorial = (typeof PASSOS_TUTORIAL)[number];
 
 export interface Tutorial {
@@ -88,15 +83,62 @@ export interface Tutorial {
   revisao: boolean;
 }
 
-/** Bichos que ainda não podem lutar. Regras em descanso.ts. */
-export interface Folga {
-  /** Quando ficam livres (ISO). */
-  ate: string;
-  /**
-   * "lutou" = descansa de um ataque; "lutouNaRoca" = descansa, mas foi trabalhar; "trocou" = acabou de largar o trabalho.
-   */
-  motivo: "lutou" | "lutouNaRoca" | "trocou";
-  tropa: Partial<Record<SpeciesId, number>>;
+/** O que Comida, Patacas e Madeira treinam em cada herói. Custos e limites em base.ts. */
+export const ATRIBUTOS = ["vida", "forca", "guarda"] as const;
+export type Atributo = (typeof ATRIBUTOS)[number];
+export const MAX_TREINO = 5;
+
+/** Duas classes por herói. Nome e efeito ficam em herois.ts. */
+export const CLASSES_DO_HEROI = {
+  galinha: ["corneteira", "espadachim"],
+  ovelha: ["muralha", "tricoteira"],
+  coruja: ["olho", "assombracao"],
+  javali: ["ariete", "couracado"],
+  lobo: ["maestro", "cacador"],
+  urso: ["glutao", "lutador"],
+} as const satisfies Record<SpeciesId, readonly [string, string]>;
+export type ClasseId = (typeof CLASSES_DO_HEROI)[SpeciesId][number];
+
+/** Treino de um herói: de 0 a MAX_TREINO em cada atributo. */
+export type TreinoDoHeroi = Record<Atributo, number> & { classe: ClasseId | null };
+export type Herois = Record<SpeciesId, TreinoDoHeroi>;
+
+/** Amizades de dois heróis. Quem são e as frases ficam em herois.ts. */
+export const DUPLA_IDS = ["cincoDaManha", "loboECordeira", "tratorDeMel"] as const;
+export type DuplaId = (typeof DUPLA_IDS)[number];
+/** O que os heróis já viveram: quanto o sonho de cada um andou e quantas lutas cada dupla fez junta. Regras em sonhos.ts. */
+export interface Feitos {
+  sonhos: Record<SpeciesId, number>;
+  duplas: Record<DuplaId, number>;
+}
+
+/** Os ajudantes da vila: bichos únicos, que não lutam. Quem são e o que rendem fica em ajudantes.ts. */
+export const AJUDANTE_IDS = ["capivara", "castor", "esquilo", "jumento", "macaco", "preguica"] as const;
+export type AjudanteId = (typeof AJUDANTE_IDS)[number];
+/** Onde um ajudante trabalha: um prédio, a colheita de uma terra ou a cerca dela. */
+export type LugarDeTrabalho = BuildingId | `colher:${string}` | `cercar:${string}`;
+
+export interface AjudanteNaVila {
+  /** Turnos já trabalhados: é a experiência dele. */
+  turnos: number;
+  /** null = de folga. */
+  lugar: LugarDeTrabalho | null;
+  /** Vai fazer hora extra neste turno. */
+  extra: boolean;
+  /** Enrolou-se na hora extra e descansa neste turno. */
+  cansado: boolean;
+  /** Turnos seguidos no mesmo lugar. */
+  seguidos: number;
+}
+
+export interface Ajudantes {
+  time: Record<AjudanteId, AjudanteNaVila>;
+  /** Trabalho acumulado em cada lugar: de 1 a 3 montes. Ausente = 1. */
+  montes: Partial<Record<LugarDeTrabalho, number>>;
+  /** Degraus de cerca em cada terra do jogador. */
+  cercas: Record<string, number>;
+  /** O que o Quartel e o Alojamento prepararam para as lutas deste turno. */
+  preparo: { forca: number; vida: number };
 }
 
 export interface GameState {
@@ -104,7 +146,18 @@ export interface GameState {
   resources: Resources;
   troops: TroopMap;
   buildings: Buildings;
+  /** Os seis heróis do tabuleiro. Ausente = save de antes deles: comHerois (base.ts) cria a partir da tropa. */
+  herois?: Herois;
+  /** Quem trabalha na vila. Ausente = save de quando a tropa trabalhava: comAjudantes (ajudantes.ts) converte. */
+  ajudantes?: Ajudantes;
+  /** Sonhos e duplas. Ausente = ninguém começou: leia com feitosDe (sonhos.ts). */
+  feitos?: Feitos;
+  /** Hora da ilha (ISO). Só anda quando o turno passa: leia com relogio, de turno.ts. */
   lastTickAt: string;
+  /** Ausente = save de quando o tempo andava sozinho: aTurnos (turno.ts) converte. */
+  ritmo?: "turnos";
+  /** Quando pegou o último presente do dia, em hora de verdade (ISO). */
+  presenteEm?: string;
   /** Filas de construção e treino. Ausente (save antigo) = filas vazias; leia com getQueues. */
   queues?: VillageQueues;
   /** Mapa e players de IA. Saves antigos não têm: ensureWorld (ai.ts) cria. */
@@ -113,8 +166,6 @@ export interface GameState {
   battle?: BatalhaPendente;
   /** Ausente (save antigo) = tutorial já feito. */
   tutorial?: Tutorial;
-  /** Quem descansa ou está trocando de função. Ausente (save antigo) = ninguém. */
-  folgas?: Folga[];
   /** Relatório da última batalha, até a pessoa fechar. */
   ultimoDesfecho?: Desfecho;
   /** Id do último pedido que valeu: o mesmo pedido reenviado não vale duas vezes (api/jogo.ts). */
@@ -138,12 +189,6 @@ export const SPECIES: Species[] = [
     id: "galinha",
     name: "Galinha Guerreira",
     stars: 1,
-    speedLabel: "Muito rápida",
-    role: "Caos e controle",
-    power: "Cacarejo do Pânico",
-    powerDescription: "Grito que atordoa e desorganiza os inimigos próximos.",
-    weakness: "Entra em pânico fácil — e o cacarejo atrai atenção de todos.",
-    image: "bicho-galinha-movimentos.jpg",
     productionPerWorker: { patacas: 2, madeira: 1, comida: 3 },
     foodPerAnimal: 0.35,
   },
@@ -151,12 +196,6 @@ export const SPECIES: Species[] = [
     id: "ovelha",
     name: "Ovelha",
     stars: 2,
-    speedLabel: "Rápida",
-    role: "Escudo e suporte",
-    power: "Casulo de Lã",
-    powerDescription: "Lã elástica bloqueia o próximo golpe e devolve o atacante.",
-    weakness: "Depois do casulo, fica tosquiada e morre de vergonha.",
-    image: "bicho-ovelha-movimentos.jpg",
     productionPerWorker: { patacas: 3, madeira: 1, comida: 1 },
     foodPerAnimal: 0.45,
   },
@@ -164,12 +203,6 @@ export const SPECIES: Species[] = [
     id: "coruja",
     name: "Coruja",
     stars: 2,
-    speedLabel: "Média",
-    role: "Vigia e alcance",
-    power: "Voo Silencioso",
-    powerDescription: "Voa sobre muralhas, revela perigos e ataca de cima.",
-    weakness: "De dia, vive bocejando e piscando sonolenta.",
-    image: "bicho-coruja-movimentos.jpg",
     productionPerWorker: { patacas: 2, madeira: 2, comida: 0 },
     foodPerAnimal: 0.6,
   },
@@ -177,12 +210,6 @@ export const SPECIES: Species[] = [
     id: "javali",
     name: "Javali",
     stars: 4,
-    speedLabel: "Lenta",
-    role: "Tanque iniciador",
-    power: "Investida de Presas",
-    powerDescription: "Dispara em linha reta, quebrando escudos e defesas.",
-    weakness: "Teimoso: só vai reto — bate na parede e fica tonto.",
-    image: "bicho-javali-movimentos.jpg",
     productionPerWorker: { patacas: 4, madeira: 3, comida: 0 },
     foodPerAnimal: 1.4,
   },
@@ -190,12 +217,6 @@ export const SPECIES: Species[] = [
     id: "lobo",
     name: "Lobo",
     stars: 4,
-    speedLabel: "Lenta no golpe, rápida no flanco",
-    role: "Flanco e matilha",
-    power: "Uivo da Matilha",
-    powerDescription: "Acelera e fortalece lobos e aliados próximos.",
-    weakness: "Uivar alto atrai inimigos; usar demais deixa rouco.",
-    image: "bicho-lobo-movimentos.jpg",
     productionPerWorker: { patacas: 4, madeira: 1, comida: 0 },
     foodPerAnimal: 1.3,
   },
@@ -203,12 +224,6 @@ export const SPECIES: Species[] = [
     id: "urso",
     name: "Urso",
     stars: 5,
-    speedLabel: "Muito lenta",
-    role: "Brutamontes e cerco",
-    power: "Abraço Esmagador",
-    powerDescription: "Agarra um inimigo e o esmaga num abraço devastador.",
-    weakness: "Lento e apaixonado por mel: um pote distrai tudo.",
-    image: "bicho-urso-movimentos-original.jpg",
     productionPerWorker: { patacas: 6, madeira: 3, comida: 0 },
     foodPerAnimal: 2.3,
   },
@@ -230,31 +245,31 @@ export const BUILDINGS: Array<{
     id: "barracks",
     name: "Quartel",
     description: "Onde bicho medroso entra e bárbaro medroso de elmo sai.",
-    effect: "Treina a tropa, mais rápido a cada nível",
+    effect: "Libera treinos e classes dos heróis",
   },
   {
     id: "farm",
     name: "Fazenda",
-    description: "Planta a comida que sustenta toda a tropa.",
-    effect: "+4 Comida/min por nível",
+    description: "Planta a comida que enche o cofre e a barriga.",
+    effect: "+40 Comida por turno a cada nível",
   },
   {
     id: "sawmill",
     name: "Serraria",
-    description: "Madeira para construir, evoluir e aprontar a guerra.",
-    effect: "+3 Madeira/min por nível",
+    description: "Madeira para as obras e para a guarda dos heróis.",
+    effect: "+30 Madeira por turno a cada nível",
   },
   {
     id: "mint",
     name: "Armazém da Pataca",
     description: "Guarda e multiplica a moeda carimbada com pata de pato.",
-    effect: "+2 Patacas/min por nível",
+    effect: "+20 Patacas por turno a cada nível",
   },
   {
     id: "housing",
     name: "Alojamento",
     description: "Beliches para todos. O urso dorme embaixo, por segurança.",
-    effect: "+8 vagas de tropa por nível",
+    effect: "Chama ajudantes novos e, com o tempo, mais heróis por luta",
   },
 ];
 
@@ -263,18 +278,25 @@ export function createInitialGameState(now: Date = new Date()): GameState {
     villageName: null,
     resources: { patacas: 120, madeira: 60, comida: 80 },
     troops: {
-      galinha: { count: 6, working: 3, standbyMode: "ready" },
-      ovelha: { count: 4, working: 2, standbyMode: "ready" },
-      coruja: { count: 2, working: 1, standbyMode: "ready" },
-      javali: { count: 1, working: 0, standbyMode: "ready" },
-      lobo: { count: 1, working: 0, standbyMode: "ready" },
-      urso: { count: 1, working: 0, standbyMode: "ready" },
+      // Só os três primeiros: um poder novo por vez. Javali, Lobo e Urso vêm com o Quartel ou com a conquista.
+      galinha: { count: 8, working: 4, standbyMode: "reserve" },
+      ovelha: { count: 5, working: 2, standbyMode: "reserve" },
+      coruja: { count: 3, working: 1, standbyMode: "reserve" },
+      javali: { count: 0, working: 0, standbyMode: "reserve" },
+      lobo: { count: 0, working: 0, standbyMode: "reserve" },
+      urso: { count: 0, working: 0, standbyMode: "reserve" },
     },
     buildings: { commandCenter: 1, barracks: 1, farm: 1, sawmill: 1, mint: 1, housing: 1 },
+    herois: heroisNovos(),
     lastTickAt: now.toISOString(),
+    ritmo: "turnos",
     queues: emptyQueues(),
     tutorial: { passo: "trabalhar", revisao: false },
   };
+}
+
+export function heroisNovos(): Herois {
+  return Object.fromEntries(SPECIES_IDS.map((id) => [id, { vida: 0, forca: 0, guarda: 0, classe: null }])) as unknown as Herois;
 }
 
 export function emptyQueues(): VillageQueues {
@@ -291,6 +313,9 @@ interface SplitRates {
   foodConsumption: number;
 }
 
+/** Quanto do bônus de uma terra chega à vila do jogador sem ninguém colhendo. */
+export const TERRA_SOZINHA = 0.15;
+
 /** Bônus por minuto dos territórios do jogador. Sem mapa no save, é zero. */
 function territoryRates(state: GameState): Resources {
   const total: Resources = { ...zero };
@@ -300,7 +325,9 @@ function territoryRates(state: GameState): Resources {
     total.madeira += territorio.bonus.madeira;
     total.comida += territorio.bonus.comida;
   }
-  return total;
+  // Sozinha, a terra dá só uma parte. O resto vem de quem vai lá colher (ajudantes.ts).
+  const parte = state.ajudantes ? TERRA_SOZINHA : 1;
+  return { patacas: total.patacas * parte, madeira: total.madeira * parte, comida: total.comida * parte };
 }
 
 function splitRates(state: GameState): SplitRates {
@@ -313,11 +340,12 @@ function splitRates(state: GameState): SplitRates {
     species.patacas += item.productionPerWorker.patacas * group.working;
     species.madeira += item.productionPerWorker.madeira * group.working;
     species.comida += item.productionPerWorker.comida * group.working;
-    // Reserva descansa e consome metade da comida; quem está pronto/trabalhando, come cheio.
+    // Quem descansa come metade. "ready" só existe nas vilas dos chefes: é a tropa que espera a guerra, e come cheio.
     const resting = group.count - group.working;
     const fullRations = group.working + (group.standbyMode === "reserve" ? resting * 0.5 : resting);
     foodConsumption += item.foodPerAnimal * fullRations;
   }
+  if (state.ajudantes) foodConsumption += comidaDaVila(state);
 
   return {
     species,
@@ -330,6 +358,15 @@ function splitRates(state: GameState): SplitRates {
   };
 }
 
+/** Comida por minuto da ilha que a vila do jogador gasta: os seis heróis, os ajudantes e um lanche para cada terra. */
+export const COMILANCA = { herois: 4.8, folga: 0.4, trabalho: 0.8, terra: 0.5 } as const;
+function comidaDaVila(state: GameState): number {
+  const trabalham = AJUDANTE_IDS.filter((id) => state.ajudantes!.time[id].lugar !== null).length;
+  const terras = (state.world?.territorios ?? []).filter((t) => t.dono === "jogador" && !t.capital).length;
+  return COMILANCA.herois + trabalham * (COMILANCA.trabalho - COMILANCA.folga) + AJUDANTE_IDS.length * COMILANCA.folga + terras * COMILANCA.terra;
+}
+
+/** Prédios, terras e bocas para alimentar. O que os ajudantes trazem no fim do turno entra em `rendaDoTurno` (ajudantes.ts). */
 export function calculateRates(state: GameState): Rates {
   const split = splitRates(state);
   const rates: Resources = {
@@ -370,11 +407,11 @@ function finishJob(state: GameState, job: BuildJob | TrainJob): GameState {
 }
 
 /**
- * Leva a vila até `now`. O intervalo é cortado em cada obra ou treino que termina no meio:
+ * Leva a vila até `now`, na hora da ilha. O intervalo é cortado em cada obra ou treino que termina no meio:
  * o prédio novo só produz, e o bicho novo só come, a partir da hora em que fica pronto.
  * Produção e fome contam no máximo MAX_TICK_MINUTES; as filas andam pelo relógio, sem esse teto.
  */
-export function applyProduction(state: GameState, now: Date = new Date()): GameState {
+export function applyProduction(state: GameState, now: Date): GameState {
   const last = Date.parse(state.lastTickAt);
   // Data estragada no save: recomeça a contar de agora, em vez de congelar a vila.
   if (!Number.isFinite(last)) return { ...state, lastTickAt: now.toISOString() };
@@ -395,8 +432,7 @@ export function applyProduction(state: GameState, now: Date = new Date()): GameS
     next = finishJob(next, job);
   }
   produceUntil(now.getTime());
-  const folgas = next.folgas?.filter((f) => Date.parse(f.ate) > now.getTime());
-  return { ...next, ...(folgas ? { folgas } : {}), lastTickAt: now.toISOString() };
+  return { ...next, lastTickAt: now.toISOString() };
 }
 
 /** Recursos depois de `minutes` com a mesma tropa e os mesmos prédios. */
@@ -536,7 +572,7 @@ export function parseTroopMap(raw: unknown): TroopMap | null {
 }
 
 /**
- * Alocação enviada pelo cliente: só `working` e `standbyMode` têm valor.
+ * Alocação enviada pelo cliente: só `working` tem valor. Quem não trabalha descansa.
  * `count` sempre vem do estado salvo no servidor — o cliente nunca inventa tropa.
  */
 export function parseTroopAllocation(raw: unknown, current: TroopMap): TroopMap | null {
@@ -547,12 +583,11 @@ export function parseTroopAllocation(raw: unknown, current: TroopMap): TroopMap 
   for (const id of SPECIES_IDS) {
     const group = input[id] as Partial<TroopGroup> | undefined;
     if (!group || typeof group !== "object") return null;
-    const { working, standbyMode } = group;
+    const { working } = group;
     const count = current[id].count;
     if (typeof working !== "number" || !Number.isInteger(working)) return null;
     if (working < 0 || working > count) return null;
-    if (standbyMode !== "ready" && standbyMode !== "reserve") return null;
-    result[id] = { count, working, standbyMode };
+    result[id] = { count, working, standbyMode: "reserve" };
   }
   return result;
 }
@@ -586,6 +621,64 @@ export function parseQueues(raw: unknown): VillageQueues {
     .map(({ what, ...job }): TrainJob => ({ ...job, species: what }));
   const saved = Number.isSafeInteger(input.nextId) ? (input.nextId as number) : 1;
   return { nextId: Math.max(saved, 1, ...[...build, ...train].map((job) => job.id + 1)), build, train };
+}
+
+/** null = ausente ou estragado: comHerois refaz a partir da tropa. */
+function parseHerois(raw: unknown): Herois | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const lidos = heroisNovos();
+  for (const id of SPECIES_IDS) {
+    const heroi = (raw as Record<string, unknown>)[id] as Partial<TreinoDoHeroi> | undefined;
+    if (!heroi || typeof heroi !== "object") return null;
+    for (const atributo of ATRIBUTOS) {
+      const nivel = heroi[atributo];
+      if (!Number.isInteger(nivel) || nivel! < 0 || nivel! > MAX_TREINO) return null;
+      lidos[id][atributo] = nivel!;
+    }
+    const classes: readonly unknown[] = CLASSES_DO_HEROI[id];
+    lidos[id].classe = classes.includes(heroi.classe) ? heroi.classe! : null;
+  }
+  return lidos;
+}
+
+/** Sonhos e duplas. Um número estragado volta a zero, e o resto fica. */
+function parseFeitos(raw: unknown): Feitos | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { sonhos, duplas } = raw as Partial<Record<keyof Feitos, unknown>>;
+  const contas = <K extends string>(de: unknown, ids: readonly K[]) => Object.fromEntries(ids.map((id) => {
+    const n = de && typeof de === "object" ? (de as Record<string, unknown>)[id] : 0;
+    return [id, Number.isInteger(n) ? Math.min(99_999, Math.max(0, n as number)) : 0];
+  })) as Record<K, number>;
+  return { sonhos: contas(sonhos, SPECIES_IDS), duplas: contas(duplas, DUPLA_IDS) };
+}
+
+const LUGAR = /^(colher|cercar):[a-z0-9-]{1,24}$/;
+const lerLugar = (raw: unknown): LugarDeTrabalho | null =>
+  typeof raw === "string" && ((BUILDING_IDS as readonly string[]).includes(raw) || LUGAR.test(raw)) ? (raw as LugarDeTrabalho) : null;
+/** Número inteiro do save dentro dos limites. Estragado = o mínimo. */
+const contaAte = (raw: unknown, minimo: number, maximo: number) => (Number.isInteger(raw) ? Math.min(maximo, Math.max(minimo, raw as number)) : minimo);
+
+/** null = ausente ou estragado: comAjudantes refaz. Um pedaço estragado volta ao começo, e o resto fica. */
+function parseAjudantes(raw: unknown): Ajudantes | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { time, montes, cercas, preparo } = raw as Partial<Record<keyof Ajudantes, unknown>>;
+  if (!time || typeof time !== "object") return null;
+  const usados = new Set<string>();
+  const lidos = Object.fromEntries(AJUDANTE_IDS.map((id) => {
+    const a = ((time as Record<string, unknown>)[id] ?? {}) as Partial<AjudanteNaVila>;
+    const lugar = lerLugar(a.lugar);
+    const vale = lugar !== null && !usados.has(lugar); // cada lugar só cabe um
+    if (vale) usados.add(lugar);
+    return [id, { turnos: contaAte(a.turnos, 0, 9_999), lugar: vale ? lugar : null, extra: vale && a.extra === true, cansado: a.cansado === true, seguidos: contaAte(a.seguidos, 0, 99) }];
+  })) as Ajudantes["time"];
+  const contas = (de: unknown, serve: (k: string) => boolean, maximo: number) =>
+    Object.fromEntries(Object.entries(de && typeof de === "object" ? de : {}).slice(0, 120).filter(([k]) => serve(k)).map(([k, n]) => [k, contaAte(n, 0, maximo)]));
+  const p = (preparo ?? {}) as Partial<Ajudantes["preparo"]>;
+  const parte = (n: unknown) => (typeof n === "number" && n > 0 && n < 1 ? n : 0);
+  return {
+    time: lidos, montes: contas(montes, (k) => lerLugar(k) !== null, 3),
+    cercas: contas(cercas, (k) => /^[a-z0-9-]{1,24}$/.test(k), 9), preparo: { forca: parte(p.forca), vida: parte(p.vida) },
+  };
 }
 
 function parseTutorial(raw: unknown): Tutorial | null {
@@ -640,9 +733,11 @@ export function parseGameState(raw: unknown): GameState | null {
   const world = state.world === undefined ? null : parseWorld(state.world);
   const battle = world && state.battle ? parseBatalha(state.battle, world) : null;
   const tutorial = parseTutorial(state.tutorial);
-  const folgas = parseFolgas(state.folgas);
+  const herois = parseHerois(state.herois);
+  const feitos = parseFeitos(state.feitos);
+  const ajudantes = parseAjudantes(state.ajudantes);
   const ultimoDesfecho = world && state.ultimoDesfecho ? parseDesfecho(state.ultimoDesfecho, world) : null;
-  const { ultimaJogada } = state;
+  const { ultimaJogada, presenteEm } = state;
 
   return {
     villageName:
@@ -652,12 +747,16 @@ export function parseGameState(raw: unknown): GameState | null {
     resources: { patacas, madeira, comida },
     troops,
     buildings: { commandCenter, barracks, farm, sawmill, mint, housing },
+    ...(herois ? { herois } : {}),
+    ...(feitos ? { feitos } : {}),
+    ...(ajudantes ? { ajudantes } : {}),
     lastTickAt: state.lastTickAt,
+    ...(state.ritmo === "turnos" ? { ritmo: "turnos" as const } : {}),
+    ...(typeof presenteEm === "string" && Number.isFinite(Date.parse(presenteEm)) ? { presenteEm } : {}),
     queues: parseQueues(state.queues),
     ...(world ? { world } : {}),
     ...(battle ? { battle } : {}),
     ...(tutorial ? { tutorial } : {}),
-    ...(folgas ? { folgas } : {}),
     ...(ultimoDesfecho ? { ultimoDesfecho } : {}),
     ...(typeof ultimaJogada === "string" && ultimaJogada.length <= 64 ? { ultimaJogada } : {}),
   };

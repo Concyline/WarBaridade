@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { applyProduction, type GameState, type SpeciesId, type TroopGroup, type TroopMap } from "../core/game";
-import { realocar } from "../core/descanso";
+import type { GameState } from "../core/game";
 import type { Acao } from "../core/jogada";
 import { abrirMotor, ApiError, type EstadoDoJogo, type Motor, type PublicUser, type RespostaDoJogo } from "./servico";
 
-const LER_A_CADA_MS = 15_000;
-const ESPERA_ALOCAR_MS = 450;
-
 export interface Jogo {
-  /** Último estado confirmado. Só muda com resposta do servidor: use para o mapa e a batalha. */
+  /** A vila como está no save. Nada anda sozinho: só muda com uma jogada ou quando o turno passa. */
   game: GameState;
-  /** O mesmo estado com a produção andando a cada segundo: use para recursos e filas. */
-  vivo: GameState;
-  /** Relógio de quem guarda o save, para as barras não errarem se o do aparelho estiver torto. */
+  /** Hora de verdade de quem guarda o save. Para o tempo da ilha, use relogio (core/turno.ts). */
   agora(): Date;
   local: boolean;
   ocupado: boolean;
@@ -20,8 +14,6 @@ export interface Jogo {
   agir(acao: Acao): Promise<RespostaDoJogo | null>;
   /** Recado da luta em andamento: vai em silêncio, sem travar botão. Se um se perder, o próximo leva tudo. */
   marcar(acao: Acao): void;
-  /** Muda na tela na hora e grava quando o dedo descansa. */
-  alocar(mudanca: Partial<Record<SpeciesId, Partial<TroopGroup>>>): void;
 }
 
 /** randomUUID só existe em página segura (https ou localhost). */
@@ -32,7 +24,6 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
   const [jogo, setJogo] = useState<{ game: GameState; local: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [, setSegundo] = useState(0);
   const motor = useRef<Motor | null>(null);
   const atual = useRef<{ game: GameState; version: number } | null>(null);
   const desvio = useRef(0);
@@ -40,7 +31,6 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
   const naFila = useRef(0);
   /** Pedido que saiu e ficou sem resposta: repetir o mesmo usa o mesmo id. */
   const semResposta = useRef<{ acao: string; id: string } | null>(null);
-  const espera = useRef<number | undefined>(undefined);
   const expirar = useRef(aoExpirar);
   const primeiroSave = useRef(doLogin);
 
@@ -116,14 +106,6 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
     });
   }, [conversar]);
 
-  const gravarAlocacao = useCallback(async () => {
-    if (espera.current === undefined) return;
-    window.clearTimeout(espera.current);
-    espera.current = undefined;
-    const r = await mandar({ tipo: "alocar", tropa: atual.current!.game.troops });
-    if (r && !r.ok) setErro(r.mensagem);
-  }, [mandar]);
-
   useEffect(() => {
     let saiu = false;
     void (async () => {
@@ -138,28 +120,18 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
     })();
     return () => {
       saiu = true;
-      window.clearTimeout(espera.current);
     };
   }, [user.id, aceitar, falhou]);
 
+  // Nada muda sozinho. Ao voltar para a aba, confere se a vila mudou em outro aparelho.
   useEffect(() => {
     const ler = () => {
-      const parado = !atual.current || atual.current.game.battle || naFila.current > 0 || espera.current !== undefined;
+      const parado = !atual.current || atual.current.game.battle || naFila.current > 0;
       if (parado || document.visibilityState !== "visible") return;
-      void naVez(async () => {
-        const r = await motor.current!.ler();
-        // Se o dedo mexeu na tropa enquanto a resposta vinha, vale o dedo.
-        if (espera.current === undefined) aceitar(r);
-      });
+      void naVez(async () => aceitar(await motor.current!.ler()));
     };
-    const leitura = window.setInterval(ler, LER_A_CADA_MS);
-    const relogio = window.setInterval(() => setSegundo((n) => n + 1), 1_000);
     document.addEventListener("visibilitychange", ler);
-    return () => {
-      window.clearInterval(leitura);
-      window.clearInterval(relogio);
-      document.removeEventListener("visibilitychange", ler);
-    };
+    return () => document.removeEventListener("visibilitychange", ler);
   }, [aceitar, naVez]);
 
   const agora = useCallback(() => new Date(Date.now() + desvio.current), []);
@@ -167,31 +139,12 @@ export function useJogo(user: PublicUser, doLogin: GameState, aoExpirar: () => v
   const agir = useCallback(async (acao: Acao) => {
     setOcupado(true);
     try {
-      await gravarAlocacao();
       return await mandar(acao);
     } finally {
       setOcupado(false);
     }
-  }, [gravarAlocacao, mandar]);
+  }, [mandar]);
 
-  const alocar = useCallback((mudanca: Partial<Record<SpeciesId, Partial<TroopGroup>>>) => {
-    const a = atual.current;
-    if (!a) return;
-    // Parte do estado em dia: um bicho que acabou de sair do Quartel já pode pegar na enxada.
-    const game = applyProduction(a.game, agora());
-    const troops: TroopMap = { ...game.troops };
-    for (const [id, muda] of Object.entries(mudanca) as Array<[SpeciesId, Partial<TroopGroup>]>) {
-      const g = { ...troops[id], ...muda, count: troops[id].count };
-      troops[id] = { ...g, working: Math.min(g.count, Math.max(0, Math.floor(g.working))) };
-    }
-    atual.current = { ...a, game: realocar(game, troops, agora()) };
-    setJogo((j) => j && { ...j, game: atual.current!.game });
-    window.clearTimeout(espera.current);
-    espera.current = window.setTimeout(() => void gravarAlocacao(), ESPERA_ALOCAR_MS);
-  }, [agora, gravarAlocacao]);
-
-  const pronto = useMemo(() => jogo && { ...jogo, agora, ocupado, agir, marcar, alocar }, [jogo, agora, ocupado, agir, marcar, alocar]);
-  // Recalculado a cada segundo, de propósito fora do useMemo.
-  const completo: Jogo | null = pronto && { ...pronto, vivo: applyProduction(pronto.game, agora()) };
-  return { jogo: completo, erro };
+  const pronto = useMemo((): Jogo | null => jogo && { ...jogo, agora, ocupado, agir, marcar }, [jogo, agora, ocupado, agir, marcar]);
+  return { jogo: pronto, erro };
 }

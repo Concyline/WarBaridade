@@ -2,6 +2,11 @@
 
 export interface Ponto { x: number; y: number }
 
+/** Os três arranjos de tela do jogo: computador, celular em pé e celular deitado. A barra e as cenas usam a mesma conta. */
+export type Formato = "largo" | "pe" | "baixo";
+export const formatoDe = (largura: number, altura: number): Formato =>
+  altura > largura * 1.05 ? "pe" : altura < 540 ? "baixo" : "largo";
+
 export interface Vista {
   /** Pixels de tela (CSS) por unidade do mundo. */
   escala: number;
@@ -47,33 +52,36 @@ export function paraMundo(v: Vista, px: number, py: number): Ponto {
   return v.girado ? { x: v.mundo.largura - b, y: a } : { x: a, y: b };
 }
 
-/** Zoom e arrasto sobre a vista encaixada. `x` e `y` são o ponto do mundo no centro da tela. */
+/** Zoom e arrasto sobre a vista encaixada. `x` e `y` são o ponto do mundo no meio do quadro. */
 export interface Camera { zoom: number; x: number; y: number }
 
-export function aplicarCamera(base: Vista, c: Camera, largura: number, altura: number): Vista {
+/** A tela e o ponto dela que serve de meio: com um painel aberto de lado, o meio é o do pedaço que sobrou. */
+export interface Quadro { largura: number; altura: number; meioX: number; meioY: number }
+
+export function aplicarCamera(base: Vista, c: Camera, q: Quadro): Vista {
   const escala = base.escala * c.zoom;
-  return { ...base, escala, dx: largura / 2 - c.x * escala, dy: altura / 2 - c.y * escala };
+  return { ...base, escala, dx: q.meioX - c.x * escala, dy: q.meioY - c.y * escala };
 }
 
-/** Não deixa o mapa fugir da tela. Com zoom 1, volta para o centro. */
-export function prenderCamera(base: Vista, c: Camera, largura: number, altura: number, zoomMax: number): Camera {
+/** Não deixa o mapa fugir da tela. `sobra` é quanto há pintado além da borda do mundo. */
+export function prenderCamera(base: Vista, c: Camera, q: Quadro, zoomMax: number, sobra = 0): Camera {
   const zoom = Math.min(zoomMax, Math.max(1, c.zoom));
   const escala = base.escala * zoom;
-  const eixo = (centro: number, mundo: number, tela: number) => {
-    const meia = tela / 2 / escala;
-    return meia * 2 >= mundo ? mundo / 2 : Math.min(mundo - meia, Math.max(meia, centro));
+  const eixo = (centro: number, mundo: number, meio: number, tela: number) => {
+    const min = meio / escala - sobra;
+    const max = mundo + sobra - (tela - meio) / escala;
+    // O meio nunca sai do mundo, mesmo com sobra grande.
+    return min > max ? mundo / 2 : Math.min(max, Math.max(min, Math.min(mundo, Math.max(0, centro))));
   };
-  return { zoom, x: eixo(c.x, base.mundo.largura, largura), y: eixo(c.y, base.mundo.altura, altura) };
+  return { zoom, x: eixo(c.x, base.mundo.largura, q.meioX, q.largura), y: eixo(c.y, base.mundo.altura, q.meioY, q.altura) };
 }
 
 /** Zoom mantendo parado o ponto que está sob o dedo (ou o mouse). */
-export function zoomNoPonto(base: Vista, c: Camera, fator: number, px: number, py: number, largura: number, altura: number, zoomMax: number): Camera {
-  const antes = paraMundo(aplicarCamera(base, c, largura, altura), px, py);
+export function zoomNoPonto(base: Vista, c: Camera, fator: number, px: number, py: number, q: Quadro, zoomMax: number, sobra = 0): Camera {
+  const antes = paraMundo(aplicarCamera(base, c, q), px, py);
   const zoom = Math.min(zoomMax, Math.max(1, c.zoom * fator));
   const escala = base.escala * zoom;
-  return prenderCamera(
-    base, { zoom, x: antes.x - (px - largura / 2) / escala, y: antes.y - (py - altura / 2) / escala }, largura, altura, zoomMax,
-  );
+  return prenderCamera(base, { zoom, x: antes.x - (px - q.meioX) / escala, y: antes.y - (py - q.meioY) / escala }, q, zoomMax, sobra);
 }
 
 /** O ponto está dentro do polígono? */

@@ -1,5 +1,8 @@
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
+import logo from "../../img/logo.webp";
 import { BotaoSom } from "./BotaoSom";
+import { FundoVivo } from "./FundoVivo";
+import { RetratoDoBicho } from "./RetratoDoBicho";
+import { Trilha } from "./Trilha";
 import "./jogo.css";
 
 interface Props {
@@ -13,15 +16,18 @@ interface Props {
 
 export function MenuInicial({ vila, logado, onJogar, onRefazerTutorial, onSair }: Props) {
   return (
-    <main className="wb-menu" style={{ backgroundImage: `url(${keyArt})` }}>
+    <main className="wb-menu">
+      <Trilha id="tema" />
+      <FundoVivo />
+      <h1 className="wb-logo"><img src={logo} alt="WarBaridade: em busca da batalha perfeita" width={957} height={372} /></h1>
+      <div className="wb-elenco esquerda"><RetratoDoBicho id="urso" altura={250} /><RetratoDoBicho id="galinha" pose="poder" altura={190} /></div>
+      <div className="wb-elenco direita"><RetratoDoBicho id="ovelha" pose="festa" altura={170} virado /><RetratoDoBicho id="lobo" altura={240} virado /></div>
       <div className="wb-menu-caixa">
-        <h1>WarBaridade</h1>
-        <p>Em busca da batalha perfeita.</p>
-        <button type="button" className="wb-btn forte grande" onClick={onJogar}>
+        <button type="button" className="wb-btn jogar" onClick={onJogar}>
           {vila ? `Voltar para ${vila}` : "Jogue Agora!"}
         </button>
         <div className="wb-linha centro">
-          <BotaoSom />
+          <BotaoSom className="wb-btn" />
           {vila && onRefazerTutorial && (
             <button type="button" className="wb-btn" onClick={onRefazerTutorial}>Refazer o tutorial</button>
           )}

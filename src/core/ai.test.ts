@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
-  advanceWorld, answerProposal, applyPlayerAttack, applyPlayerDefense, attackStatus, canAiAttack, createWorld,
-  ensureWorld, prepareAttack, prepareDefense, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
+  answerProposal, attackStatus, canAiAttack, createWorld, ensureWorld, readyStrength, runWorldTurn, wouldAlly, type GameWithWorld,
 } from "./ai";
 import { BALANCE } from "./balance";
-import { createBattle, readyTroops, result, step, type BattleState, type Lado, type Tropa } from "./battle";
+import type { Tropa } from "./tropa";
 import {
-  applyProduction, calculateRates, createInitialGameState, parseGameState, SPECIES_IDS, type GameState, type Resources,
+  applyProduction, ATRIBUTOS, calculateRates, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState, type Resources,
 } from "./game";
 import {
   getAi, getTerritory, JOGADOR, pactBetween, setPact, territoriesOf, type Marcha, type Noticia, type Personalidade,
@@ -31,6 +30,13 @@ function comTerras(seed: number, tropa: Tropa = { galinha: 5, ovelha: 6, lobo: 2
   return g;
 }
 
+/** Heróis com este nível em cada treino: é o que os chefes enxergam como força do jogador. */
+function comTreino<T extends GameState>(g: T, nivel: number): T {
+  g.herois = heroisNovos();
+  for (const id of SPECIES_IDS) for (const a of ATRIBUTOS) g.herois[id][a] = nivel;
+  return g;
+}
+
 function rodar(g: GameWithWorld, turnos: number, aCada?: (g: GameWithWorld, eventos: Noticia[]) => GameWithWorld | void) {
   const eventos: Noticia[] = [];
   for (let i = 0; i < turnos; i++) {
@@ -40,13 +46,6 @@ function rodar(g: GameWithWorld, turnos: number, aCada?: (g: GameWithWorld, even
     g = aCada?.(g, r.eventos) ?? g;
   }
   return { g, eventos };
-}
-
-function lutar(p: { ataque: Tropa; defesa: Tropa; opcoes: Parameters<typeof createBattle>[2] }, vence?: Lado) {
-  const luta: BattleState = createBattle(p.ataque, p.defesa, { ...p.opcoes, ia: ["ataque", "defesa"] });
-  if (vence) for (const u of luta.unidades) if (u.lado !== vence) u.vida = 1;
-  step(luta, BALANCE.batalha.limiteMs + 100);
-  return result(luta)!;
 }
 
 function comMarcha(ia = "encrenca", tropa: Tropa = { lobo: 3 }): { g: GameWithWorld; marcha: Marcha } {
@@ -85,7 +84,6 @@ describe("determinismo", () => {
     const g = comTerras(4);
     const foto = clonar(g);
     runWorldTurn(g);
-    advanceWorld(g, depois(5));
     expect(g).toEqual(foto);
   });
 });
@@ -110,11 +108,12 @@ describe("capital segura", () => {
     for (const t of g.world.territorios.filter((item) => item.capital)) expect(canAiAttack(g.world, "encrenca", t)).toBe(false);
   });
 
-  test("sem territórios, o jogador não é alvo de ninguém: a vila fica igual", () => {
+  test("sem territórios, o jogador não é alvo de ninguém: a vila nunca perde bicho", () => {
     const inicio = novo(8);
     const { g, eventos } = rodar(inicio, 120);
     expect(eventos.some((e) => e.tipo === "marcha")).toBe(false);
-    expect(g.troops).toEqual(inicio.troops);
+    // Pode até ganhar: vizinho amistoso manda ajuda para quem está fraco.
+    for (const id of SPECIES_IDS) expect(g.troops[id].count).toBeGreaterThanOrEqual(inicio.troops[id].count);
     expect(g.buildings).toEqual(inicio.buildings);
   });
 
@@ -131,8 +130,6 @@ describe("personalidades", () => {
   function medir(p: Personalidade) {
     const soma: Record<string, number> = { conquista: 0, ataqueFalhou: 0, marcha: 0, proposta: 0, presente: 0, alianca: 0 };
     const porTipo: Record<string, number> = { alianca: 0, paz: 0, troca: 0, cobranca: 0 };
-    let trabalhando = 0;
-    let bichos = 0;
     for (let seed = 0; seed < 8; seed++) {
       const inicio = comTerras(seed);
       for (const ia of inicio.world.ias) {
@@ -140,17 +137,13 @@ describe("personalidades", () => {
         for (const id of Object.keys(ia.opiniao)) ia.opiniao[id] = BALANCE.ia.personalidades[p].opiniaoBase;
       }
       const vistas = new Set<number>();
-      const { g, eventos } = rodar(inicio, 70, (atual) => {
+      const { eventos } = rodar(inicio, 70, (atual) => {
         for (const prop of atual.world.propostas) if (!vistas.has(prop.id)) { vistas.add(prop.id); porTipo[prop.tipo]!++; }
       });
       for (const e of eventos) if (e.tipo in soma) soma[e.tipo]!++;
-      for (const ia of g.world.ias) for (const id of SPECIES_IDS) {
-        trabalhando += ia.tropa[id].working;
-        bichos += ia.tropa[id].count;
-      }
     }
-    return { ...soma, ataques: soma.conquista! + soma.ataqueFalhou! + soma.marcha!, porTipo, trabalho: trabalhando / bichos } as
-      Record<string, number> & { ataques: number; trabalho: number; porTipo: Record<string, number> };
+    return { ...soma, ataques: soma.conquista! + soma.ataqueFalhou! + soma.marcha!, porTipo } as
+      Record<string, number> & { ataques: number; porTipo: Record<string, number> };
   }
   const m = {
     amistoso: medir("amistoso"), oportunista: medir("oportunista"), agressivo: medir("agressivo"), comerciante: medir("comerciante"),
@@ -167,8 +160,19 @@ describe("personalidades", () => {
   test("o comerciante é quem mais negocia e mais põe a tropa para trabalhar", () => {
     for (const outro of ["amistoso", "oportunista", "agressivo"] as const) {
       expect(m.comerciante.porTipo.troca!).toBeGreaterThan(m[outro].porTipo.troca!);
-      expect(m.comerciante.trabalho).toBeGreaterThan(m[outro].trabalho);
     }
+    // Quem trabalha mais se mede no jogo de verdade: um rival de cada jeito, na média de uma temporada.
+    const parte = Object.fromEntries(Object.keys(m).map((p) => [p, { roca: 0, total: 0 }]));
+    for (let seed = 0; seed < 8; seed++) {
+      rodar(novo(seed), 42, (g) => {
+        for (const ia of g.world.ias) for (const id of SPECIES_IDS) {
+          parte[ia.personalidade]!.roca += ia.tropa[id].working;
+          parte[ia.personalidade]!.total += ia.tropa[id].count;
+        }
+      });
+    }
+    const trabalho = (p: Personalidade) => parte[p]!.roca / parte[p]!.total;
+    for (const outro of ["amistoso", "oportunista", "agressivo"] as const) expect(trabalho("comerciante")).toBeGreaterThan(trabalho(outro));
   });
 
   test("o amistoso é quem mais dá presente; só o agressivo cobra pedágio", () => {
@@ -180,10 +184,10 @@ describe("personalidades", () => {
   });
 
   /** Quantas IAs aliadas traem o jogador, com ele fraco ou forte. */
-  function traicoes(p: Personalidade, tropa: Tropa): number {
+  function traicoes(p: Personalidade, treino: number): number {
     let total = 0;
     for (let seed = 0; seed < 12; seed++) {
-      const g = comTerras(seed, tropa);
+      const g = comTreino(comTerras(seed), treino);
       const w = g.world;
       w.turno = 30;
       const ia = getAi(w, "jeitinho");
@@ -201,15 +205,15 @@ describe("personalidades", () => {
   }
 
   test("o oportunista trai aliado fraco, respeita aliado forte; o amistoso nunca trai", () => {
-    const fraco: Tropa = { galinha: 1 };
-    const forte: Tropa = { ovelha: 20, lobo: 10 };
+    const fraco = 0;
+    const forte = 5;
     expect(traicoes("oportunista", fraco)).toBeGreaterThanOrEqual(8);
     expect(traicoes("oportunista", forte)).toBe(0);
     expect(traicoes("amistoso", fraco)).toBe(0);
   });
 
   test("traição de IA também custa reputação e vem com marcha avisada", () => {
-    for (let seed = 0; seed < 12; seed++) {
+    for (let seed = 0; seed < 40; seed++) {
       const g = comTerras(seed, { galinha: 1 });
       g.world.turno = 30;
       const ia = getAi(g.world, "jeitinho");
@@ -236,7 +240,7 @@ describe("economia das IAs", () => {
       const total = SPECIES_IDS.reduce((a, id) => a + ia.tropa[id].count, 0);
       expect(SPECIES_IDS.some((id) => ia.tropa[id].working > 0)).toBe(true);
       expect(ia.predios.commandCenter).toBeGreaterThan(1);
-      expect(total).toBeGreaterThan(15);
+      expect(total).toBeGreaterThan(10); // elas também perdem gente nas brigas
       for (const r of Object.values(ia.recursos)) expect(Number.isFinite(r) && r >= 0).toBe(true);
     }
   });
@@ -251,36 +255,11 @@ describe("economia das IAs", () => {
 });
 
 describe("relógio do mundo", () => {
-  test("só anda em turnos cheios e guarda a sobra", () => {
-    const g = novo();
-    const cedo = advanceWorld(g, new Date(AGORA.getTime() + TURNO - 1));
-    expect(cedo.turnos).toBe(0);
-    expect(cedo.state).toBe(g);
-    const r = advanceWorld(g, new Date(AGORA.getTime() + TURNO * 2.5));
-    expect(r.turnos).toBe(2);
-    expect(r.state.world.turno).toBe(2);
-    expect(r.state.world.ultimoTurnoEm).toBe(depois(2).toISOString());
-  });
-
-  test("relógio para trás não faz nada; ausência enorme tem limite", () => {
-    const g = novo();
-    expect(advanceWorld(g, depois(-10)).turnos).toBe(0);
-    const r = advanceWorld(g, depois(5_000));
-    expect(r.turnos).toBe(BALANCE.mundo.maxTurnosDeUmaVez);
-    expect(advanceWorld(r.state, depois(5_000)).turnos).toBe(0);
-  });
-
-  test("quem ficou longe volta com a marcha ainda a caminho e o aviso inteiro", () => {
-    for (let seed = 0; seed < 10; seed++) {
-      const inicio = comTerras(seed, { galinha: 1 });
-      const antes = territoriesOf(inicio.world, JOGADOR).length;
-      const terra = territoriesOf(inicio.world, JOGADOR)[0]!;
-      setPact(inicio.world, "encrenca", JOGADOR, "guerra");
-      inicio.world.marchas.push({ id: 900, ia: "encrenca", alvo: terra.id, tropa: { lobo: 5 }, chegaNoTurno: 1, motivo: "ambicao" });
-      const { state } = advanceWorld(inicio, depois(48));
-      expect(territoriesOf(state.world, JOGADOR).length).toBe(antes);
-      expect(state.world.marchas[0]!.chegaNoTurno).toBe(48 + BALANCE.ia.contraJogador.aviso);
-    }
+  test("cada chamada é um turno, e a hora do mundo é a da ilha", () => {
+    const g = applyProduction(novo(), depois(1));
+    const r = runWorldTurn(g);
+    expect(r.state.world.turno).toBe(g.world!.turno + 1);
+    expect(r.state.world.ultimoTurnoEm).toBe(depois(1).toISOString());
   });
 });
 
@@ -294,7 +273,7 @@ describe("saves e GameState", () => {
     const lido = parseGameState(JSON.parse(JSON.stringify(antigo())))!;
     expect(lido).toEqual(antigo());
     expect("world" in lido).toBe(false);
-    expect(calculateRates(lido).patacas).toBe(2 + 3 * 2 + 2 * 3 + 2);
+    expect(calculateRates(lido).patacas).toBe(2 + 4 * 2 + 2 * 3 + 2);
   });
 
   test("ensureWorld migra sem tocar na vila, e abrir de novo dá o mesmo mapa", () => {
@@ -327,7 +306,7 @@ describe("saves e GameState", () => {
   });
 
   test("sem mundo, as funções avisam em vez de inventar", () => {
-    expect(() => advanceWorld(antigo(), depois(1))).toThrow("ensureWorld");
+    expect(() => runWorldTurn(antigo())).toThrow("ensureWorld");
   });
 });
 
@@ -345,75 +324,33 @@ describe("jogador atacando", () => {
     expect(attackStatus(g, perto.id)).toContain("aliado");
     setPact(w, "cafune", JOGADOR, "tregua", 5);
     expect(attackStatus(g, perto.id)).toContain("trégua");
-    expect(() => prepareAttack(g, perto.id, { galinha: 1 })).toThrow();
-  });
-
-  test("vitória: território, saque e sobreviventes do vencido são do jogador", () => {
-    const g = novo();
-    const id = getTerritory(g.world, "capital").vizinhos[0]!;
-    const rel = lutar(prepareAttack(g, id, readyTroops(g.troops)), "ataque");
-    expect(rel.conquista).toBe(true);
-    const fim = applyPlayerAttack(g, id, rel);
-    expect(getTerritory(fim.world, id)).toMatchObject({ dono: JOGADOR, guarnicao: {} });
-    expect(fim.resources.patacas).toBe(120 + getTerritory(g.world, id).saque.patacas);
-    for (const e of SPECIES_IDS) expect(fim.troops[e].count).toBe(g.troops[e].count + rel.ataque.saldo[e]);
-    expect(() => applyPlayerAttack(fim, id, rel)).toThrow(); // o mesmo relatório não vale duas vezes
-    expect(parseGameState(JSON.parse(JSON.stringify(fim)))).toEqual(fim);
-  });
-
-  test("derrota: o dono fica, sobra guarda e o jogador luta com vergonha por um tempo", () => {
-    const g = novo();
-    const id = getTerritory(g.world, "capital").vizinhos[0]!;
-    getTerritory(g.world, id).dono = "encrenca";
-    const rel = lutar(prepareAttack(g, id, { galinha: 1 }), "defesa");
-    const fim = applyPlayerAttack(g, id, rel);
-    expect(getTerritory(fim.world, id).dono).toBe("encrenca");
-    expect(Object.values(getTerritory(fim.world, id).guarnicao).some((n) => n! > 0)).toBe(true);
-    expect(pactBetween(fim.world, "encrenca", JOGADOR)!.tipo).toBe("guerra");
-    expect(prepareAttack(fim, id, { galinha: 1 }).opcoes.envergonhados).toContain("ataque");
-    expect(prepareAttack(rodar(fim, 2).g, id, { galinha: 1 }).opcoes.envergonhados).not.toContain("ataque");
-    expect(fim.buildings).toEqual(g.buildings);
   });
 });
 
 describe("jogador defendendo", () => {
-  test("defesa ao vivo vencida: a terra fica, a marcha volta para casa", () => {
-    const { g, marcha } = comMarcha();
-    const rel = lutar(prepareDefense(g, marcha.id), "defesa");
-    const fim = applyPlayerDefense(g, marcha.id, rel);
-    expect(getTerritory(fim.world, marcha.alvo).dono).toBe(JOGADOR);
-    expect(fim.world.marchas).toEqual([]);
-    expect(getAi(fim.world, "encrenca").tropa.lobo.count)
-      .toBe(getAi(g.world, "encrenca").tropa.lobo.count + rel.ataque.sobreviventes.lobo);
-    expect(() => applyPlayerDefense(fim, marcha.id, rel)).toThrow();
-  });
-
-  test("defesa perdida: perde a terra e alguns bichos, mas ninguém é capturado", () => {
-    const { g, marcha } = comMarcha();
-    const rel = lutar(prepareDefense(g, marcha.id, { galinha: 2, ovelha: 1 }), "ataque");
-    expect(rel.conquista).toBe(true);
-    const fim = applyPlayerDefense(g, marcha.id, rel);
-    expect(getTerritory(fim.world, marcha.alvo).dono).toBe("encrenca");
-    for (const e of SPECIES_IDS) expect(fim.troops[e].count).toBe(g.troops[e].count - rel.defesa.perdas[e]);
-    expect(fim.resources).toEqual(g.resources);
-  });
-
-  test("sem resposta, a tropa pronta se defende sozinha; sem tropa pronta, a terra cai", () => {
+  test("sem resposta, o bando se defende sozinho; sem treino contra marcha forte, a terra cai e a vila fica igual", () => {
     const forte = comMarcha("encrenca", { galinha: 1 });
-    const a = runWorldTurn(forte.g);
+    const a = runWorldTurn(comTreino(forte.g, 5));
     expect(a.eventos.some((e) => e.tipo === "defesa")).toBe(true);
     expect(getTerritory(a.state.world, forte.marcha.alvo).dono).toBe(JOGADOR);
 
     const vazio = comMarcha();
-    for (const e of SPECIES_IDS) vazio.g.troops[e].working = vazio.g.troops[e].count;
+    getTerritory(vazio.g.world, vazio.marcha.alvo).nivel = 5;
+    vazio.g.world.turno = 40;
+    vazio.marcha.chegaNoTurno = 41;
+    for (const ia of vazio.g.world.ias) ia.agirNoTurno = 99;
     const b = runWorldTurn(vazio.g);
     expect(b.eventos.some((e) => e.tipo === "perda")).toBe(true);
-    expect(b.state.troops).toEqual(vazio.g.troops);
+    // Ninguém sai da vila por causa da derrota (um vizinho com pena pode até mandar ajuda).
+    for (const e of SPECIES_IDS) expect(b.state.troops[e].count).toBeGreaterThanOrEqual(vazio.g.troops[e].count);
   });
 
-  test("tropa pronta grande espanta ataque: ninguém marcha contra quem parece mais forte", () => {
+  test("bando treinado espanta ataque: ninguém marcha contra quem parece mais forte", () => {
     for (let seed = 0; seed < 6; seed++) {
-      const { eventos } = rodar(comTerras(seed, { ovelha: 10, lobo: 15 }), 60);
+      const g = comTreino(comTerras(seed), 5);
+      // Acima do tolerado eles se unem mesmo contra quem é forte (leitura.test.ts).
+      for (const t of territoriesOf(g.world, JOGADOR).slice(BALANCE.ia.reage.terrasLivres)) Object.assign(t, { dono: null, guarnicao: { galinha: 3 } });
+      const { eventos } = rodar(g, 18);
       expect(eventos.some((e) => e.tipo === "marcha")).toBe(false);
     }
   });
@@ -426,7 +363,7 @@ describe("jogador defendendo", () => {
         marchas++;
         const m = g.world.marchas.at(-1)!;
         const forca = SPECIES_IDS.reduce((a, id) => a + (m.tropa[id] ?? 0) * BALANCE.especies[id].forca, 0);
-        expect(forca).toBeLessThanOrEqual(Math.max(BALANCE.ia.contraJogador.forcaMinima, readyStrength(g, JOGADOR)) + BALANCE.especies.urso.forca);
+        expect(forca).toBeLessThanOrEqual(Math.max(BALANCE.ia.contraJogador.forcaMinima, readyStrength(g, JOGADOR) * BALANCE.ia.reage.forcaMaxima) + BALANCE.especies.urso.forca);
       });
     }
     expect(marchas).toBeGreaterThan(0);

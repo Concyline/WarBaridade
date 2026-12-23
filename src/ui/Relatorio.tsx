@@ -1,84 +1,105 @@
+import { useEffect, useRef } from "react";
+import { criarCenaDoResultado } from "../canvas";
 import { BALANCE } from "../core/balance";
-import { SPECIES } from "../core/game";
-import type { Desfecho } from "../core/jogada";
-import { JOGADOR } from "../core/world";
-import type { Aba } from "./Jogo";
-import { costSummary, listarTropa } from "./textos";
+import type { GameState, SpeciesId } from "../core/game";
+import { DUPLAS, HEROIS } from "../core/herois";
+import { estrelasDaLuta } from "../core/invasao";
+import { resumoDaLuta, type Desfecho } from "../core/jogada";
+import { amizadeDe, sonhoDe } from "../core/sonhos";
+import { listarServos, vilaoDaTerra, vilaoDoChefe } from "../core/viloes";
+import type { Territorio } from "../core/world";
+import type { Aba } from "./Janela";
+import { Custo } from "./Icone";
+import { BarraDoSonho } from "./HeroisDaVila";
+import { emTurnos } from "./textos";
+import { Rosto } from "./Rosto";
 import "./jogo.css";
+import "./tabuleiro.css";
 
-export function Relatorio({ desfecho, lugar, onClose }: { desfecho: Desfecho; lugar: string; onClose(destino: Aba): void }) {
-  const { lado, relatorio, meu, guarda = {} } = desfecho;
-  const aliados = desfecho.aliados.filter((a) => a.ia !== JOGADOR);
-  const daTerra = desfecho.aliados.find((a) => a.ia === JOGADOR);
-  const venceu = relatorio.vencedor === lado;
-  const minhas = meu[lado];
-  const ficaram = listarTropa(guarda);
-  const capturados = lado !== "ataque" ? "" : listarTropa(
-    Object.fromEntries(SPECIES.map((s) => [s.id, relatorio.capturados[s.id] - (guarda[s.id] ?? 0)])),
-  );
+/** O fim da luta: a foto do bando, o prêmio e o que mudou no mapa. */
+export function Relatorio({ desfecho: d, terra, game, onClose }: { desfecho: Desfecho; terra: Territorio; game: GameState; onClose(destino: Aba): void }) {
+  const { venceu } = d;
+  const lugar = terra.nome;
+  const chefe = game.world?.ias.find((ia) => ia.id === d.contra);
   const titulo = venceu
-    ? lado === "ataque" ? `${lugar} é seu!` : `${lugar} continua seu!`
-    : lado === "ataque" ? "Vexame com estilo" : `${lugar} foi embora`;
+    ? d.lado === "ataque" ? `${lugar} é seu!` : `${lugar} continua seu!`
+    : d.lado === "ataque" ? "Recuar também é estratégia" : `${lugar} foi embora`;
+
+  // A terra já é da pessoa: os servos são do vilão de quem ela foi.
+  const guarda = d.guarda && game.world ? listarServos(chefe ? vilaoDoChefe(chefe.id) : vilaoDaTerra(game.world, terra), d.guarda) : "";
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const foto = useRef({ bando: d.bando, venceu, terreno: terra.terreno });
+  useEffect(() => {
+    const cena = criarCenaDoResultado(canvas.current!, foto.current.bando, foto.current.venceu, foto.current.terreno);
+    return () => cena.destruir();
+  }, []);
 
   return (
     <article className={`wb-cartao wb-relatorio${venceu ? "" : " derrota"}`} aria-labelledby="relatorio-titulo">
+      <div className="wb-foto"><canvas ref={canvas} aria-hidden="true" /></div>
       <p className="wb-selo">{venceu ? "Vitória" : "Derrota"}</p>
       <h2 id="relatorio-titulo">{titulo}</h2>
-      <p>{relatorio.resumo}</p>
+      <p>{d.sozinho && `${chefe?.vila ?? "A marcha"} chegou, e o bando se defendeu sem você. `}{resumoDaLuta(d)} Foram {d.rodadas} {d.rodadas === 1 ? "rodada" : "rodadas"}.</p>
+      {venceu ? (
+        <ul className="wb-estrelas">
+          {estrelasDaLuta(d).map((e) => <li key={e.texto} className={e.ganhou ? "ganhou" : ""}><span aria-hidden="true">{e.ganhou ? "★" : "☆"}</span> {e.texto}<span className="wb-so-leitor">{e.ganhou ? ": conseguiu" : ": não foi desta vez"}</span></li>)}
+        </ul>
+      ) : <p>Ninguém se machucou de verdade e nenhum prédio foi rebaixado.</p>}
 
-      <div className="wb-colunas">
-        <section>
-          <h3>{venceu ? "O que você ganhou" : "O que aconteceu com a vila"}</h3>
-          {venceu ? (
-            <ul>
-              <li><strong>Saque:</strong> {costSummary(relatorio.saque)}</li>
-              {relatorio.conquista && <li><strong>Território:</strong> {lugar} agora produz para você.</li>}
-              {capturados && <li><strong>Entraram para a sua tropa:</strong> {capturados}</li>}
-              {ficaram && <li><strong>Sem cama livre, ficaram de guarda em {lugar}:</strong> {ficaram}</li>}
-            </ul>
-          ) : (
-            <ul>
-              <li>Nenhum prédio foi rebaixado.</li>
-              <li>
-                A tropa está com vergonha: {Math.round((1 - relatorio.vergonha.forca) * 100)}% mais fraca por
-                {" "}{relatorio.vergonha.duracaoMin} min. Depois passa.
-              </li>
-              {lado === "defesa" && <li>A terra mudou de dono, mas dá para tomar de volta.</li>}
-            </ul>
-          )}
-        </section>
-        <section>
-          <h3>Sua tropa</h3>
-          <table>
-            <thead><tr><th scope="col">Bicho</th><th scope="col">Foram</th><th scope="col">Tombos</th><th scope="col">Fugiram</th></tr></thead>
-            <tbody>
-              {SPECIES.filter((s) => minhas.enviados[s.id] > 0).map((s) => (
-                <tr key={s.id}>
-                  <th scope="row">{s.name}</th>
-                  <td>{minhas.enviados[s.id]}</td><td>{minhas.caidos[s.id]}</td><td>{minhas.perdas[s.id]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <small>Quem só levou tombo volta andando. Quem fugiu, fugiu: de cada 10 tombos, uns {Math.round((venceu ? BALANCE.resultado.perdaVencedor : BALANCE.resultado.perdaPerdedor) * 10)} não voltam.</small>
-          {lado === "ataque" && <p className="wb-nota">Quem lutou descansa {BALANCE.descanso.depoisDoAtaqueMin} min antes do próximo ataque. Até lá, pode trabalhar e defender.</p>}
-        </section>
+      {d.novidades?.realizados.map((id) => (
+        <div key={id} className="wb-sonho-feito">
+          <Rosto id={id} />
+          <p><strong>★ {HEROIS[id].nome} realizou o sonho!</strong>{HEROIS[id].final} <b>Daqui para a frente, {HEROIS[id].premio}.</b></p>
+        </div>
+      ))}
+      {d.novidades?.duplas.map((id) => {
+        const { nivel, golpe } = amizadeDe(game, id);
+        return (
+          <div key={id} className="wb-sonho-feito dupla">
+            {DUPLAS[id].herois.map((h) => <Rosto key={h} id={h} />)}
+            <p><strong>♥ {DUPLAS[id].nome}: amizade nível {nivel}!</strong>{DUPLAS[id].cenas[nivel - 1]} <b>O golpe em dupla agora bate {Math.round((golpe - 1) * 100)}% mais.</b></p>
+          </div>
+        );
+      })}
+
+      <div className="wb-ganhos">
+        <p><strong>{venceu ? "Saque" : "Consolo que veio no bolso"}</strong><Custo custo={d.premio} /></p>
+        {venceu && d.lado === "ataque" && <p><strong>Terra nova</strong>{lugar} agora produz para você.</p>}
+        {guarda && <p><strong>Mudaram de lado</strong>{guarda}. Agora tomam conta de {lugar} para você.</p>}
+        {!venceu && d.lado === "defesa" && <p><strong>A terra mudou de dono</strong>Mas dá para tomar de volta.</p>}
+        {!venceu && (
+          <p>
+            <strong>Vergonha passageira</strong>Contra outros chefes, o bando bate {Math.round((1 - BALANCE.base.vergonhaForca) * 100)}% mais fraco
+            por {emTurnos(BALANCE.resultado.vergonhaTurnos)}.
+          </p>
+        )}
       </div>
 
-      {daTerra && <p><strong>Guarda da terra na luta:</strong> {listarTropa(daTerra.tropa)}.</p>}
-      {aliados.length > 0 && <p><strong>Aliados na luta:</strong> {aliados.map((a) => listarTropa(a.tropa)).join("; ")}.</p>}
+      <ul className="wb-turma">
+        {d.bando.map((m) => (
+          <li key={m.heroi} className={m.caiu ? "caiu" : ""}>
+            <Rosto id={m.heroi} />
+            <span>
+              <strong>{HEROIS[m.heroi].nome}</strong><small>{m.caiu ? "Voltou de carona, vendo estrelas" : "Voltou andando"}</small>
+              <q>{HEROIS[m.heroi].frase}</q>
+              {d.novidades && <Andou game={game} heroi={m.heroi} ganhou={d.novidades.sonhos[m.heroi] ?? 0} />}
+            </span>
+          </li>
+        ))}
+      </ul>
 
-      {relatorio.eventosComicos.length > 0 && (
-        <section>
-          <h3>Melhores momentos</h3>
-          <ul>{relatorio.eventosComicos.map((frase, i) => <li key={i}>{frase}</li>)}</ul>
-        </section>
-      )}
-
-      <div className="wb-linha">
-        <button type="button" className="wb-btn forte" onClick={() => onClose("mapa")}>Voltar ao mapa</button>
-        <button type="button" className="wb-btn" onClick={() => onClose("aldeia")}>Ir para a aldeia</button>
+      {!venceu && <p className="wb-dica"><Rosto id="galinha" /><span>Treine os heróis ou mude a arrumação. A mesma terra tem sempre os mesmos inimigos.</span></p>}
+      <div className="wb-linha centro">
+        <button type="button" className={`wb-btn${venceu ? "" : " forte"}`} onClick={() => onClose("aldeia")}>{venceu ? "Ir para a aldeia" : "Treinar os heróis"}</button>
+        <button type="button" className={`wb-btn${venceu ? " forte" : ""}`} onClick={() => onClose("mapa")}>Voltar ao mapa</button>
       </div>
     </article>
   );
+}
+
+/** O sonho de quem lutou. Sonho já realizado em outra luta não aparece de novo. */
+function Andou({ game, heroi, ganhou }: { game: GameState; heroi: SpeciesId; ganhou: number }) {
+  const { feito, meta, realizado } = sonhoDe(game, heroi);
+  return realizado && !ganhou ? null : <BarraDoSonho heroi={heroi} feito={feito} meta={meta} ganhou={ganhou} />;
 }

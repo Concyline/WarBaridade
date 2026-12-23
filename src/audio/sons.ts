@@ -5,6 +5,7 @@
  * Volumes e timbres são PROVISÓRIOS até Áureo ouvir e validar.
  */
 import type { SpeciesId } from "../core/game";
+import type { VilaoId } from "../core/viloes";
 
 export interface Nota {
   /** "ruido" = chiado (poeira, sopro, ronco); o resto é a forma da onda. */
@@ -32,18 +33,18 @@ export type EfeitoId =
   // aldeia
   | "construcao" | "obraPronta" | "treinoPronto"
   // batalha
-  | "golpe" | "flecha" | "boing" | "parede" | "abraco" | "caiu" | "revelado" | "mel" | "palicada"
+  | "golpe" | "flecha" | "boing" | "parede" | "abraco" | "caiu"
   | "vitoria" | "derrota"
   // fraquezas
-  | "panico" | "tosquiada" | "sono" | "rouco" | "comendo"
+  | "panico" | "sono" | "comendo"
   // diplomacia
   | "acordo" | "traicao";
 
 /** Volume geral quando não está mudo. */
 export const VOLUME_GERAL = 0.35;
-/** Tempo mínimo entre dois sons iguais, em ms. Sem isto, 20 galinhas caindo juntas viram um trovão. */
+/** Tempo mínimo entre dois sons iguais, em ms. Sem isto, três bichos caindo juntos viram um trovão. */
 export const ESPERA_MS: Partial<Record<EfeitoId, number>> & { padrao: number; especie: number } = {
-  padrao: 80, especie: 300, golpe: 110, flecha: 120, caiu: 130, panico: 900, tosquiada: 900, sono: 1_600, comendo: 1_500,
+  padrao: 80, especie: 300, golpe: 110, flecha: 120, caiu: 130, panico: 900, sono: 1_600, comendo: 1_500,
 };
 
 const melodia = (
@@ -86,6 +87,30 @@ export const SONS_ESPECIE: Record<SpeciesId, Som> = {
     { onda: "sawtooth", curva: [[0, 80], [0.25, 130], [1, 48]], dura: 1.05, volume: 0.7, tremor: 19, filtro: ["lowpass", 520, 4] },
     { onda: "ruido", dura: 0.9, volume: 0.35, tremor: 21, filtro: ["lowpass", 420, 2] },
     { onda: "triangle", curva: [[0, 120], [0.18, 150], [0.4, 105]], dura: 0.42, volume: 0.45, em: 1.12 },
+  ],
+};
+
+/** As vozes dos quatro vilões. Os servos falam com a voz do chefe deles. */
+export const SONS_VILAO: Record<VilaoId, Som> = {
+  /** Ganso: HONC! honc, HONC! */
+  ganso: [[0, 1], [0.26, 0.7], [0.5, 1.15]].map(([em, f]): Nota => ({
+    onda: "sawtooth", curva: [[0, 300 * f!], [0.06, 390 * f!], [0.2, 250 * f!]], dura: 0.22, volume: 0.6, em: em!, filtro: ["bandpass", 1_150, 3],
+  })),
+  /** Tatu: o casco rola e raspa no chão */
+  tatu: [0, 0.13, 0.25, 0.36, 0.46, 0.55].flatMap((em): Nota[] => [
+    { onda: "triangle", curva: [[0, 260], [0.05, 120]], dura: 0.08, volume: 0.5, em },
+    { onda: "ruido", dura: 0.07, volume: 0.2, em, filtro: ["bandpass", 900, 2] },
+  ]),
+  /** Urubu: krááá, rouco */
+  urubu: [
+    { onda: "sawtooth", curva: [[0, 520], [0.2, 610], [0.6, 330]], dura: 0.62, volume: 0.4, tremor: 34, filtro: ["bandpass", 1_700, 2] },
+    { onda: "ruido", dura: 0.5, volume: 0.14, tremor: 34, filtro: ["bandpass", 2_100, 2] },
+  ],
+  /** Tamanduá: um sorvo comprido de língua e um "hmpf" */
+  tamandua: [
+    { onda: "sine", curva: [[0, 240], [0.3, 900], [0.36, 300]], dura: 0.38, volume: 0.35 },
+    { onda: "ruido", dura: 0.34, volume: 0.2, filtro: ["bandpass", 1_600, 3] },
+    { onda: "sawtooth", curva: [[0, 95], [0.2, 125], [0.5, 60]], dura: 0.55, volume: 0.6, em: 0.42, filtro: ["lowpass", 460, 4] },
   ],
 };
 
@@ -133,12 +158,6 @@ export const SONS_EFEITO: Record<EfeitoId, Som> = {
     { onda: "ruido", dura: 0.16, volume: 0.2, filtro: ["bandpass", 900, 1] },
     { onda: "sine", curva: [[0, 700], [0.18, 260]], dura: 0.18, volume: 0.12, em: 0.03 },
   ],
-  revelado: melodia([660, 990], 0.09, "sine", 0.3),
-  mel: [{ onda: "sine", curva: [[0, 700], [0.12, 1_500]], dura: 0.18, volume: 0.3 }],
-  palicada: [
-    { onda: "ruido", dura: 0.45, volume: 0.4, filtro: ["lowpass", 1_100, 1] },
-    ...[0, 0.09, 0.2].map((em): Nota => ({ onda: "triangle", curva: [[0, 260 - em * 500], [0.1, 90]], dura: 0.12, volume: 0.4, em })),
-  ],
   vitoria: [
     ...melodia([523, 659, 784, 659, 784, 1_047], 0.13, "square", 0.18),
     ...melodia([262, 330, 392, 330, 392, 523], 0.13, "triangle", 0.35),
@@ -156,20 +175,10 @@ export const SONS_EFEITO: Record<EfeitoId, Som> = {
   panico: [0, 0.08, 0.16, 0.24, 0.32].map((em, i): Nota => ({
     onda: "square", curva: [[0, 820 + (i % 2) * 260], [0.06, 640]], dura: 0.07, volume: 0.45, em, filtro: ["bandpass", 1_700, 2],
   })),
-  /** zip da tosquiadeira e um "bé" envergonhado */
-  tosquiada: [
-    { onda: "sawtooth", curva: [[0, 180], [0.22, 320]], dura: 0.24, volume: 0.3, filtro: ["bandpass", 1_800, 2] },
-    { onda: "sawtooth", curva: [[0, 520], [0.25, 430]], dura: 0.27, volume: 0.5, em: 0.28, vibrato: [11, 26], filtro: ["bandpass", 1_100, 2.5] },
-  ],
   /** rooonc... fiiiu */
   sono: [
     { onda: "sawtooth", curva: [[0, 85], [0.5, 110]], dura: 0.5, volume: 0.22, tremor: 22, filtro: ["lowpass", 480, 3] },
     { onda: "sine", curva: [[0, 1_250], [0.5, 620]], dura: 0.5, volume: 0.09, em: 0.6 },
-  ],
-  /** au... cof, cof */
-  rouco: [
-    { onda: "sawtooth", curva: [[0, 250], [0.25, 420], [0.45, 300]], dura: 0.45, volume: 0.6, tremor: 34, filtro: ["bandpass", 700, 2] },
-    ...[0.55, 0.78].map((em): Nota => ({ onda: "ruido", dura: 0.11, volume: 0.7, em, filtro: ["bandpass", 750, 1.5] })),
   ],
   /** nhac, nhac, nhac */
   comendo: [0, 0.2, 0.4].flatMap((em): Nota[] => [

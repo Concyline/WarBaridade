@@ -50,16 +50,22 @@ describe("rotas da aldeia", () => {
       expect(await handleVillageRequest(new Request(`http://jogo${p}`), deps)).toBeNull();
     }
   });
-  test("GET mostra a vila em dia e não grava", async () => {
+  test("GET mostra a vila, e o tempo não anda sozinho", async () => {
     agora = T0 + 10 * 60_000;
     const { status, dados } = await pedir("GET", "/api/aldeia");
     expect(status).toBe(200);
     expect(dados.version).toBe(1);
-    expect(dados.state.resources.patacas).toBeGreaterThan(120);
+    expect(dados.state.resources.patacas).toBe(120);
     expect(dados.aldeia.housing.total).toBe(24);
+  });
+  test("GET de save antigo soma o que ele produziu, sem gravar", async () => {
+    const { ritmo: _, ...velho } = createInitialGameState(new Date(T0));
+    gravar("ana", velho);
+    agora = T0 + 10 * 60_000;
+    expect((await pedir("GET", "/api/aldeia")).dados.state.resources.patacas).toBeGreaterThan(120);
     expect(noBanco().state.resources.patacas).toBe(120);
   });
-  test("treinar cobra, entra na fila, sobe a versão e fica pronto com o tempo", async () => {
+  test("treinar cobra, entra na fila, sobe a versão e não fica pronto só de esperar", async () => {
     const r = await pedir("POST", "/api/aldeia/treinos", { version: 1, species: "galinha", quantity: 2 });
     expect(r.status).toBe(200);
     expect(r.dados.version).toBe(2);

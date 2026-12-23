@@ -1,26 +1,26 @@
 /**
  * Porta de entrada do desenho. Em React, cada cena vive dentro de um useEffect:
  *
- *   function Batalha({ luta, aoTerminar }: { luta: BattleState; aoTerminar(r: RelatorioBatalha): void }) {
+ *   function Mapa({ mundo }: { mundo: GameWithWorld }) {
  *     const canvas = useRef<HTMLCanvasElement>(null);
- *     const cena = useRef<CenaBatalha | null>(null);
+ *     const cena = useRef<CenaMapa | null>(null);
  *     useEffect(() => {
- *       const c = criarCenaBatalha(canvas.current!, luta, { aoTerminar });
+ *       const c = criarCenaMapa(canvas.current!, mundo, { aoEscolher });
  *       cena.current = c;
  *       return () => c.destruir();
- *     }, [luta]);
- *     return (
- *       <div style={{ height: "60dvh" }}>
- *         <canvas ref={canvas} aria-label="Batalha" />
- *       </div>
- *     );
+ *     }, []);
+ *     useEffect(() => cena.current?.atualizar(mundo), [mundo]);
+ *     return <div className="wb-cena"><canvas ref={canvas} /></div>;
  *   }
  *
- * Mapa e aldeia seguem igual, com um segundo useEffect chamando cena.current?.atualizar(state).
+ * A luta é contada lance por lance: veja LutaNoTabuleiro.tsx.
  */
-export { criarCenaBatalha, type CenaBatalha, type OpcoesCenaBatalha } from "./batalha";
-export { corDoDono, criarCenaMapa, type CenaMapa, type OpcoesCenaMapa } from "./mapa";
-export { criarCenaAldeia, type CenaAldeia, type OpcoesCenaAldeia } from "./aldeia";
+export { corDoDono, criarCenaMapa, type CenaMapa, type FolgaDaTela, type OpcoesCenaMapa } from "./mapa";
+export { casaNoPonto, CENARIO } from "./campo";
+export { corpoDe, criarCenaTabuleiro, type Arrumando, type CenaTabuleiro, type Seta } from "./tabuleiro";
+export { criarCenaDoResultado, type NaFoto } from "./resultado";
+export { carregarMovimentos } from "./movimentos";
+export { criarCenaAldeia, LOTES, type CenaAldeia, type Lugar, type OpcoesCenaAldeia } from "./aldeia";
 export { carregarSprites, desenharBicho, SPRITES, type QuadroId, type SpriteConfig } from "./sprites";
-export { ETIQUETAS, fraquezaDe, type Fraqueza } from "./baloes";
+export { formatoDe, type Formato } from "./vista";
 export { COR_ESPECIE, VISUAL } from "./visual";

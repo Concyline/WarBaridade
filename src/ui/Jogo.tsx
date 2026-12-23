@@ -1,24 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/audio";
-import { calculateRates, type GameState } from "../core/game";
-import { ladoDoJogador, lutaEmAndamento, passoAtual, type Acao, type ComandoDeBatalha } from "../core/jogada";
-import { getTerritory, JOGADOR } from "../core/world";
-import patacaCoin from "../../img/pataca-icone.png";
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
-import { BatalhaAoVivo } from "./BatalhaAoVivo";
+import { hasWorld } from "../core/diplomacy";
+import type { GameState } from "../core/game";
+import { lutaEmAndamento, passoAtual, type Acao } from "../core/jogada";
+import type { GritoDado } from "../core/tabuleiro";
+import { temporadaAcabou, turnosQueFaltam } from "../core/temporada";
+import { dayOrNight, getAi, getTerritory, JOGADOR, type Marcha, type Noticia, type WorldState } from "../core/world";
+import { BarraDeCima, BotoesDoJogo } from "./BarraDoJogo";
+import { BotaoSom } from "./BotaoSom";
 import { NameVillageScreen } from "./Entrada";
+import { Festa } from "./Festa";
+import { useFormato } from "./formato";
+import { Janela, type Aba, type JanelaAberta } from "./Janela";
+import { LutaNoTabuleiro } from "./LutaNoTabuleiro";
 import { MapaDeGuerra } from "./MapaDeGuerra";
 import { MenuInicial } from "./MenuInicial";
+import { RetratoDoBicho } from "./RetratoDoBicho";
 import { Relatorio } from "./Relatorio";
 import type { PublicUser, RespostaDoJogo } from "./servico";
 import { TelaAldeia } from "./TelaAldeia";
 import { TelaDiplomacia } from "./TelaDiplomacia";
-import { formatNumber, formatRate } from "./textos";
-import { GuiaDoTutorial } from "./Tutorial";
+import { Trilha } from "./Trilha";
+import { emTurnos } from "./textos";
+import { alvoFacil, GuiaDoTutorial } from "./Tutorial";
 import { useJogo } from "./useJogo";
 import "./jogo.css";
+import "./estrutura.css"; // por último: manda no arranjo da tela
 
-export type Aba = "aldeia" | "mapa" | "diplomacia";
+/** Teclas do computador. Os números são as mesmas telas, na ordem dos botões. */
+const TECLAS: Record<string, Aba> = { v: "aldeia", m: "mapa", d: "diplomacia", 1: "aldeia", 2: "mapa", 3: "diplomacia" };
 
 export interface Aviso {
   texto: string;
@@ -26,7 +36,13 @@ export interface Aviso {
   ruim?: boolean;
 }
 
-type Fecho = { comandos: ComandoDeBatalha[]; em: number; auto: boolean };
+interface Virada {
+  titulo: string;
+  texto: string;
+  /** O resumo do turno, quando o texto principal é uma notícia. */
+  resto?: string;
+  noite: boolean;
+}
 
 interface Props {
   user: PublicUser;
@@ -40,27 +56,31 @@ interface Props {
 export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired }: Props) {
   const { jogo, erro } = useJogo(user, doLogin, onSessionExpired);
   const [aba, setAba] = useState<Aba>("aldeia");
+  const [janela, setJanela] = useState<JanelaAberta | null>(null);
+  /** Faixa que atravessa a tela quando o turno passa. */
+  const [virada, setVirada] = useState<Virada | null>(null);
+  const { formato, grande } = useFormato();
   const [aviso, setAviso] = useState<Aviso | null>(null);
   /** `quando` do relatório que a pessoa já fechou, enquanto o servidor não apaga. */
   const [lido, setLido] = useState<string | null>(null);
   /** `desde` da batalha que está na tela. Outra batalha pendente (página recarregada) pede um toque antes. */
   const [lutando, setLutando] = useState<string | null>(null);
-  /** Poderes da luta que acabou, guardados até o servidor confirmar o resultado. */
-  const [fecho, setFecho] = useState<Fecho | null>(null);
+  /** Gritos da luta que acabou, guardados até o servidor confirmar o resultado. */
+  const [fecho, setFecho] = useState<GritoDado[] | null>(null);
 
   useEffect(() => {
     if (!aviso) return;
-    const sumir = window.setTimeout(() => setAviso(null), 7_000);
+    const sumir = window.setTimeout(() => setAviso(null), aviso.dica ? 7_000 : 4_500);
     return () => window.clearTimeout(sumir);
   }, [aviso]);
 
-  const game = jogo?.game;
-  useNoticias(game, setAviso);
+  useEffect(() => {
+    if (!virada) return;
+    const sumir = window.setTimeout(() => setVirada(null), 2_600);
+    return () => window.clearTimeout(sumir);
+  }, [virada]);
 
-  const irPara = useCallback((nova: Aba) => {
-    setAba(nova);
-    window.scrollTo({ top: 0 });
-  }, []);
+  const game = jogo?.game;
 
   // Uma luta por batalha: os recados dela mudam o save, mas não podem recomeçar a cena.
   const desde = game?.battle?.desde;
@@ -69,9 +89,9 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   if (!jogo) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id={erro ? "coruja" : "galinha"} pose={erro ? "tonto" : "correndo"} altura={84} />
           <div>
             <p>{erro ?? "Abrindo os portões da vila…"}</p>
             {erro && <button type="button" className="wb-btn forte" onClick={() => window.location.reload()}>Tentar de novo</button>}
@@ -81,7 +101,13 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     );
   }
 
-  const { vivo, agir } = jogo;
+  const { agir } = jogo;
+
+  /** Muda de tela e fecha o que estava aberto, ou já chega com uma janela aberta. */
+  function irPara(nova: Aba, comJanela: JanelaAberta | null = null) {
+    setAba(nova);
+    setJanela(comJanela);
+  }
 
   /** Faz a jogada, mostra a frase que veio e toca o som certo. */
   async function jogada(acao: Acao): Promise<RespostaDoJogo | null> {
@@ -95,10 +121,35 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     return r;
   }
 
-  async function fechar(como: Fecho) {
-    setFecho(como);
-    const r = await jogada({ tipo: "fecharBatalha", ...como });
+  async function passarTurno() {
+    const r = await agir({ tipo: "passarTurno" });
+    if (!r) return audio.efeito("negado");
+    if (!r.ok) {
+      audio.efeito("negado");
+      setAviso({ texto: r.mensagem, ruim: true });
+      return;
+    }
+    setJanela(null);
+    if (hasWorld(r.state) && temporadaAcabou(r.state)) { // a tela da festa já conta tudo
+      audio.efeito("vitoria");
+      setAviso(null);
+      return;
+    }
+    const w = r.state.world;
+    const nova = w && noticiaParaMim(w);
+    audio.efeito(nova ? "aviso" : "moeda");
+    if (!w || r.state.ultimoDesfecho) return setAviso({ texto: r.mensagem });
+    // "Turno 12, noite. ..." já está no título da faixa.
+    const resumo = r.mensagem.replace(/^Turno \d+, [^.]+\. ?/, "");
+    setVirada({ titulo: `Turno ${w.turno}`, texto: nova?.texto ?? resumo, resto: nova && resumo, noite: dayOrNight(w) === "noite" });
+  }
+
+  /** `viuOFim`: a luta tocou até o fim na tela, e a música do resultado já saiu. */
+  async function fechar(gritos: GritoDado[], viuOFim = false) {
+    setFecho(gritos);
+    const r = await jogada({ tipo: "fecharBatalha", gritos });
     if (!r) return; // sem rede: a tela oferece mandar de novo
+    if (r.desfecho && !viuOFim) audio.fimDeLuta(r.desfecho.venceu ? "vitoria" : "derrota");
     setFecho(null);
     setLutando(null);
   }
@@ -121,14 +172,17 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
 
   if (!jogo.game.villageName) {
     return (
-      <NameVillageScreen
-        user={user}
-        onLogout={onLogout}
-        onName={async (nome) => {
-          const r = await agir({ tipo: "renomear", nome });
-          return r ? (r.ok ? null : r.mensagem) : "Não consegui falar com o servidor. Tente de novo.";
-        }}
-      />
+      <>
+        <Trilha id="tema" />
+        <NameVillageScreen
+          user={user}
+          onLogout={onLogout}
+          onName={async (nome) => {
+            const r = await agir({ tipo: "renomear", nome });
+            return r ? (r.ok ? null : r.mensagem) : "Não consegui falar com o servidor. Tente de novo.";
+          }}
+        />
+      </>
     );
   }
 
@@ -137,13 +191,28 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   // O relatório mora no save: aparece mesmo se a luta terminou sozinha ou se a resposta se perdeu.
   const guardado = jogo.game.ultimoDesfecho;
   const desfecho = !batalha && guardado && guardado.quando !== lido ? guardado : null;
-  const rates = calculateRates(vivo);
-  const marchas = jogo.game.world?.marchas.length ?? 0;
-  const propostas = jogo.game.world?.propostas.length ?? 0;
+
+  const festa = !desfecho && hasWorld(jogo.game) && temporadaAcabou(jogo.game) ? jogo.game : null;
+
+  const emLuta = Boolean(batalha && luta);
+  /** Fora de luta, relatório e festa: a barra de baixo, as janelas e as teclas valem. */
+  const livre = !emLuta && !desfecho && !festa;
+  const arrumando = janela?.tipo === "bando";
+  /** Na primeira batalha o mapa já abre na terra mais fácil. */
+  const irParaTela = (nova: Aba) => irPara(nova, nova === "mapa" && passo === "batalhar" ? alvoFacil(jogo.game) : null);
+
+  const avisos = (
+    <>
+      {erro && <p className="wb-alerta" role="alert">{erro}</p>}
+      {jogo.game.world?.marchas.map((m) => (
+        <AvisoDeMarcha key={m.id} mundo={jogo.game.world!} marcha={m} onDefender={() => irPara("mapa", { tipo: "bando", onde: { territorio: m.alvo, marcha: m.id } })} />
+      ))}
+    </>
+  );
 
   let tela;
   if (batalha && luta) {
-    const lugar = getTerritory(jogo.game.world!, batalha.territorio).nome;
+    const { nome: lugar, terreno } = getTerritory(jogo.game.world!, batalha.territorio);
     if (fecho) {
       tela = (
         <section className="wb-cartao wb-espera" role="status">
@@ -158,25 +227,23 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       );
     } else if (lutando === batalha.desde) {
       tela = (
-        <BatalhaAoVivo
+        <LutaNoTabuleiro
           luta={luta}
-          lado={ladoDoJogador(batalha)}
-          reforcos={batalha.reforcos}
           lugar={lugar}
+          terreno={terreno}
           ensinar={passo === "batalhar"}
-          jaUsados={batalha.comandos ?? []}
-          onMarcar={(comandos, em) => jogo.marcar({ tipo: "luta", desde: batalha.desde, comandos, em })}
-          onEnd={(comandos, em, auto) => void fechar({ comandos, em, auto })}
+          onMarcar={(gritos, lance) => jogo.marcar({ tipo: "luta", desde: batalha.desde, gritos, lance })}
+          onEnd={(gritos, viuOFim) => void fechar(gritos, viuOFim)}
         />
       );
     } else {
       tela = (
         <section className="wb-cartao wb-espera">
           <h2>Tem uma batalha esperando você em {lugar}!</h2>
-          <p>{batalha.visto ? "A luta continua de onde você parou." : "A tropa parou no meio do grito."} Comande os superpoderes ou deixe que ela se vire: sozinha, ela usa os poderes, mas nem sempre na melhor hora.</p>
+          <p>{batalha.visto ? "A luta continua de onde você parou." : "O bando parou no meio do grito."} Dê os seus gritos ou deixe que eles se virem sozinhos.</p>
           <div className="wb-linha centro">
             <button type="button" className="wb-btn forte" onClick={() => setLutando(batalha.desde)}>Comandar a luta</button>
-            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar({ comandos: batalha.comandos ?? [], em: batalha.visto ?? 0, auto: true })}>A tropa se vira</button>
+            <button type="button" className="wb-btn" disabled={jogo.ocupado} onClick={() => void fechar(batalha.gritos)}>O bando se vira</button>
           </div>
         </section>
       );
@@ -185,137 +252,159 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     tela = (
       <Relatorio
         desfecho={desfecho}
-        lugar={getTerritory(jogo.game.world!, desfecho.territorio).nome}
+        game={jogo.game}
+        terra={getTerritory(jogo.game.world!, desfecho.territorio)}
         onClose={(destino) => {
           setLido(desfecho.quando);
-          void agir({ tipo: "lerRelatorio" });
+          // Quase sempre volta sem frase; ela vem quando a luta estava segurando a chegada do mapa novo.
+          void agir({ tipo: "lerRelatorio" }).then((r) => r?.mensagem && setAviso({ texto: r.mensagem }));
           irPara(destino);
         }}
       />
     );
+  } else if (festa) {
+    tela = <Festa game={festa} ocupado={jogo.ocupado} onComecar={() => void jogada({ tipo: "novaTemporada" }).then((r) => r?.ok && irPara("mapa"))} />;
   } else if (aba === "mapa" && jogo.game.world) {
     tela = (
       <MapaDeGuerra
+        key={jogo.game.world.seed} // mapa novo: a terra escolhida era do outro
         jogo={jogo}
         tutorial={passo === "batalhar"}
+        formato={formato}
+        avisos={avisos}
+        janela={janela}
+        abrir={setJanela}
         jogada={jogada}
-        onDiplomacia={() => irPara("diplomacia")}
+        onChefe={(id) => irPara("diplomacia", { tipo: "chefe", id })}
+        onVila={() => irPara("aldeia")}
         onBattle={async (acao) => {
           const r = await jogada(acao);
           if (!r?.ok || !r.state.battle) return;
           setAviso(null);
+          setJanela(null);
           setLutando(r.state.battle.desde);
-          window.scrollTo({ top: 0 });
         }}
       />
     );
   } else if (aba === "diplomacia" && jogo.game.world) {
-    tela = <TelaDiplomacia jogo={jogo} jogada={jogada} />;
+    tela = <TelaDiplomacia jogo={jogo} jogada={jogada} avisos={avisos} janela={janela} abrir={setJanela} />;
   } else {
-    tela = <TelaAldeia jogo={jogo} jogada={jogada} passo={passo} />;
+    tela = <TelaAldeia jogo={jogo} jogada={jogada} passo={passo} formato={formato} avisos={avisos} janela={janela} abrir={setJanela} />;
   }
 
-  const emLuta = Boolean(batalha && luta);
+  // A luta na tela cuida da música dela, e o resultado toca por cima do silêncio.
+  const musica = festa ? "festa" : emLuta && (fecho || lutando === batalha?.desde) ? null : livre && passo !== "fim" ? "tutorial" : livre ? aba : "mapa";
+  const comGuia = livre && passo !== "fim" && !arrumando;
+  const classes = [
+    "wb-jogo", formato, grande && "grande", jogo.game.world && dayOrNight(jogo.game.world) === "noite" && "noite", livre && janela && "com-janela", comGuia && "com-guia",
+  ].filter(Boolean).join(" ");
   return (
-    <main className={`game-page wb-jogo${passo === "fim" || emLuta || desfecho ? "" : " com-guia"}`}>
-      <header className="topbar">
-        <div className="brand-row compact">
-          <span className="logo-mark">W</span>
-          <div>
-            <strong>{jogo.game.villageName}</strong>
-            <span>WarBaridade</span>
+    <main className={classes}>
+      {musica && <Trilha id={musica} />}
+      {livre ? <Fragment key={aba}>{tela}</Fragment> : <div className="wb-palco">{tela}</div>}
+
+      <BarraDeCima game={jogo.game} onMenu={livre ? () => setJanela(janela?.tipo === "menu" ? null : { tipo: "menu" }) : undefined} />
+
+      {livre && !arrumando && (
+        <>
+          <BotoesDoJogo game={jogo.game} aba={aba} ocupado={jogo.ocupado} aceso={passo === "turno"} onAba={irParaTela} onTurno={() => void passarTurno()} />
+          <Teclado
+            onTecla={(tecla) => {
+              const destino = TECLAS[tecla];
+              if (tecla === "escape") return setJanela(null);
+              if (tecla === "t") {
+                if (!jogo.ocupado) void passarTurno();
+              } else if (destino) irParaTela(destino);
+              else if (tecla === "b") irPara("mapa", { tipo: "busca" });
+              else return;
+              audio.efeito("clique");
+            }}
+          />
+        </>
+      )}
+      {livre && arrumando && <Teclado onTecla={(tecla) => { if (tecla === "escape") setJanela(null); }} />}
+
+      {livre && janela?.tipo === "menu" && (
+        <Janela titulo="Menu" sub={`Chefe ${user.nickname}`} lado="meio" onFechar={() => setJanela(null)}>
+          {jogo.game.world && <p>A temporada termina em festa daqui a {emTurnos(turnosQueFaltam(jogo.game.world))}.</p>}
+          <div className="wb-acoes">
+            <BotaoSom className="wb-btn wb-cheio" />
+            <button type="button" className="wb-btn wb-cheio" onClick={() => { setJanela(null); onMenu(true); }}>Ir para a tela inicial</button>
           </div>
-        </div>
-
-        <div className="resource-bar" aria-label="Recursos da vila">
-          <span className="resource-pill coin-pill">
-            <img src={patacaCoin} alt="" />
-            <span><strong>{formatNumber(vivo.resources.patacas)}</strong><small>Patacas · {formatRate(rates.patacas)}</small></span>
-          </span>
-          <span className="resource-pill"><span><strong>{formatNumber(vivo.resources.madeira)}</strong><small>Madeira · {formatRate(rates.madeira)}</small></span></span>
-          <span className={`resource-pill ${rates.comida < 0 ? "danger" : ""}`}>
-            <span><strong>{formatNumber(vivo.resources.comida)}</strong><small>Comida · {formatRate(rates.comida)}</small></span>
-          </span>
-        </div>
-
-        <div className="user-box">
-          <span>{user.nickname}</span>
-          <BotaoMenu onClick={() => onMenu(true)} />
-        </div>
-      </header>
-
-      {jogo.local && (
-        <p className="wb-faixa">
-          Modo local: o servidor ainda não tem as rotas do jogo, então o progresso fica só neste navegador.
-        </p>
-      )}
-      {erro && <p className="wb-faixa ruim" role="alert">{erro}</p>}
-
-      {!emLuta && !desfecho && (
-        <nav className="wb-abas" aria-label="Telas do jogo">
-          <Botao aba="aldeia" atual={aba} onClick={irPara}>Aldeia</Botao>
-          <Botao aba="mapa" atual={aba} onClick={irPara} conta={marchas} dica="marchas contra você">Mapa</Botao>
-          <Botao aba="diplomacia" atual={aba} onClick={irPara} conta={propostas} dica="propostas">Diplomacia</Botao>
-        </nav>
+          {jogo.local && <p className="wb-nota">Modo local: o servidor ainda não tem as rotas do jogo, então o progresso fica só neste navegador.</p>}
+          <section className="wb-teclas">
+            <h3>Teclado</h3>
+            <dl>
+              <dt>V, M, D</dt><dd>Vila, mapa e diplomacia</dd>
+              <dt>T</dt><dd>Passar o turno</dd>
+              <dt>B</dt><dd>Procurar terra no mapa</dd>
+              <dt>Setas, + e −</dt><dd>Andar e aproximar o mapa</dd>
+              <dt>Esc</dt><dd>Fechar a janela</dd>
+              <dt>Tab e Enter</dt><dd>Escolher prédio, herói ou chefe</dd>
+            </dl>
+          </section>
+        </Janela>
       )}
 
-      {tela}
-
-      {aviso && (
-        <div className={`wb-aviso${aviso.ruim ? " ruim" : ""}`} role="status">
-          <div>
-            <p>{aviso.texto}</p>
-            {aviso.dica && <small>{aviso.dica}</small>}
-          </div>
-          <button type="button" className="wb-fechar" aria-label="Fechar aviso" onClick={() => setAviso(null)}>×</button>
-        </div>
-      )}
-
-      {!emLuta && !desfecho && (
+      {comGuia && (
         <GuiaDoTutorial
-          game={vivo}
-          aba={aba}
+          game={jogo.game}
           ocupado={jogo.ocupado}
-          onAba={irPara}
+          onMostrar={(tela, abrir) => irPara(tela ?? aba, abrir)}
           onTutorial={(ir) => void jogada({ tipo: "tutorial", ir })}
         />
+      )}
+
+      {aviso && !arrumando && (
+        <button type="button" className={`wb-aviso${aviso.ruim ? " ruim" : ""}`} onClick={() => setAviso(null)}>
+          <span role="status">
+            <strong>{aviso.texto}</strong>
+            {aviso.dica && <small>{aviso.dica}</small>}
+          </span>
+        </button>
+      )}
+
+      {virada && livre && (
+        <div className={`wb-virada${virada.noite ? " noite" : ""}`} role="status">
+          <div><strong>{virada.titulo}</strong><span>{virada.texto}</span>{virada.resto && <small>{virada.resto}</small>}</div>
+        </div>
       )}
     </main>
   );
 }
 
-const BotaoMenu = ({ onClick }: { onClick(): void }) => (
-  <button type="button" className="ghost-button light" onClick={onClick}>Menu</button>
-);
-
-function Botao({ aba, atual, onClick, conta = 0, dica, children }: {
-  aba: Aba;
-  atual: Aba;
-  onClick(aba: Aba): void;
-  conta?: number;
-  dica?: string;
-  children: string;
-}) {
+function AvisoDeMarcha({ mundo, marcha, onDefender }: { mundo: WorldState; marcha: Marcha; onDefender(): void }) {
   return (
-    <button type="button" id={`aba-${aba}`} aria-current={aba === atual ? "page" : undefined} onClick={() => onClick(aba)}>
-      {children}
-      {conta > 0 && <span className="wb-conta" aria-label={`${conta} ${dica}`}>{conta}</span>}
-    </button>
+    <div className="wb-alerta" role="alert">
+      <p>
+        <strong>{getAi(mundo, marcha.ia).chefe} marcha contra {getTerritory(mundo, marcha.alvo).nome}</strong>
+        <span>Chega em {emTurnos(Math.max(1, marcha.chegaNoTurno - mundo.turno))}.<em> Sem você, o bando defende sem os seus gritos.</em></span>
+      </p>
+      <button type="button" className="wb-btn forte" onClick={onDefender}>Defender</button>
+    </div>
   );
 }
 
-/** Avisa quando uma IA faz algo com o jogador enquanto ele está na tela. */
-function useNoticias(game: GameState | undefined, avisar: (aviso: Aviso) => void) {
-  const visto = useRef<number | null>(null);
+/** Atalhos do computador. Existe só enquanto a tela aceita ordens. */
+function Teclado({ onTecla }: { onTecla(tecla: string): void }) {
+  const atual = useRef(onTecla);
+  useEffect(() => { atual.current = onTecla; });
   useEffect(() => {
-    const w = game?.world;
-    if (!w) return;
-    const antes = visto.current;
-    visto.current = w.turno;
-    if (antes === null || w.turno <= antes) return;
-    const nova = w.noticias.find((n) => n.turno > antes && n.quem !== JOGADOR && n.alvo === JOGADOR);
-    if (!nova) return;
-    audio.efeito("aviso");
-    avisar({ texto: nova.texto, ruim: ["marcha", "perda", "guerra", "traicao"].includes(nova.tipo) });
-  }, [game, avisar]);
+    const apertou = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const escrevendo = (e.target as HTMLElement).closest?.("input:not([type=range]), select");
+      if (escrevendo && e.key !== "Escape") return;
+      atual.current(e.key.toLowerCase());
+    };
+    window.addEventListener("keydown", apertou);
+    return () => window.removeEventListener("keydown", apertou);
+  }, []);
+  return null;
 }
+
+/** A notícia mais importante para o jogador no turno que acabou de passar. */
+function noticiaParaMim(w: WorldState): Noticia | undefined {
+  const minhas = w.noticias.filter((n) => n.turno === w.turno && n.quem !== JOGADOR && n.alvo === JOGADOR);
+  return minhas.find((n) => RUINS.includes(n.tipo)) ?? minhas[0];
+}
+const RUINS: Array<Noticia["tipo"]> = ["uniao", "marcha", "perda", "guerra", "traicao"];

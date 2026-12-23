@@ -1,32 +1,49 @@
-import { useEffect, useRef } from "react";
-import { criarCenaAldeia, type CenaAldeia } from "../canvas";
+import { useEffect, useRef, useState } from "react";
+import { audio } from "../audio/audio";
+import { criarCenaAldeia, type CenaAldeia, type Lugar } from "../canvas";
 import type { BuildingId, GameState, SpeciesId } from "../core/game";
+import { relogio } from "../core/turno";
 import "./cenas.css";
 
 interface Props {
   game: GameState;
-  /** Relógio de quem guarda o save, para as barras de obra. */
-  agora(): Date;
-  onBuilding(id: BuildingId): void;
-  onSpecies(id: SpeciesId): void;
+  /** O presente do dia está esperando na praça? */
+  temPresente(): boolean;
+  onPredio(id: BuildingId): void;
+  onHeroi(id: SpeciesId): void;
+  onPresente(): void;
+  /** Tocou no chão. */
+  onNada(): void;
+  /** Herói ou prédio com a janela aberta: ganha luz no chão. */
+  escolhido: SpeciesId | BuildingId | null;
 }
 
-/** A vila desenhada, com a tropa passeando. Os cartões da página continuam sendo o controle completo. */
-export function AldeiaViva({ game, agora, onBuilding, onSpecies }: Props) {
+/** A vila desenhada, na tela inteira. Prédios e heróis se abrem com o mouse, o dedo ou o teclado. */
+export function AldeiaViva(props: Props) {
+  const { game, escolhido } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const cena = useRef<CenaAldeia | null>(null);
-  const atual = useRef({ game, agora, onBuilding, onSpecies });
+  const atual = useRef(props);
+  const [lugares, setLugares] = useState<Lugar[]>([]);
+  const [emCima, setEmCima] = useState<Lugar | null>(null);
+
+  useEffect(() => { atual.current = props; });
+  useEffect(() => cena.current?.atualizar(game), [game]);
 
   useEffect(() => {
-    atual.current = { game, agora, onBuilding, onSpecies };
-    cena.current?.atualizar(game);
-  }, [game, agora, onBuilding, onSpecies]);
-
-  useEffect(() => {
+    const comSom = <T,>(fazer: (id: T) => void) => (id: T) => {
+      audio.efeito("clique");
+      fazer(id);
+    };
     const nova = criarCenaAldeia(canvas.current!, atual.current.game, {
-      agora: () => atual.current.agora(),
-      aoTocarPredio: (id) => atual.current.onBuilding(id),
-      aoTocarBicho: (id) => atual.current.onSpecies(id),
+      agora: () => relogio(atual.current.game),
+      aoTocarPredio: comSom((id) => atual.current.onPredio(id)),
+      aoTocarHeroi: comSom((id) => atual.current.onHeroi(id)),
+      aoTocarPresente: () => { audio.efeito("moeda"); atual.current.onPresente(); },
+      temPresente: () => atual.current.temPresente(),
+      aoTocarNada: () => atual.current.onNada(),
+      aoPassar: setEmCima,
+      aoMedir: setLugares,
     });
     cena.current = nova;
     return () => {
@@ -35,9 +52,27 @@ export function AldeiaViva({ game, agora, onBuilding, onSpecies }: Props) {
     };
   }, []);
 
+  useEffect(() => cena.current?.escolher(escolhido), [escolhido]);
+
   return (
-    <div className="cena cena-aldeia">
-      <canvas ref={canvas} role="img" aria-label="Sua vila. Os prédios e a tropa também estão nos cartões abaixo." />
+    <div className="wb-cena">
+      <canvas ref={canvas} role="img" aria-label="Sua vila. Use Tab para passar pelos prédios e pelos heróis." />
+      {/* Botões invisíveis em cima do desenho: o Tab passa por tudo o que o mouse alcança. */}
+      {lugares.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          className="wb-atalho"
+          aria-label={`${l.nome}. ${l.dica}`}
+          style={{ left: l.x, top: l.y, width: l.w, height: l.h }}
+          onClick={() => (l.id === "presente" ? props.onPresente() : l.id in game.buildings ? props.onPredio(l.id as BuildingId) : props.onHeroi(l.id as SpeciesId))}
+        />
+      ))}
+      {emCima && (
+        <div className="wb-balao" aria-hidden="true" style={{ left: `clamp(110px, ${emCima.x + emCima.w / 2}px, calc(100% - 110px))`, top: Math.max(118, emCima.y + emCima.h * 0.22) }}>
+          <strong>{emCima.nome}</strong><span>{emCima.dica}</span>
+        </div>
+      )}
     </div>
   );
 }

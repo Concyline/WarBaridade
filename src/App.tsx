@@ -3,9 +3,10 @@ import { audio } from "./audio/audio.ts";
 import { parseGameState, type GameState } from "./core/game.ts";
 import { AuthScreen } from "./ui/Entrada.tsx";
 import { Jogo } from "./ui/Jogo.tsx";
+import { RetratoDoBicho } from "./ui/RetratoDoBicho.tsx";
+import { Trilha } from "./ui/Trilha.tsx";
 import { MenuInicial } from "./ui/MenuInicial.tsx";
 import { api, ApiError, type GameResponse, type PublicUser } from "./ui/servico.ts";
-import keyArt from "../img/key-art-01-principal-menor.jpg";
 
 interface Sessao {
   user: PublicUser;
@@ -21,6 +22,16 @@ export default function App() {
 
   // Navegador só libera som depois de um toque ou tecla.
   useEffect(() => audio.ligarNoPrimeiroToque(), []);
+
+  // Todo botão responde com um clique. Na luta, quem faz barulho são os bichos.
+  useEffect(() => {
+    const clicou = (e: MouseEvent) => {
+      const botao = (e.target as HTMLElement).closest?.("button");
+      if (botao && !botao.closest(".wb-luta")) audio.efeito("clique");
+    };
+    document.addEventListener("click", clicou, true);
+    return () => document.removeEventListener("click", clicou, true);
+  }, []);
 
   // Save antigo chega sem Quartel, Alojamento e filas: parseGameState completa.
   const entrar = (user: PublicUser, game: GameState) => {
@@ -58,9 +69,9 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id="galinha" pose="correndo" altura={84} />
           <p>Acordando os bárbaros-animais…</p>
         </div>
       </div>
@@ -69,9 +80,9 @@ export default function App() {
 
   if (bootError && !sessao) {
     return (
-      <div className="boot-screen" style={{ backgroundImage: `url(${keyArt})` }}>
+      <div className="boot-screen">
         <div className="boot-card boot-error">
-          <span className="logo-mark">W</span>
+          <RetratoDoBicho id="coruja" pose="tonto" altura={96} />
           <div>
             <strong>A API não respondeu</strong>
             <p>{bootError}</p>
@@ -101,5 +112,5 @@ export default function App() {
   if (noMenu) {
     return <MenuInicial vila={null} logado={false} onJogar={() => setNoMenu(false)} onSair={() => undefined} />;
   }
-  return <AuthScreen onAuthenticated={entrar} />;
+  return <><Trilha id="tema" /><AuthScreen onAuthenticated={entrar} /></>;
 }

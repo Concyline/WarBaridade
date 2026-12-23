@@ -1,0 +1,348 @@
+/* Tela de jogo: a cena ocupa tudo e o resto fica por cima. O arranjo vem das classes largo, pe e baixo, a mesma conta das cenas (canvas/vista.ts). */
+.wb-jogo { position: fixed; inset: 0; overflow: hidden; overflow: clip; overscroll-behavior: none; background: var(--madeira); color: var(--tinta); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-size: 17px; line-height: 1.3;
+  --topo: 72px; --pe: 118px; --borda: 14px; }
+.wb-jogo.pe { --topo: 104px; --pe: 92px; --borda: 8px; font-size: 16.5px; }
+.wb-jogo.baixo { --topo: 54px; --pe: 8px; --borda: 8px; font-size: 16px; }
+.wb-jogo button { touch-action: manipulation; }
+.wb-jogo :focus-visible { outline: 4px solid #fff3a0; outline-offset: 2px; box-shadow: 0 0 0 3px #1f5fae; }
+.wb-janela:focus { outline: none !important; box-shadow: none; }
+.wb-cena { position: absolute; inset: 0; overflow: hidden; animation: wb-chega .24s ease-out; }
+@keyframes wb-chega { from { opacity: 0; transform: scale(1.035); } }
+.wb-atalho { position: absolute; padding: 0; border: 0; border-radius: 16px; background: none; pointer-events: none; }
+
+/* ── Barra de cima: três tábuas penduradas ── */
+.wb-topo { position: absolute; z-index: 6; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 10px; padding: 0 var(--borda); pointer-events: none; }
+.wb-dia, .wb-recursos, .wb-abre-menu, .wb-placa, .wb-nav button, .wb-turno { border: 3px solid var(--traco); background: var(--madeira); color: #fff1cf; box-shadow: inset 0 2px 0 #a8703a88, 0 5px 0 #0004; }
+.wb-dia, .wb-recursos { display: flex; align-items: center; min-height: 52px; box-sizing: border-box; border-top: 0; border-radius: 0 0 14px 14px; pointer-events: auto; }
+.wb-dia { justify-self: start; gap: 9px; padding: 4px 16px 6px 10px; }
+.wb-dia svg { width: 34px; height: 34px; stroke: var(--traco); stroke-width: 1.6; stroke-linejoin: round; }
+.wb-topo strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.12rem; line-height: 1.1; white-space: nowrap; }
+.wb-topo small { display: block; font-weight: 700; font-size: .86rem; line-height: 1.15; color: #f3d9a4; white-space: nowrap; }
+.wb-recursos { gap: 6px 22px; padding: 4px 18px 6px; }
+.wb-recurso { position: relative; display: flex; align-items: center; gap: 7px; }
+.wb-recurso .icone { width: 34px; height: 34px; }
+.wb-recurso strong { font-size: 1.3rem; }
+.wb-recurso.falta small { color: #ffb09a; }
+.wb-recurso em { position: absolute; left: 34px; top: 100%; padding: 1px 8px; border-radius: 9px; background: #2f6b2b; color: #fff; font-family: var(--titulo); font-style: normal; white-space: nowrap; pointer-events: none; animation: wb-sobe 1.7s ease-out forwards; }
+.wb-recurso em.saiu { background: #a8322a; }
+@keyframes wb-sobe { 0% { opacity: 0; transform: translateY(14px); } 14%, 70% { opacity: 1; transform: translateY(5px); } 100% { opacity: 0; transform: translateY(-2px); } }
+.wb-abre-menu { justify-self: end; width: 52px; height: 52px; border-top: 0; border-radius: 0 0 14px 14px; cursor: pointer; pointer-events: auto; padding: 0; }
+.wb-abre-menu svg { width: 28px; stroke: #ffe08a; stroke-width: 3.4; stroke-linecap: round; }
+.wb-abre-menu:hover, .wb-placa:hover, .wb-nav button:hover { filter: brightness(1.18); }
+
+/* ── Ir para as telas e passar o turno ── */
+.wb-nav { position: absolute; z-index: 6; left: var(--borda); bottom: var(--borda); display: flex; gap: 8px; }
+.wb-nav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; width: 92px; height: 92px; padding: 5px 2px 7px; border-radius: 18px; font-family: var(--titulo); font-size: 1.05rem; line-height: 1; cursor: pointer; transition: transform .1s; }
+.wb-nav button:active, .wb-turno:active:not([aria-disabled="true"]) { transform: translateY(3px); }
+.wb-nav button > img, .wb-nav button > svg { width: 58px; height: 58px; margin-top: -10px; object-fit: contain; stroke: var(--traco); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 2px 0 #0005); }
+.wb-nav button > svg { width: 48px; height: 48px; margin: 0 0 5px; }
+.wb-nav [aria-current] { background: linear-gradient(180deg, #ffe08a, #f7b92f 55%, #e8971c); color: var(--traco); transform: translateY(-5px); }
+.wb-nav button > b { position: absolute; top: -8px; right: -6px; min-width: 27px; height: 27px; box-sizing: border-box; padding: 0 5px; border: 2.5px solid var(--traco); border-radius: 14px; background: #d8372a; color: #fff; font-size: 1rem; font-weight: 400; line-height: 22px; text-align: center; }
+.wb-turno { position: absolute; z-index: 6; right: var(--borda); bottom: var(--borda); display: flex; align-items: center; gap: 10px; min-height: 76px; padding: 8px 24px 12px 16px; border-radius: 20px; background: linear-gradient(180deg, #f26a4c, #c42d1e 60%, #a3200f); box-shadow: inset 0 3px 0 #ffb09a, inset 0 -6px 0 #7a170c, 0 5px 0 #0004; font-family: var(--titulo); font-size: 1.45rem; text-shadow: 0 2px 0 #5e140c; cursor: pointer; }
+.wb-turno .icone { width: 42px; height: 42px; }
+.wb-turno:hover:not([aria-disabled="true"]) { filter: brightness(1.1); }
+
+/* ── Avisos por cima da cena ── */
+.wb-faixas { position: absolute; z-index: 5; top: calc(var(--topo) + 2px); left: var(--borda); right: var(--borda); display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
+.wb-faixas > * { pointer-events: auto; }
+.wb-alerta { margin: 0; display: flex; align-items: center; gap: 14px; padding: 7px 8px 9px 16px; border: 3px solid var(--traco); border-radius: 14px; background: #a8281c; color: #fff; box-shadow: 0 5px 0 #0004; animation: wb-chega .3s; }
+.wb-alerta p { margin: 0; line-height: 1.2; }
+.wb-alerta strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.05rem; }
+.wb-alerta span { font-weight: 700; }
+.wb-alerta em { font-style: normal; }
+.wb-placa { order: -1; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 18px 6px 14px; border-radius: 14px; font-family: var(--titulo); font-size: 1.05rem; cursor: pointer; }
+.wb-placa svg { width: 24px; fill: none; stroke: #ffe08a; stroke-width: 3.4; stroke-linecap: round; }
+.wb-balao { position: absolute; z-index: 5; transform: translate(-50%, calc(-100% - 6px)); padding: 6px 14px 7px; border: 2px solid var(--traco); border-radius: 11px; background: #fffaf0; text-align: center; line-height: 1.15; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 0 #0004; }
+.wb-balao strong { display: block; font-family: var(--titulo); font-weight: 400; }
+.wb-balao span { font-weight: 700; font-size: .92rem; }
+.wb-aviso { position: absolute; z-index: 9; left: 50%; bottom: calc(var(--pe) + 14px); max-width: min(520px, calc(100% - 24px)); box-sizing: border-box; transform: translateX(-50%); width: max-content; padding: 10px 20px; border: 3px solid var(--traco); border-radius: 14px; background: #2f6b2b; color: #fff; font-weight: 800; text-align: center; box-shadow: 0 5px 0 #0004; animation: wb-aviso .22s ease-out; cursor: pointer; font: inherit; }
+.wb-aviso.ruim { background: #a8281c; }
+.wb-aviso strong, .wb-aviso small { display: block; }
+.wb-aviso small { font-size: .95rem; font-weight: 700; }
+@keyframes wb-aviso { from { opacity: 0; transform: translate(-50%, 16px); } }
+.baixo .wb-aviso { bottom: 78px; }
+.baixo.com-janela:not(:has(.larga)) .wb-aviso { left: 486px; right: 8px; top: 58px; bottom: auto; width: auto; transform: none; animation-name: wb-chega; }
+.wb-virada { position: absolute; z-index: 10; inset: 0; display: grid; place-items: center; background: #3a1d0a66; pointer-events: none; animation: wb-virada 2.6s ease both; }
+.wb-virada.noite { background: #0d143d80; }
+.wb-virada > div { width: 100%; box-sizing: border-box; padding: 18px 20px 22px; border-block: 5px solid var(--traco); background: var(--madeira); color: #fff1cf; text-align: center; }
+.wb-virada strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 2.6rem; line-height: 1.1; color: #ffe08a; }
+.wb-virada span { display: block; max-width: 34em; margin: 4px auto 0; font-weight: 700; font-size: 1.15rem; }
+.wb-virada small { display: block; max-width: 38em; margin: 6px auto 0; font-weight: 700; color: #f3d9a4; }
+@keyframes wb-virada { 0% { opacity: 0; } 12%, 86% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ── Janela: quem foi tocado fica em pé na borda ── */
+.wb-janela { position: absolute; z-index: 7; top: calc(var(--topo) + 34px); bottom: var(--pe); display: flex; flex-direction: column; width: 400px; height: fit-content; max-height: calc(100% - var(--topo) - 34px - var(--pe)); box-sizing: border-box; border: 6px solid #8a5a33; border-radius: 18px; background: var(--pergaminho); box-shadow: 0 0 0 3px var(--traco), inset 0 0 0 2px var(--traco), 0 10px 0 #0003; animation: wb-abre .18s ease-out; }
+.wb-janela.dir { right: calc(var(--borda) + 6px); }
+.wb-janela.esq { left: calc(var(--borda) + 6px); }
+.wb-janela.meio { left: 50%; width: min(460px, calc(100% - 28px)); margin-left: calc(min(460px, 100% - 28px) / -2); }
+.wb-janela.meio.larga { width: min(880px, calc(100% - 28px)); margin-left: calc(min(880px, 100% - 28px) / -2); }
+@keyframes wb-abre { from { opacity: 0; transform: translateY(18px) scale(.98); } }
+.wb-janela header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; min-height: 60px; padding: 8px 10px 8px 18px; border-bottom: 3px solid #d2b178; }
+.wb-janela.com-figura header { padding-left: 138px; }
+.wb-figura { position: absolute; left: 14px; bottom: 100%; width: 116px; height: 0; display: flex; justify-content: center; align-items: flex-end; pointer-events: none; }
+.wb-figura > * { flex: none; transform: translateY(70px); filter: drop-shadow(0 3px 0 #0003); }
+.wb-figura img { width: 122px; }
+.wb-janela h2 { margin: 0; font-family: var(--titulo); font-weight: 400; font-size: 1.5rem; line-height: 1.08; color: var(--tinta); }
+.wb-janela header p { margin: 1px 0 0; font-weight: 700; line-height: 1.15; }
+.wb-x { flex: none; width: 46px; height: 46px; padding: 0; border: 2px solid var(--traco); border-radius: 50%; background: linear-gradient(180deg, #e2573f, #a8281c); cursor: pointer; }
+.wb-x svg { display: block; width: 22px; margin: auto; stroke: #fff; stroke-width: 4; stroke-linecap: round; }
+.wb-dentro { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 18px; scrollbar-color: #b9975a transparent; }
+.wb-dentro p { margin: 0 0 8px; }
+.wb-dentro section { margin-top: 14px; }
+.wb-dentro h3 { margin: 0 0 6px; font-family: var(--titulo); font-weight: 400; font-size: 1.18rem; line-height: 1.15; color: var(--tinta); }
+.wb-dentro small { display: block; font-size: .94rem; font-weight: 700; line-height: 1.2; }
+.wb-dentro .wb-motivo { color: #9a2417; font-weight: 800; }
+.wb-cheio { width: 100%; }
+.wb-dentro .wb-btn { min-height: 46px; }
+.wb-dentro .wb-btn .custo { font-family: "Alegreya Sans", sans-serif; font-weight: 800; justify-content: center; }
+.wb-campo-de-texto { width: 100%; }
+.wb-dentro .wb-campo-de-texto { flex: 1; min-width: 0; min-height: 46px; box-sizing: border-box; padding: 0 12px; border: 2px solid var(--traco); border-radius: 11px; background: #fffdf6; color: var(--tinta); font: inherit; font-weight: 700; user-select: text; -webkit-user-select: text; }
+.wb-acoes { display: grid; gap: 9px; margin-top: 12px; }
+.wb-lista { margin: 0; padding: 0; list-style: none; }
+.wb-lista button { width: 100%; min-height: 50px; padding: 6px 10px; border: 0; border-bottom: 2px solid #e2c892; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-lista button:hover { background: #f0dbaa; }
+.wb-lista strong { font-family: var(--titulo); font-weight: 400; }
+.wb-teclas dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
+.wb-teclas dt { margin: 0; }
+
+.wb-janela-pe { flex: none; padding: 10px 16px 14px; border-top: 3px solid #d2b178; }
+.wb-janela-pe .wb-motivo { margin: 0; color: #9a2417; font-weight: 800; }
+.baixo .wb-janela-pe { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 6px 12px 9px; }
+.baixo .wb-janela-pe > * { flex: 1; margin: 0 !important; }
+.baixo .wb-janela-pe > .wb-motivo { flex: 1 0 100%; }
+
+.wb-janela-pe > * + * { margin-top: 8px !important; }
+.wb-janela-pe .wb-btn .custo { font-family: "Alegreya Sans", sans-serif; font-weight: 800; }
+.wb-dentro form .wb-btn { margin-top: 12px; }
+.wb-acoes + .wb-nota { margin-top: 14px; }
+.wb-dentro .wb-efeito { color: #2f6b1f; font-weight: 800; }
+.wb-dentro .cena-tropa { flex-wrap: wrap; padding: 0; margin-bottom: 8px; }
+.wb-dentro blockquote { position: relative; margin: 6px 0 12px; padding: 8px 14px; border: 2px solid var(--traco); border-radius: 14px; background: #fffdf6; font-size: 1.1rem; font-weight: 700; }
+.wb-janela header .wb-relacao { display: inline-block; padding: 0 8px; }
+.wb-dentro .wb-proposta { margin: 0 0 12px; border: 3px solid #d98a0b; }
+.wb-dentro .wb-jornal { margin: 0; padding-left: 20px; }
+
+/* ── Placas da vila e da diplomacia ── */
+.wb-placa.fixa { margin: 0; font-weight: 400; cursor: default; }
+.wb-placa .icone { width: 24px; height: 24px; }
+
+/* ── Dentro das janelas da vila: ajudantes, camas, obra e ficha do herói ── */
+.wb-melhoria { padding: 8px 0; border-bottom: 2px solid #e2c892; }
+.wb-melhoria:last-child { border: 0; }
+.wb-melhoria strong, .wb-pessoa strong { font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; }
+.wb-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.wb-dois .wb-btn { padding-inline: 6px; }
+.wb-vagas { display: flex; gap: 6px; margin-bottom: 8px; }
+.wb-vagas span { padding: 4px 8px; border: 2px solid var(--traco); border-radius: 10px; background: #dcebff; }
+.wb-vagas .icone { display: block; width: 32px; height: 32px; }
+.wb-vagas .fechada { border-style: dashed; border-color: #9b8358; background: none; }
+.wb-vagas .fechada .icone { opacity: .25; filter: grayscale(1); }
+.wb-placa-da-vila { display: flex; gap: 8px; }
+.wb-dentro .wb-placa-da-vila .wb-btn { margin: 0; }
+.wb-obra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; font-weight: 700; }
+.wb-obra strong { grid-column: 1 / -1; font-family: var(--titulo); font-weight: 400; }
+.wb-obra progress { grid-column: 1 / -1; appearance: none; width: 100%; height: 18px; border: 2px solid var(--traco); border-radius: 9px; overflow: hidden; background: #5a3519; }
+.wb-obra progress::-webkit-progress-bar { background: #5a3519; }
+.wb-obra progress::-webkit-progress-value { background: linear-gradient(#ffd25e, #e8971c); }
+.wb-obra progress::-moz-progress-bar { background: #f2b632; }
+.wb-janela-pe .wb-motivo + .wb-btn { margin-top: 8px; }
+
+.wb-heroi { display: grid; grid-template-columns: 1fr 1.12fr; gap: 4px 26px; }
+.wb-heroi > div > section:first-child { margin-top: 0; }
+.wb-heroi q { display: block; margin: 0 0 12px; padding: 10px 14px; border: 2px solid var(--traco); border-radius: 14px; background: color-mix(in srgb, var(--especie) 22%, #fffdf6); font-size: 1.08rem; font-style: italic; font-weight: 700; quotes: none; }
+.wb-heroi dl { margin: 0 0 8px; }
+.wb-heroi dt { margin-top: 8px; font-family: var(--titulo); font-size: 1.03rem; }
+.wb-heroi dd { margin: 0; }
+.wb-heroi dd::first-letter { text-transform: uppercase; }
+.wb-sonho { padding: 12px 14px; border-radius: 14px; background: #f0dbaa; }
+.wb-sonho.realizado { background: #fff3a0; box-shadow: inset 0 0 0 3px #d98a0b; }
+.wb-sonho p:last-child { margin: 8px 0 0; }
+.wb-melhoria { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-radius: 6px; }
+.wb-melhoria > div:first-child { flex: 1; }
+.wb-melhoria > div:last-child { width: 176px; flex: none; text-align: center; }
+.wb-melhoria .wb-btn { width: 100%; padding-inline: 8px; font-size: 1rem; }
+.wb-melhoria .wb-bolinhas { margin-top: 5px; }
+.wb-melhoria .wb-bolinhas i { width: 16px; height: 16px; }
+.wb-pessoa { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 2px; border: 0; border-radius: 30px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-pessoa:hover strong { text-decoration: underline; }
+.wb-pessoa strong { display: block; }
+.wb-pessoa .wb-rosto { width: 50px; height: 50px; }
+.wb-outros { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 14px; padding-top: 12px; border-top: 3px solid #d2b178; }
+.wb-outros button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 5px 0; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.wb-outros button:hover { background: #f0dbaa; }
+.wb-outros [aria-current] { background: #ffe08a; }
+.wb-outros .wb-rosto { width: 52px; height: 52px; }
+.wb-outros small { font-size: .9rem; }
+
+/* ── Diplomacia: os chefes em pé na clareira ── */
+.wb-clareira { display: grid; place-items: end center; box-sizing: border-box; padding: calc(var(--topo) + 60px) 16px calc(var(--pe) + 26px); background: radial-gradient(60% 30% at 50% 82%, #a8d468, transparent), linear-gradient(180deg, #8fd0ee, #d9efe0 46%, #8cc152 47%, #5f9438); }
+.noite .wb-clareira { background: radial-gradient(60% 30% at 50% 82%, #5d8a4a, transparent), linear-gradient(180deg, #16224f, #3b4f86 46%, #3c6a3c 47%, #274a2b); }
+.wb-roda { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: min(1080px, 100%); margin: auto 0; }
+.wb-convidado { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 14px 6px 14px; border: 0; border-radius: 18px; background: none; color: var(--tinta); font: inherit; cursor: pointer; }
+.wb-convidado .retrato { z-index: 1; transition: transform .14s; }
+.wb-convidado .retrato + strong::before { content: ""; position: absolute; z-index: 0; left: 50%; width: 130px; height: 22px; margin: -26px 0 0 -65px; border-radius: 50%; background: #2a180d40; }
+.wb-convidado > strong { box-sizing: border-box; max-width: 100%; margin-top: 12px; padding: 3px 14px 5px; border: 3px solid var(--traco); border-bottom-width: 6px; border-radius: 12px; border-bottom-color: var(--dono); background: var(--pergaminho); font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; line-height: 1.15; }
+.wb-convidado > small { margin: 5px 0; padding: 0 8px; border-radius: 8px; background: #2a180dc4; color: #fff1cf; font-weight: 700; font-size: .95rem; }
+.wb-convidado > .wb-relacao { align-self: center; }
+.wb-convidado:hover > strong, .wb-convidado[aria-pressed="true"] > strong { background: linear-gradient(180deg, #ffe08a, #f7b92f); }
+.wb-convidado:hover .retrato { transform: scale(1.06); }
+.wb-quer { position: absolute; z-index: 2; top: -12px; padding: 4px 12px 5px; border: 2.5px solid var(--traco); border-radius: 12px; background: #d8372a; color: #fff; font-family: var(--titulo); }
+
+/* ── Tutorial: a Cocó fica entre os botões. Com janela aberta, encolhe para não tapar. ── */
+.wb-guia { position: absolute; z-index: 8; left: 50%; bottom: var(--borda); display: flex; align-items: flex-end; gap: 10px; box-sizing: border-box; width: min(520px, calc(100% - 640px)); transform: translateX(-46%); padding: 9px 14px; border: 5px solid #8a5a33; border-radius: 16px; background: var(--pergaminho); box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco), 0 6px 0 #0003; line-height: 1.25; }
+.wb-guia > div { flex: 1; min-width: 0; }
+.wb-guia-cara { flex: none; margin: -46px -4px -4px -26px; pointer-events: none; }
+.wb-guia p { margin: 3px 0; }
+.wb-guia .wb-guia-passo { margin: 0; font-size: .88rem; font-weight: 700; color: #7a4b1e; }
+.wb-guia strong { font-family: var(--titulo); font-weight: 400; font-size: 1.2rem; }
+.wb-guia .wb-linha { margin: 7px 0 3px; }
+.com-janela .wb-guia-texto, .com-janela .wb-guia-passo { display: none; }
+.com-janela .wb-guia .wb-guia-cara { zoom: .7; }
+.largo.com-janela .wb-guia, .baixo.com-janela:has(.wb-janela.larga) .wb-guia { padding-block: 5px; }
+.largo.com-janela .wb-guia > div, .baixo.com-janela:has(.wb-janela.larga) .wb-guia > div { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
+.largo.com-janela .wb-guia .wb-linha, .baixo.com-janela:has(.wb-janela.larga) .wb-guia .wb-linha { grid-area: 1 / 2 / 3 / 3; flex-wrap: nowrap; }
+.largo.com-janela .wb-guia .wb-btn { padding-inline: 10px; }
+.largo.com-janela .wb-guia { width: min(640px, calc(100% - 640px)); }
+.com-guia:not(.com-janela) .wb-aviso { bottom: 230px; }
+
+/* ── Relatório, festa e espera: aqui sim rola, mas só por dentro ── */
+.wb-palco { position: absolute; inset: 0; box-sizing: border-box; padding: calc(var(--topo) + 10px) 14px 20px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain; animation: wb-chega .24s ease-out; }
+.wb-palco > .wb-cartao { flex: none; box-sizing: border-box; width: 100%; max-width: 1000px; margin: auto; padding: clamp(16px, 3vw, 28px); }
+
+/* ── Celular em pé: janela sobe de baixo e os botões ficam numa fileira só ── */
+.pe .wb-topo { grid-template-columns: 1fr auto; gap: 0; padding: 0; background: var(--madeira); border-bottom: 3px solid var(--traco); pointer-events: auto; }
+.pe .wb-dia, .pe .wb-recursos, .pe .wb-abre-menu { border: 0; background: none; box-shadow: none; }
+.pe .wb-dia { min-height: 48px; padding: 2px 10px; }
+.pe .wb-dia > span { display: flex; align-items: baseline; gap: 10px; }
+.pe .wb-abre-menu { grid-area: 1 / 2; width: 52px; height: 48px; }
+.pe .wb-recursos { grid-area: 2 / 1 / 3 / 3; justify-content: space-between; min-height: 48px; padding: 0 12px 5px; gap: 4px; }
+.pe .wb-recurso .icone { width: 28px; height: 28px; }
+.pe .wb-recurso strong { font-size: 1.15rem; }
+.pe .wb-nav { left: 0; right: 0; bottom: 0; gap: 0; height: 84px; background: var(--madeira); border-top: 3px solid var(--traco); }
+.pe .wb-nav button { width: calc((100% - 118px) / 3); height: 78px; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: .95rem; padding-bottom: 9px; }
+.pe .wb-nav [aria-current] { background: linear-gradient(180deg, #ffe08a, #f7b92f 55%, #e8971c); transform: none; }
+.pe .wb-nav button > img { width: 52px; height: 52px; }
+.pe .wb-nav button > svg { width: 40px; height: 40px; }
+.pe .wb-nav button > b { top: 2px; right: 10px; }
+.pe .wb-turno { right: 4px; bottom: 4px; width: 110px; height: 74px; min-height: 0; flex-direction: column; justify-content: center; gap: 1px; padding: 2px 4px 7px; border-radius: 16px; font-size: .95rem; line-height: 1; white-space: nowrap; }
+.pe .wb-turno .icone { width: 34px; height: 34px; }
+.pe .wb-janela, .pe .wb-janela.meio, .pe .wb-janela.meio.larga { left: 4px; right: 4px; top: auto; bottom: 88px; width: auto; margin: 0; max-height: min(66%, calc(100% - 88px - 104px - 44px)); animation-name: wb-folha; }
+.pe .wb-janela.larga { max-height: calc(100% - 88px - 104px - 44px) !important; }
+@keyframes wb-folha { from { transform: translateY(70%); opacity: .4; } }
+.pe .wb-alerta { flex: 1 1 100%; order: -2; box-sizing: border-box; }
+.pe .wb-alerta p { flex: 1; }
+.pe .wb-placa { min-height: 46px; padding-inline: 12px; }
+.pe .wb-alerta em, .baixo .wb-alerta em { display: none; }
+.pe .wb-roda { grid-template-columns: 1fr 1fr; gap: 8px; }
+.pe .wb-clareira { padding: calc(var(--topo) + 142px) 6px calc(var(--pe) + 8px); }
+.pe.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia-texto { display: none; }
+.pe.com-guia .wb-clareira { padding: calc(var(--topo) + 66px) 6px calc(var(--pe) + 126px); }
+.pe .wb-quer { top: -4px; }
+.pe .wb-convidado { padding: 8px 0 4px; }
+.pe .wb-convidado .retrato { zoom: .78; }
+.pe .wb-convidado > strong { padding-inline: 9px; font-size: 1.05rem; }
+.pe.com-janela .wb-aviso { top: calc(var(--topo) + 6px); bottom: auto; width: calc(100% - 16px); max-width: none; }
+.pe .wb-guia { left: 6px; right: 6px; bottom: 92px; width: auto; transform: none; padding: 7px 12px; }
+.pe .wb-guia-cara { display: none; }
+.pe .wb-guia .wb-btn { padding-inline: 10px; }
+.pe.com-janela .wb-guia { top: calc(var(--topo) + 6px); bottom: auto; }
+.pe.com-janela.com-guia .wb-janela, .pe.com-janela.com-guia .wb-janela.larga { max-height: calc(100% - 88px - 104px - 128px) !important; }
+.pe.com-guia:not(.com-janela) .wb-aviso { bottom: 270px; }
+.pe .wb-virada strong { font-size: 2.2rem; }
+
+.pe .wb-heroi { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+
+/* ── Celular deitado: botões em coluna no polegar esquerdo, janela ao lado deles ── */
+.baixo .wb-topo { gap: 6px; }
+.baixo .wb-dia, .baixo .wb-recursos, .baixo .wb-abre-menu { min-height: 46px; height: 46px; }
+.baixo .wb-dia svg { width: 28px; height: 28px; }
+.baixo .wb-dia { padding-right: 12px; gap: 6px; }
+.baixo .wb-recursos { gap: 16px; padding-inline: 14px; }
+.baixo .wb-recurso .icone { width: 28px; height: 28px; }
+.baixo .wb-recurso strong { font-size: 1.12rem; }
+.baixo .wb-nav { flex-direction: column; gap: 7px; }
+.baixo .wb-nav button { width: 78px; height: 70px; border-radius: 15px; font-size: .9rem; padding-bottom: 6px; }
+.baixo .wb-nav button > img { width: 44px; height: 44px; margin-top: -4px; }
+.baixo .wb-nav button > svg { width: 34px; height: 34px; margin-bottom: 5px; }
+.baixo .wb-nav [aria-current] { transform: translateX(5px); }
+.baixo .wb-turno { min-height: 62px; padding: 4px 18px 9px 12px; font-size: 1.15rem; }
+.baixo .wb-turno .icone { width: 32px; height: 32px; }
+.baixo .wb-faixas { left: 100px; }
+.baixo .wb-janela, .baixo .wb-janela.meio { left: 104px; right: auto; top: 58px; bottom: 8px; width: 372px; margin: 0; max-height: calc(100% - 66px); }
+.baixo .wb-janela.meio.larga { width: auto; right: 14px; margin: 0; height: auto; bottom: 80px; max-height: none; }
+.baixo .wb-janela header { min-height: 50px; padding-block: 3px; }
+.baixo .wb-janela.com-figura header { padding-left: 88px; }
+.baixo .wb-figura { left: 4px; width: 82px; }
+.baixo .wb-figura > * { transform: translateY(52px) scale(.58); transform-origin: 50% 100%; }
+
+.baixo .wb-placa { min-height: 44px; padding: 2px 13px 4px; }
+.baixo .wb-alerta { padding: 4px 6px 6px 12px; }
+.baixo .wb-clareira { place-items: start center; padding: 118px 10px 0 100px; }
+.baixo .wb-roda { margin: 0; gap: 6px; }
+.baixo .wb-convidado .retrato { zoom: .64; }
+.baixo .wb-quer { top: -8px; }
+.baixo .wb-convidado { padding-block: 0; background: none; }
+.baixo .wb-convidado > strong { margin-top: 6px; padding-inline: 8px; font-size: .95rem; white-space: nowrap; }
+.baixo .wb-guia { left: 104px; right: 212px; width: auto; transform: none; bottom: 8px; padding: 5px 10px; font-size: .95rem; }
+.baixo.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia-texto { display: none; }
+.baixo.com-guia:not(.com-janela):has(.wb-clareira) .wb-guia { display: block; padding-block: 2px 5px; }
+.baixo .wb-guia-cara { display: none; }
+.baixo .wb-guia .wb-btn { padding-inline: 10px; }
+.baixo.com-janela .wb-guia { left: 486px; right: 8px; top: 58px; bottom: auto; }
+.baixo.com-janela:has(.wb-janela.larga) .wb-guia { left: 104px; right: 212px; top: auto; bottom: 6px; }
+.baixo.com-janela:has(.wb-janela.larga) .wb-guia strong { font-size: 1rem; }
+.baixo.com-guia .wb-janela.meio.larga { bottom: 96px; }
+.baixo .wb-faixas:has(.wb-alerta) .wb-placa.fixa { display: none; }
+.baixo.com-guia:not(.com-janela) .wb-aviso { bottom: 172px; }
+
+/* Sem mouse não há teclado para explicar. */
+@media (hover: none) { .wb-teclas { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-jogo *, .wb-jogo { animation-duration: .01ms !important; transition: none !important; }
+  .wb-virada { animation: none; }
+}
+
+/* Tela grande: a barra e as janelas crescem junto com a cena. */
+.grande > .wb-topo, .grande > .wb-nav, .grande > .wb-turno, .grande > .wb-faixas, .grande > .wb-janela, .grande > .wb-aviso, .grande > .wb-guia, .grande .wb-roda, .grande > .wb-virada > div { zoom: 1.22; }
+
+/* A prévia do próximo nível, dentro da janela do prédio. */
+.wb-vai-ficar { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 6px 12px; border-radius: 12px; background: rgba(120, 78, 30, 0.1); }
+.wb-vai-ficar img { width: 128px; height: 116px; margin-top: -14px; object-fit: contain; object-position: bottom; }
+.wb-vai-ficar figcaption { font-weight: 700; }
+
+/* A ficha da terra: marcha a caminho e dificuldade. */
+.wb-vem-ai { margin: 0 0 14px; padding: 10px 14px 12px; border: 3px solid var(--traco); border-radius: 14px; background: #a8281c; color: #fff; }
+.wb-dentro .wb-vem-ai h3 { margin: 0 0 4px; color: #fff; }
+.wb-dentro .wb-vem-ai p { margin: 0 0 10px; font-weight: 700; }
+.wb-vem-ai .cena-tropa b { color: var(--tinta); }
+.wb-dificuldade { display: flex; align-items: center; gap: 12px; }
+.wb-bolinhas i.brava { background: #d8372a; }
+
+/* ── Ajudantes: quem trabalha em cada lugar ── */
+.wb-escala, .wb-time, .wb-fatores { margin: 0; padding: 0; list-style: none; }
+.wb-escala li { margin-bottom: 6px; border: 2px solid #d2b178; border-radius: 14px; background: #fffaf0; }
+.wb-escala .aqui { border-color: #3f7a24; background: #e6f2cf; }
+.wb-escalar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 4px 10px 4px 5px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-escalar:hover:not(:disabled) { background: #f0dbaa; }
+.wb-escalar:disabled { cursor: not-allowed; }
+.wb-escalar[disabled] .wb-rosto, .wb-time .longe .wb-rosto { filter: grayscale(.9); opacity: .65; }
+.wb-escalar .wb-rosto { width: 50px; height: 50px; }
+.wb-escalar strong, .wb-time strong { display: block; font-family: var(--titulo); font-weight: 400; font-size: 1.06rem; line-height: 1.15; }
+.wb-escalar em { margin-left: 7px; padding: 1px 8px 2px; border-radius: 9px; background: #3f7a24; color: #fff; font-family: "Alegreya Sans", sans-serif; font-style: normal; font-weight: 800; font-size: .84rem; white-space: nowrap; }
+.wb-traz { max-width: 118px; font-weight: 800; text-align: right; }
+.wb-traz .custo { justify-content: flex-end; gap: 2px 7px; }
+.wb-traz .icone { width: 21px; height: 21px; }
+.wb-escala-mais { padding: 2px 12px 10px; }
+.wb-fatores { display: flex; flex-wrap: wrap; gap: 5px; }
+.wb-escala .wb-fatores li { margin: 0; padding: 1px 9px 2px; border: 0; border-radius: 10px; background: #cfe3a8; font-weight: 700; font-size: .94rem; }
+.wb-dentro .wb-escala-mais .wb-nota { margin: 0; }
+.wb-btn.ligado { border-color: var(--traco); background: linear-gradient(180deg, #8fcb58, #55932f); color: #fff; text-shadow: 0 1px 0 #24470f; }
+.wb-time li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 2px solid #e2c892; }
+.wb-time .wb-rosto { width: 52px; height: 52px; }
+.wb-turno > b { position: absolute; top: -13px; left: 14px; padding: 1px 10px 2px; border: 2.5px solid var(--traco); border-radius: 13px; background: #ffe08a; color: var(--tinta); font-weight: 400; font-size: 1rem; line-height: 1.2; text-shadow: none; white-space: nowrap; }
+.wb-turno > b small { font: inherit; }
+.pe .wb-turno > b { top: -12px; left: auto; right: 4px; font-size: .88rem; }
+.wb-truques { margin: 0 0 10px; padding-left: 18px; font-size: 1rem; }
+.wb-truques li { margin-bottom: 4px; }
+.wb-truque { display: block; margin-top: 3px; }

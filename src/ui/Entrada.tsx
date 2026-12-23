@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { villageNameError, type GameState } from "../core/game";
-import keyArt from "../../img/key-art-01-principal-menor.jpg";
+import logo from "../../img/logo.webp";
+import { FundoVivo } from "./FundoVivo";
 import { api, ApiError, type GameResponse, type PublicUser } from "./servico";
 
 function nicknameClientError(value: string): string | null {
@@ -78,23 +79,18 @@ export function AuthScreen({
   }
 
   return (
-    <main className="auth-page" style={{ backgroundImage: `url(${keyArt})` }}>
+    <main className="auth-page">
+      <FundoVivo />
       <div className="auth-shade" />
       <section className="auth-hero">
-        <div className="brand-row">
-          <span className="logo-mark">W</span>
-          <div>
-            <strong>WarBaridade</strong>
-            <span>Em busca da batalha perfeita</span>
-          </div>
-        </div>
+        <img className="auth-logo" src={logo} alt="WarBaridade: em busca da batalha perfeita" width={957} height={372} />
         <h1>Estratégia, diplomacia e muita guerra — com bárbaros que são animais engraçados.</h1>
         <p>
           Galinha guerreira, ovelha escudeira, urso apaixonado por mel: cada espécie luta e
           trabalha do seu jeito atrapalhado. Vence a inteligência e a união, não só a força.
         </p>
         <ul className="hero-list">
-          <li>Tropa que trabalha para enriquecer a vila</li>
+          <li>Ajudantes que põem a vila para render</li>
           <li>6 espécies, 6 superpoderes, zero gore</li>
           <li>Humor slapstick como mecânica</li>
         </ul>
@@ -243,10 +239,11 @@ export function NameVillageScreen({ user, onName, onLogout }: {
   }
 
   return (
-    <main className="naming-page" style={{ backgroundImage: `url(${keyArt})` }}>
+    <main className="naming-page">
+      <FundoVivo />
       <div className="auth-shade" />
       <section className="naming-card">
-        <p className="eyebrow">Passo 1 de 6 · Conta pronta, {user.nickname}</p>
+        <p className="eyebrow">Passo 1 de 7 · Conta pronta, {user.nickname}</p>
         <h1>Nomeie sua vila fraquinha</h1>
         <p className="muted">
           O nome é a sua identidade no mundo: aparece no mapa, na diplomacia e nos placares — e

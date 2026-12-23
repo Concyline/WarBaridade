@@ -14,7 +14,8 @@
  * 409 a vila mudou (vem o estado atual; o cliente mostra e tenta de novo) | 413 | 415 |
  * 422 a regra do jogo não deixa (vem `error` pronto para a tela) | 500 save ilegível.
  */
-import { applyProduction, parseGameState, type GameState } from "../src/core/game";
+import { parseGameState, type GameState } from "../src/core/game";
+import { aTurnos } from "../src/core/turno";
 import { cancelJob, startBuilding, startTraining, villageOverview, type VillageResult } from "../src/core/village";
 
 export interface VillageDeps {
@@ -31,12 +32,12 @@ export interface VillageDeps {
 }
 
 export type Body = Record<string, unknown>;
-type Action = (state: GameState, body: Body, now: Date) => VillageResult;
+type Action = (state: GameState, body: Body) => VillageResult;
 
 const ACTIONS = new Map<string, Action>([
-  ["/api/aldeia/obras", (state, body, now) => startBuilding(state, body.building, now)],
-  ["/api/aldeia/treinos", (state, body, now) => startTraining(state, body.species, body.quantity ?? 1, now)],
-  ["/api/aldeia/filas/cancelar", (state, body, now) => cancelJob(state, body.id, now)],
+  ["/api/aldeia/obras", (state, body) => startBuilding(state, body.building)],
+  ["/api/aldeia/treinos", (state, body) => startTraining(state, body.species, body.quantity ?? 1)],
+  ["/api/aldeia/filas/cancelar", (state, body) => cancelJob(state, body.id)],
 ]);
 
 export const MAX_BODY = 2_000;
@@ -84,18 +85,19 @@ export async function handleVillageRequest(request: Request, deps: VillageDeps):
 
   const saved = await deps.load(player);
   if (!saved) return json(404, { error: "Vila não encontrada." });
-  const parsed = parseGameState(saved.state);
-  if (!parsed) return json(500, { error: "Não consegui ler a sua vila. Nada foi apagado." });
+  const lido = parseGameState(saved.state);
+  if (!lido) return json(500, { error: "Não consegui ler a sua vila. Nada foi apagado." });
   const now = deps.now?.() ?? new Date();
+  const parsed = aTurnos(lido, now);
 
-  // Ler não grava: o tempo é recalculado a cada pedido a partir do lastTickAt salvo.
-  if (!action) return json(200, view(applyProduction(parsed, now), saved.version));
+  // Ler não grava. O tempo da ilha só anda em POST /api/jogo/acoes, com a ação passarTurno.
+  if (!action) return json(200, view(parsed, saved.version));
 
   const conflict = (state: GameState, version: number) =>
-    json(409, { error: "A vila mudou em outra aba. Confira e tente de novo.", ...view(applyProduction(state, now), version) });
+    json(409, { error: "A vila mudou em outra aba. Confira e tente de novo.", ...view(aTurnos(state, now), version) });
   if (body.version !== saved.version) return conflict(parsed, saved.version);
 
-  const result = action(parsed, body, now);
+  const result = action(parsed, body);
   if (!result.ok) return json(422, { error: result.mensagem, ...view(result.state, saved.version) });
 
   if (!(await deps.save(player, result.state, saved.version))) {

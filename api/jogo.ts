@@ -79,7 +79,7 @@ export async function handleGameRequest(request: Request, deps: GameDeps): Promi
     const dia = emDia(parsed, now);
     const repetido = id !== null && parsed.ultimaJogada === id;
     if (!agir || repetido || version !== saved.version) {
-      // Turno do mundo sorteia coisas: grava na hora, para a próxima leitura contar a mesma história.
+      // Save convertido ou mundo recém-criado: grava na hora, para a próxima leitura contar a mesma história.
       if (dia.mudou && !(await deps.save(player, dia.state, saved.version))) continue;
       const atual = view(dia.state, saved.version + (dia.mudou ? 1 : 0), now);
       if (repetido) return json(200, { ...atual, ok: true, mensagem: "Esse pedido já tinha valido. Tudo certo!" });

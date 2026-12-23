@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   applyProduction,
   buildingCost,
+  containsBlockedTerm,
   calculateRates,
   createInitialGameState,
   parseTroopAllocation,
+  SPECIES_IDS,
   validateVillageName,
   type GameState,
 } from "./game.ts";
@@ -38,7 +40,7 @@ describe("produção e fome", () => {
     expect(applyProduction(state, start)).toBe(state);
   });
 
-  test("reserva consome metade da comida de quem está pronto", () => {
+  test("quem descansa come metade de quem espera de elmo", () => {
     const ready = stateWithUrsos(50, new Date());
     ready.troops.urso = { count: 1, working: 0, standbyMode: "ready" };
     const reserve = stateWithUrsos(50, new Date());
@@ -51,6 +53,7 @@ describe("produção e fome", () => {
 describe("tropas no servidor", () => {
   test("parseTroopAllocation ignora o count do cliente", () => {
     const current = createInitialGameState().troops;
+    current.urso.count = 1;
     const parsed = parseTroopAllocation(
       {
         galinha: { count: 999, working: 6, standbyMode: "ready" },
@@ -75,9 +78,11 @@ describe("tropas no servidor", () => {
       },
       current,
     );
-    expect(valid?.galinha.count).toBe(6);
+    expect(valid?.galinha.count).toBe(8);
     expect(valid?.urso.count).toBe(1);
     expect(valid?.urso.working).toBe(1);
+    // Quem não trabalha descansa, diga o cliente o que disser.
+    for (const id of SPECIES_IDS) expect(valid![id].standbyMode).toBe("reserve");
   });
 });
 
@@ -90,5 +95,27 @@ describe("moderação e custos", () => {
 
   test("custo do primeiro nível da Fazenda", () => {
     expect(buildingCost("farm", 1)).toEqual({ patacas: 35, madeira: 25, comida: 0 });
+  });
+});
+
+test("a vila começa só com Galinha, Ovelha e Coruja, e cabe no Alojamento", () => {
+  const { troops } = createInitialGameState();
+  expect(SPECIES_IDS.filter((id) => troops[id].count > 0)).toEqual(["galinha", "ovelha", "coruja"]);
+  for (const id of SPECIES_IDS) expect(troops[id].working).toBeLessThanOrEqual(troops[id].count);
+});
+
+describe("nome da vila", () => {
+  test("barra palavrão, ódio e disfarces", () => {
+    for (const nome of ["Putas do Vale", "p o r r a", "Vila Hitler", "Nazistas", "Caralhos", "Merdinha", "Pau no Cu", "Viado",
+      "Porraa", "Arrombado", "Estupro", "PQP", "VilaHitler", "C4ralho", "P0rra", "Merda2"]) {
+      expect([nome, containsBlockedTerm(nome)]).toEqual([nome, true]);
+      expect(validateVillageName(nome)).toBeNull();
+    }
+  });
+  test("nome inocente passa", () => {
+    for (const nome of ["Computador", "Disputa", "Vila Pataca Feroz", "Porrada Fofa", "Vila do Veado", "Pinto Bravo", "Cuscuz da Serra",
+      "Oficina do Urso", "Vila A B C", "Toca do Macaco", "Reputacao", "Curral", "Massa", "Cuca Legal"]) {
+      expect([nome, containsBlockedTerm(nome)]).toEqual([nome, false]);
+    }
   });
 });

@@ -8,7 +8,7 @@ Só precisa rodar de novo se a arte mudar:  python tools/recortar-sprites.py  (p
 Como funciona:
 1. O fundo creme é apagado a partir da borda da imagem. O traço escuro em volta do bicho segura o apagador,
    por isso a barriga clara da galinha e a lã da ovelha não somem.
-2. Sombra, poeira e risco de movimento ficam meio transparentes, para combinar com qualquer chão.
+2. Sombra e poeira meio transparentes são apagadas: quem desenha isso é o canvas, preso ao chão.
 3. Cada pedaço solto (pena, estrela, risco) vai para o quadro do bicho mais próximo.
 4. APAGAR tira o que era cenário da arte: linha do chão, castelo e lua da coruja, muro e cerca do javali.
 """
@@ -26,7 +26,7 @@ IMG = Path(sys.argv[1]) if len(sys.argv) > 1 else RAIZ / "img"
 ESPECIES = ["galinha", "ovelha", "coruja", "javali", "lobo", "urso"]
 QUADROS = ["parado", "correndo", "golpe", "golpe2", "defesa", "poder", "tonto", "festa"]
 CELULA = (336, 378)  # a folha original é uma grade de 4 x 2 em 1344 x 756
-ESCALA = 0.75  # da arte original para a folha do jogo
+ESCALA = 1  # da arte original para a folha do jogo; menor que isso, o urso borra em tela nítida
 FOLGA = 2
 
 # Linha do pé (y na imagem original) de cada fileira.
@@ -125,6 +125,13 @@ def recortar(especie):
     alfa[poligonos(APAGAR.get(especie, []), alfa.shape)] = 0
     alfa[poligonos(TAPAR.get(especie, []), alfa.shape)] = 1
 
+    # Sombra no chão, poeira e grãos de JPEG saem: o jogo desenha os dele, presos ao chão. Fica o que está colado no traço.
+    solido = nd.binary_opening(alfa > 0.72, np.ones((2, 2)))
+    solto = (alfa < 0.72) & ~nd.binary_dilation(solido, iterations=2)
+    if especie == "lobo":  # menos o luar do uivo, que é parte da graça
+        solto &= ~((yy > 378) & (xx > 365) & (xx < 690) & (yy < 690))
+    alfa[solto] = 0
+
     # Tira o creme que estava misturado na borda, senão o bicho fica com auréola clara.
     cor = np.where(alfa[..., None] > 0, (a - fundo * (1 - alfa[..., None])) / np.maximum(alfa[..., None], 0.05), 0)
     rgba = np.dstack([np.clip(cor, 0, 255), alfa * 255]).round().astype(np.uint8)
@@ -215,7 +222,7 @@ def main():
     for e, (folha, dados, altura) in zip(ESPECIES, prontos):
         folha.save(RAIZ / f"img/sprites/{e}.webp", quality=86, method=4)
         corpo = "".join(f"      {k}: {json.dumps(v)},\n" for k, v in dados.items())
-        linhas.append(f"  {e}: {{\n    altura: {altura},\n    quadros: {{\n{corpo}    }},\n  }},\n")
+        linhas.append(f"  {e}: {{\n    altura: {altura},\n    folha: {{ w: {folha.width}, h: {folha.height} }},\n    quadros: {{\n{corpo}    }},\n  }},\n")
         print(e, folha.size, (RAIZ / f"img/sprites/{e}.webp").stat().st_size // 1024, "KB")
     (RAIZ / "src/canvas/sprites-data.ts").write_text(
         "/** GERADO por tools/recortar-sprites.py. Para ajustes manuais, use SPRITES em sprites.ts. */\n"
@@ -225,7 +232,7 @@ def main():
         "/** [x, y, largura, altura, apoioX, apoioY] em pixels da folha. O apoio é o pé do bicho no chão. */\n"
         "export type Quadro = readonly [number, number, number, number, number, number];\n\n"
         "export interface FolhaDados {\n  /** Altura do bicho parado, do pé ao topo do elmo. Serve para acertar o tamanho na tela. */\n"
-        "  altura: number;\n  quadros: Record<QuadroId, Quadro>;\n}\n\n"
+        "  altura: number;\n  /** Tamanho da imagem inteira. */\n  folha: { w: number; h: number };\n  quadros: Record<QuadroId, Quadro>;\n}\n\n"
         "export const SPRITES_DATA: Record<SpeciesId, FolhaDados> = {\n" + "".join(linhas) + "};\n", encoding="utf-8")
 
 

@@ -3,12 +3,14 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, SPECIES_IDS, type Folga, type Resources } from "./game";
+import { parseGameState, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
-import type { Lado, RelatorioBatalha, RelatorioLado, Tropa, TropaCompleta } from "./battle";
-import type { BatalhaPendente, ComandoDeBatalha, Desfecho } from "./jogada";
+import type { Tropa } from "./tropa";
+import type { BatalhaPendente, Desfecho } from "./invasao";
+import type { Novidades } from "./sonhos";
+import type { GritoDado, HeroiNoTabuleiro, Peso, Plano } from "./tabuleiro";
 
 type Obj = Record<string, unknown>;
 
@@ -69,25 +71,45 @@ export function parseWorld(raw: unknown): WorldState | null {
   }
 }
 
-/** Batalha em andamento. Estragada ou de um lugar que não existe mais: some, e a tropa fica em casa. */
+const NOMES_DOS_PLANOS: readonly Plano[] = ["avancar", "proteger", "flanquear"];
+const casa = (v: unknown) => int(v, 0, 76);
+function peso(v: unknown): Peso {
+  const p = obj(v);
+  return { vida: num(p.vida, 0, 100), forca: num(p.forca, 0, 100) };
+}
+
+/**
+ * Batalha em andamento. Estragada, de um lugar que não existe mais ou de antes do tabuleiro (tropa numerosa em campo):
+ * some. Ninguém se perde, porque a tropa nunca saiu da conta da vila.
+ */
 export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | null {
   try {
     const b = obj(raw);
     const desde = texto(b.desde);
     exige(Number.isFinite(Date.parse(desde)));
     const marcha = b.marcha === null ? null : int(b.marcha);
-    exige(marcha === null || w.marchas.some((m) => m.id === marcha));
-    const enviados = tropa(b.enviados);
-    exige(!vazia(enviados));
-    const comandos = b.comandos === undefined ? undefined : lista(b.comandos, (c): ComandoDeBatalha =>
-      ({ em: int(c.em, 0, 1_000_000), especie: um(c.especie, SPECIES_IDS) }), 300);
-    exige(!comandos || comandos.every((c, i) => i === 0 || c.em >= comandos[i - 1]!.em));
+    const territorio = um(b.territorio, w.territorios.map((t) => t.id));
+    exige(marcha === null || w.marchas.some((m) => m.id === marcha && m.alvo === territorio));
+    const bando = lista(b.bando, (m): HeroiNoTabuleiro => {
+      const heroi = um(m.heroi, SPECIES_IDS);
+      const r = obj(m.reforco);
+      return {
+        heroi, casa: casa(m.casa), plano: um(m.plano, NOMES_DOS_PLANOS),
+        reforco: { ...peso(r), guarda: num(r.guarda, 0, 1), classe: r.classe === null ? null : um(r.classe, CLASSES_DO_HEROI[heroi]),
+          ...(typeof r.sonho === "boolean" ? { sonho: r.sonho } : {}), ...(r.dupla === undefined ? {} : { dupla: num(r.dupla, 1, 3) }) },
+      };
+    }, SPECIES_IDS.length);
+    exige(bando.length > 0);
+    for (const campo of ["heroi", "casa"] as const) exige(new Set(bando.map((m) => m[campo])).size === bando.length);
+    const opcoes = obj(b.opcoes);
     return {
-      ...(comandos ? { comandos } : {}),
-      ...(b.visto === undefined ? {} : { visto: int(b.visto, 0, 1_000_000) }),
-      ...(b.fome === true ? { fome: true } : {}),
-      territorio: um(b.territorio, w.territorios.map((t) => t.id)), marcha, enviados, desde,
-      reforcos: lista(b.reforcos, (r) => ({ ia: um(r.ia, w.ias.map((ia) => ia.id)), tropa: tropa(r.tropa) }), 20),
+      territorio, marcha, desde, bando,
+      opcoes: { gritos: int(opcoes.gritos, 0, 20), inimigo: peso(opcoes.inimigo) },
+      gritos: lista(b.gritos, (g): GritoDado => {
+        const base = { heroi: um(g.heroi, SPECIES_IDS), lance: int(g.lance, 0, 1_000) };
+        return um(g.tipo, ["poder", "plano"]) === "poder" ? { tipo: "poder", ...base } : { tipo: "plano", plano: um(g.plano, NOMES_DOS_PLANOS), ...base };
+      }, 20),
+      visto: int(b.visto, 0, 1_000),
     };
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;
@@ -95,58 +117,29 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
   }
 }
 
-/** Folgas validadas. Ausentes ou estragadas: ninguém descansa. */
-export function parseFolgas(raw: unknown): Folga[] | null {
-  if (raw === undefined) return null;
-  try {
-    return lista(raw, (f): Folga => {
-      const ate = texto(f.ate);
-      exige(Number.isFinite(Date.parse(ate)));
-      return { ate, motivo: um(f.motivo, ["lutou", "lutouNaRoca", "trocou"]), tropa: tropa(f.tropa) };
-    });
-  } catch (erro) {
-    if (erro instanceof SaveInvalido) return null;
-    throw erro;
-  }
-}
-
-const LADOS: readonly Lado[] = ["ataque", "defesa"];
-
-function completa(v: unknown, min = 0): TropaCompleta {
-  const t = obj(v);
-  return Object.fromEntries(SPECIES_IDS.map((id) => [id, int(t[id], min, 9_999)])) as TropaCompleta;
-}
-function relatorioLado(v: unknown): RelatorioLado {
-  const l = obj(v);
-  return {
-    enviados: completa(l.enviados), caidos: completa(l.caidos), perdas: completa(l.perdas),
-    sobreviventes: completa(l.sobreviventes), saldo: completa(l.saldo, -9_999),
+function novidades(v: unknown): Novidades {
+  const n = obj(v);
+  const ids = <T extends string>(l: unknown, opcoes: readonly T[]): T[] => {
+    exige(Array.isArray(l) && l.length <= opcoes.length);
+    return l.map((id) => um(id, opcoes));
   };
-}
-function relatorio(v: unknown): RelatorioBatalha {
-  const r = obj(v);
-  const vergonha = obj(r.vergonha);
-  exige(typeof r.conquista === "boolean" && Array.isArray(r.eventosComicos) && r.eventosComicos.length <= 50);
-  return {
-    vencedor: um(r.vencedor, LADOS), perdedor: um(r.perdedor, LADOS), motivo: um(r.motivo, ["todosCairam", "rendicao", "tempo"]),
-    duracaoMs: num(r.duracaoMs), conquista: r.conquista, ataque: relatorioLado(r.ataque), defesa: relatorioLado(r.defesa),
-    capturados: completa(r.capturados), saque: recursos(r.saque),
-    vergonha: { lado: um(vergonha.lado, LADOS), forca: num(vergonha.forca), duracaoMin: num(vergonha.duracaoMin) },
-    resumo: texto(r.resumo), eventosComicos: r.eventosComicos.map(texto),
-  };
+  return { sonhos: numeros(n.sonhos, SPECIES_IDS, 0, 99_999), realizados: ids(n.realizados, SPECIES_IDS), duplas: ids(n.duplas, DUPLA_IDS) };
 }
 
-/** Relatório guardado. É só leitura para a pessoa: estragado, some sem mexer em mais nada. */
+/** Resultado guardado. É só leitura para a pessoa: estragado ou de antes do tabuleiro, some sem mexer em mais nada. */
 export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
   try {
     const d = obj(raw);
+    exige(typeof d.venceu === "boolean");
     return {
-      lado: um(d.lado, LADOS), territorio: um(d.territorio, w.territorios.map((t) => t.id)), quando: texto(d.quando),
-      relatorio: relatorio(d.relatorio), meu: relatorio(d.meu),
-      aliados: lista(d.aliados, (a) => ({
-        ia: um(a.ia, ["jogador", ...w.ias.map((ia) => ia.id)]), tropa: tropa(a.tropa), perdas: tropa(a.perdas),
-      }), 20),
+      lado: um(d.lado, ["ataque", "defesa"]), territorio: um(d.territorio, w.territorios.map((t) => t.id)), quando: texto(d.quando),
+      contra: d.contra === null ? null : um(d.contra, w.ias.map((ia) => ia.id)),
+      venceu: d.venceu, motivo: um(d.motivo, ["capitao", "inimigosCairam", "bandoCaiu", "tempo"]), rodadas: int(d.rodadas, 0, 100),
+      bando: lista(d.bando, (m) => ({ heroi: um(m.heroi, SPECIES_IDS), caiu: m.caiu === true }), SPECIES_IDS.length),
+      premio: recursos(d.premio),
       ...(d.guarda === undefined ? {} : { guarda: tropa(d.guarda) }),
+      ...(d.novidades === undefined ? {} : { novidades: novidades(d.novidades) }),
+      ...(d.sozinho === true ? { sozinho: true as const } : {}),
     };
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;
@@ -174,6 +167,7 @@ function ler(w: Obj): WorldState {
       nivel: int(t.nivel, 0, 5), terreno: um(t.terreno, ["campo", "floresta", "forte", "mel"]),
       dono: t.dono === null ? null : player(t.dono), guarnicao: tropa(t.guarnicao),
       bonus: recursos(t.bonus), saque: recursos(t.saque), vizinhos: t.vizinhos.map((v) => um(v, idsTerra)),
+      ...(t.passagem === true ? { passagem: true } : {}),
     };
     // Fora as terras do jogador e as capitais, sempre há alguém de guarda (a batalha exige).
     exige(lido.capital || lido.dono === "jogador" || !vazia(lido.guarnicao));
@@ -214,22 +208,26 @@ function ler(w: Obj): WorldState {
       const marcha: Marcha = {
         id: int(m.id), ia: iaId(m.ia), alvo: um(m.alvo, idsTerra), tropa: tropa(m.tropa),
         chegaNoTurno: int(m.chegaNoTurno), motivo: um(m.motivo, ["ambicao", "vinganca", "traicao"]),
+        ...(m.socios === undefined ? {} : { socios: lista(m.socios, (s) => ({ ia: iaId(s.ia), tropa: tropa(s.tropa) }), 20) }),
       };
       exige(!vazia(marcha.tropa) && !territorios.find((t) => t.id === marcha.alvo)!.capital);
       return marcha;
     }),
     propostas: lista(w.propostas, (p): Proposta => ({
-      id: int(p.id), ia: iaId(p.ia), tipo: um(p.tipo, ["alianca", "paz", "troca", "cobranca"]),
+      id: int(p.id), ia: iaId(p.ia), tipo: um(p.tipo, ["alianca", "paz", "troca", "cobranca", "divisao"]),
       oferece: recursos(p.oferece), pede: recursos(p.pede), expiraNoTurno: int(p.expiraNoTurno), texto: texto(p.texto),
+      ...(p.tipo === "divisao" ? { terra: um(p.terra, idsTerra) } : {}),
     })),
     noticias: lista(w.noticias, (n): Noticia => ({
       turno: int(n.turno),
       tipo: um(n.tipo, [
         "conquista", "ataqueFalhou", "marcha", "defesa", "perda", "alianca", "fimAlianca", "guerra", "paz",
         "traicao", "presente", "proposta", "troca", "amizade", "reforco",
+        "uniao", "acordo", "rotina",
       ]),
       texto: texto(n.texto), quem: player(n.quem), alvo: n.alvo === null ? null : player(n.alvo),
       territorio: n.territorio === null ? null : um(n.territorio, idsTerra),
+      ...(n.porque === undefined ? {} : { porque: texto(n.porque) }),
     })),
     vergonhaAte: numeros(w.vergonhaAte, players, 0, Number.MAX_SAFE_INTEGER),
     sossegoAteTurno: int(w.sossegoAteTurno), proximoId: int(w.proximoId),
@@ -244,9 +242,30 @@ function ler(w: Obj): WorldState {
         const a = obj(v);
         return [iaId(id), {
           mimos: int(a.mimos), mimoTurno: int(a.mimoTurno), recusaAteTurno: int(a.recusaAteTurno),
-          trocaAteTurno: int(a.trocaAteTurno), ajudaAteTurno: int(a.ajudaAteTurno),
+          trocaAteTurno: int(a.trocaAteTurno),
+          ...(a.conversaAteTurno === undefined ? {} : { conversaAteTurno: int(a.conversaAteTurno) }),
         }];
       })),
     }),
+    ...(w.temporada === undefined ? {} : (() => {
+      const t = obj(w.temporada);
+      return { temporada: { numero: int(t.numero, 1), vitorias: int(t.vitorias), derrotas: int(t.derrotas) } };
+    })()),
+    ...(w.heroisDesde === undefined ? {} : (() => {
+      const d = obj(w.heroisDesde);
+      return { heroisDesde: { temporada: int(d.temporada, 1), turno: int(d.turno) } };
+    })()),
+    ...(w.ataqueNoTurno === undefined ? {} : { ataqueNoTurno: int(w.ataqueNoTurno) }),
+    // Sem contorno: mundo de antes do continente, com a ilha oval. Quem troca o mapa é continente.ts.
+    ...(w.costa === undefined ? {} : (() => {
+      const costa = lista(w.costa, (p) => ({ x: num(p.x, 0, 2_000), y: num(p.y, 0, 2_000) }));
+      exige(costa.length >= 3);
+      return { costa };
+    })()),
+    ...(w.uniao === undefined ? {} : (() => {
+      const u = obj(w.uniao);
+      exige(Array.isArray(u.membros) && u.membros.length <= 20);
+      return { uniao: { membros: u.membros.map(iaId), ateTurno: int(u.ateTurno) } };
+    })()),
   };
 }

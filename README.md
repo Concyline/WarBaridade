@@ -5,32 +5,34 @@
 > **Em busca da batalha perfeita.**
 > Estratégia, diplomacia e muita guerra — tudo em um jogo épico e divertido.
 
-**WarBaridade** é um jogo de estratégia medieval em que **todos os bárbaros são animais engraçados** — sem bárbaros humanos, sem gore, com humor slapstick. Cada espécie tem força, custo e velocidade de ataque próprios, como na natureza: **quanto mais forte, mais lento para atacar**; e cada espécie tem **1 superpoder único**, usado para fazer, do seu jeito atrapalhado, o papel de uma tropa medieval (linha de escudos, arqueiros, flanco, cerco, campeão).
+**WarBaridade** é um jogo de estratégia medieval em que **todos os bárbaros são animais engraçados** — sem bárbaros humanos, sem gore, com humor slapstick. Cada espécie tem força, custo e velocidade de ataque próprios, como na natureza: **quanto mais forte, mais lento para agir**; e cada espécie tem **1 superpoder único** e um **herói único**, com história, sonho e amigo de dupla.
 
 ## 🎮 Como se joga
 
-- **Começa fraquinho e cresce:** o jogador nomeia sua vila, constrói e evolui construções — a fantasia central —, faz a tropa **trabalhar** para gerar Patacas/recursos e **lutar** por saque e conquista, até evoluir **Vila → Cidade → Império** e disputar o posto de **Rei do Mundo**.
-- **Vence pela inteligência e união:** ninguém vence só na força bruta. Composição de espécies, superpoderes disparados na hora certa (combate híbrido), trabalho coletivo e alianças derrubam até o mais forte.
+- **Começa fraquinho e cresce:** o jogador nomeia sua vila, põe os ajudantes para **trabalhar**, evolui os prédios e treina os **seis heróis**. Comida treina Vida, Patacas treinam Força e Madeira treina Guarda.
+- **Luta de tabuleiro automática:** arrume de 4 a 6 heróis, escolha o plano de cada um e veja a briga acontecer. Você tem 3 gritos para soltar superpoderes na hora certa. Não há sorteio.
+- **Vence pela inteligência e união:** freguês, cerco, golpe pelas costas, morro, duplas de amigos e alianças derrubam até o mais forte.
 - **Moeda:** a **Pataca**, com uma pata de pato carimbada de um lado da moeda.
-- **Mundo:** multiplayer povoado por **players de IA** com personalidades mistas desde o dia 1 — o mundo nunca está vazio — em temporadas contínuas, até um novo Rei do Mundo ser reconhecido pelo maior domínio (o rei paga imposto periódico; periodicidade e percentual a definir).
+- **Mundo:** 30 terras num continente que muda a cada temporada, e quatro vilas de **IA** com personalidades diferentes. O jogo anda por turnos: 42 fazem uma temporada, que termina em festa.
 
 ## ✨ Decisões já definidas
 
 - Público **família, 10+**; sessões **mistas** (curtas de gestão + longas de batalha/diplomacia).
-- Combate **híbrido**: planeja a composição antes e dispara os superpoderes durante a luta.
-- **MVP em loop completo**: vila nomeável, tropa trabalhando/lutando, batalha híbrida, mapa com saque e diplomacia simples com IA. Império e Rei do Mundo ficam para depois.
+- Luta **de tabuleiro, automática**: arrumação e planos antes, 3 gritos durante (mudou em 22/12/2026).
+- **MVP em loop completo**: vila nomeável, ajudantes trabalhando, heróis lutando, mapa com saque e diplomacia com IA. Império e Rei do Mundo ficam para depois.
 - **6 espécies no MVP**: Galinha Guerreira, Ovelha, Coruja, Javali, Lobo e Urso.
-- Recursos do MVP: **Patacas, Madeira e Comida** (a tropa consome comida continuamente; os fortes comem mais). Ao conquistar, todos os sobreviventes passam ao dominante.
-- Predadores e presas em **paz cômica** na mesma vila; derrota **doida e engraçada**, com perda de alguns combatentes e fraqueza temporária leve.
+- Recursos do MVP: **Patacas, Madeira e Comida** (os ajudantes comem a cada turno; os fortes comem mais). Ao conquistar, os sobreviventes passam ao dominante.
+- Predadores e presas em **paz cômica** na mesma vila; derrota **doida e engraçada**, sem perder ninguém: um consolo e 2 turnos de vergonha.
 - Traição custa **reputação + retaliação**.
 - Direção **2D ilustrada**, com **som-assinatura por espécie**, humor como mecânica e modelo **grátis, sem pay-to-win**.
-- Tutorial guiado na primeira sessão: nomear → trabalhar → construir → treinar → primeira batalha.
+- Tutorial guiado na primeira sessão: nomear → trabalhar → construir → treinar um herói → passar o turno → primeira batalha → falar com um chefe.
 
 ## 📄 Documentação do projeto
 
 - **[GDD — Game Design Document](docs/GDD.md)** — pitch, tema, pilares, sistemas, economia, progressão/jornada ao trono, MVP, roadmap e questões abertas.
 - **[Pesquisa de similares e diferencial](docs/PESQUISA-SIMILARES.md)** — Clash of Clans, Rise of Kingdoms, Tribal Wars, Forge of Empires e The Battle Cats; o que cada um tem e onde mora o diferencial do WarBaridade.
-- **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) e sprite sheets de movimento dos 6 bichos.
+- **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) sprite sheets de movimento dos 6 heróis e as artes de valentões, chefes, prédios e ajudantes (feitas por `tools/artes/`).
+- **[Trilha sonora](docs/TRILHA-SONORA.md)** — conceito "Ópera de Brinquedo" (ópera de guerra que vira desenho animado), faixas por tela, batalha adaptativa, motivos dos heróis e plano de integração; maquete para ouvir em [docs/trilha-maquete.html](docs/trilha-maquete.html).
 - **[Tecnologia](docs/TECNOLOGIA.md)** — decisão da branch `TEC`: só browser (HTML5/Canvas 2D + DOM, React + TypeScript + Vite), sem engine nativa; aplicação na Vercel, API em Bun e dados no Turso (multiplayer real na fase 2+).
 
 ## ▶️ Rodando o starter
@@ -43,7 +45,7 @@ bun install
 bun run dev                  # API Bun em localhost:3000 + Vite em localhost:5173
 ```
 
-- Acesse **http://localhost:5173**: crie conta (`nickname` + senha), nomeie sua vila e aloque a tropa entre trabalhar, ficar pronta ou reserva. O progresso salva na API (banco local em dev: `data/warbaridade.db`).
+- Acesse **http://localhost:5173**: crie conta (`nickname` + senha), nomeie sua vila e siga a Cocó, a conselheira do tutorial. O progresso salva na API (banco local em dev: `data/warbaridade.db`).
 - **Dev nunca grava no Turso:** as credenciais só valem com `NODE_ENV=production` (deploy da API) ou `WARBARIDADE_USE_TURSO=1` explícito — ver [TECNOLOGIA.md](docs/TECNOLOGIA.md).
 - **Build de produção:** `bun run build` gera `dist/`; `bun run start` sobe a API Bun servindo a tela principal em `GET /` e a API em `/api/*`.
 - **Deploy:** front estático na **Vercel** (build `bun run build`, saída `dist/`, `VITE_API_BASE_URL` = URL pública da API) e API Bun separada com `NODE_ENV=production`, Turso via `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`, `WEB_ORIGIN` = domínio da Vercel e `SESSION_COOKIE_SAMESITE=None`.
@@ -51,4 +53,4 @@ bun run dev                  # API Bun em localhost:3000 + Vite em localhost:517
 
 ## 🚧 Status
 
-Starter jogável na branch `TEC` (login validado na API, vila nomeável, economia por tempo, tropa trabalhando/pronta/reserva e construções evolutivas) — ainda **sem** batalha, mapa, diplomacia, tutorial, treino/tempo de construção e WebSocket: são as próximas fatias do MVP (§11 do GDD). Tecnologia definida (v0.3) — veja §13 do GDD e [TECNOLOGIA.md](docs/TECNOLOGIA.md).
+MVP jogável na branch `TEC`: conta, vila, prédios, ajudantes, heróis, mapa, luta de tabuleiro, diplomacia, temporadas e tutorial. Faltam a validação dos números por Áureo, o teste com jogadores e o multiplayer real (fase 2+). O que foi feito em cada etapa está em [ESTADO-DO-PROJETO.md](docs/ESTADO-DO-PROJETO.md).
