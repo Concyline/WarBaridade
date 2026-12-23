@@ -61,7 +61,7 @@ src/        # front React + Vite (Canvas + DOM) -> build estático na Vercel
   ui/       # telas DOM: menu, HUD, diplomacia, preparação, relatórios, tutorial
   audio/    # Web Audio: sons-assinatura por espécie, efeitos e trilha sonora (musica.ts, instrumentos.ts)
   main.ts   # liga core + canvas + ui (o "engine" é o loop do browser)
-tools/artes/ # desenha valentões, chefes, prédios e ajudantes e grava em img/ e em src/canvas/*-data.ts (node tools/artes/gerar-*.cjs)
+tools/artes/ # desenha os prédios e grava em img/predios e em src/canvas/predios-data.ts (node tools/artes/gerar-predios.cjs). Vilões, servos e ajudantes são pinturas prontas em img/pintados, com os tamanhos em src/canvas/pintados-data.ts
 api/        # Bun + TypeScript: GET / serve a tela principal; /api/* HTTP/JSON, cliente Turso (WebSocket/bots na fase 2+)
 ```
 
@@ -69,7 +69,7 @@ api/        # Bun + TypeScript: GET / serve a tela principal; /api/* HTTP/JSON, 
 
 - **Responsivo/toque:** Canvas com escala adaptativa; alvos de toque nas telas DOM.
 - **Performance:** a luta tem no máximo 12 peças. Se um dia precisar de centenas de sprites/partículas, a camada Canvas pode migrar para PixiJS **sem mudar o core** — o domínio isolado protege essa troca.
-- **Estado autoritativo na API:** o cliente envia só alocação (`working`/`standbyMode`) e pedidos de evolução; o servidor calcula a produção, preserva `count` das tropas e grava com concorrência otimista por `version` — duas escritas simultâneas não se sobrescrevem em silêncio.
+- **Estado autoritativo na API:** o cliente envia só o que a pessoa escolheu (qual ajudante vai para qual lugar, qual prédio evoluir, qual terra atacar); o servidor calcula a produção e grava com concorrência otimista por `version` — duas escritas simultâneas não se sobrescrevem em silêncio.
 - **Moderação (público 10+):** filtro de nomes da vila no cliente desde o MVP; validação autoritativa no servidor depois.
 
 ## 7. Revisão adversarial — corretor e critérios
