@@ -1,0 +1,79 @@
+/* A clareira pintada da diplomacia, os chefes, os lugares e os desenhos dos botões. As artes estão em img/diplomacia. */
+
+/* O cenário cobre a tela sem esticar. Bandeira e chama foram tiradas da própria pintura e ficam por cima dela, em % do quadro. */
+.wb-cenario { position: absolute; inset: 0; overflow: hidden; container-type: size; background: #8f9a5c; }
+.wb-clareira-pintada { --prop: calc(16 / 9); position: absolute; left: 50%; top: 50%; width: max(100cqw, 100cqh * var(--prop)); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); background: url("../../img/diplomacia/clareira-larga.webp") 0 0 / 100% 100%; }
+.pe .wb-clareira-pintada { --prop: calc(9 / 16); aspect-ratio: 9 / 16; background-image: url("../../img/diplomacia/clareira-em-pe.webp"); }
+.wb-clareira-pintada i { position: absolute; display: block; background: 0 0 / 100% 100% no-repeat; }
+
+.wb-clareira-pintada .bandeira { transform-origin: 50% 0; animation: wb-bandeira 5.2s ease-in-out infinite; }
+.bandeira.a { left: 8.18%; top: 20.46%; width: 5.57%; aspect-ratio: 107 / 217; background-image: url("../../img/diplomacia/bandeira-larga-a.webp"); }
+.bandeira.b { left: 29.95%; top: 18.52%; width: 5.05%; aspect-ratio: 97 / 196; background-image: url("../../img/diplomacia/bandeira-larga-b.webp"); }
+.bandeira.c { left: 65.21%; top: 18.61%; width: 5.16%; aspect-ratio: 99 / 196; background-image: url("../../img/diplomacia/bandeira-larga-c.webp"); }
+.bandeira.d { left: 87.08%; top: 21.11%; width: 5.42%; aspect-ratio: 104 / 220; background-image: url("../../img/diplomacia/bandeira-larga-d.webp"); }
+.wb-clareira-pintada .bandeira.b { animation-delay: -1.7s; }
+.wb-clareira-pintada .bandeira.c { animation-delay: -3.1s; animation-duration: 6s; }
+.wb-clareira-pintada .bandeira.d { animation-delay: -4.2s; animation-duration: 5.6s; }
+@keyframes wb-bandeira { 0%, 100% { transform: skewX(-1.6deg); } 35% { transform: skewX(2deg) scaleY(.985); } 70% { transform: skewX(.2deg) scaleY(1.008); } }
+
+.wb-clareira-pintada .fogo { z-index: 3; left: 47.08%; top: 64.17%; width: 6.72%; aspect-ratio: 129 / 206; background-image: url("../../img/diplomacia/fogo-largo.webp"); transform-origin: 50% 96%; animation: wb-fogo 1.5s ease-in-out infinite; }
+@keyframes wb-fogo { 0%, 100% { transform: none; } 25% { transform: scale(1.03, 1.06) skewX(1.6deg); } 55% { transform: scale(1.01, .96) skewX(-1.8deg); } 80% { transform: scale(1.04, 1.03) skewX(.6deg); } }
+.wb-clareira-pintada .clarao { z-index: 2; left: 50.4%; top: 80%; width: 34%; aspect-ratio: 1.7; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, #ffb03d55, #ff9a2e1c 55%, transparent); animation: wb-clarao 2.6s ease-in-out infinite; }
+.pe .wb-clareira-pintada .clarao { top: 54.5%; width: 70%; }
+@keyframes wb-clarao { 0%, 100% { opacity: .65; } 30% { opacity: 1; } 55% { opacity: .75; } 80% { opacity: .95; } }
+
+.pe .bandeira.a { left: 9.38%; top: 26.18%; width: 9.63%; aspect-ratio: 78 / 160; background-image: url("../../img/diplomacia/bandeira-em-pe-a.webp"); }
+.pe .bandeira.b { left: 81.73%; top: 26.6%; width: 9.63%; aspect-ratio: 78 / 152; background-image: url("../../img/diplomacia/bandeira-em-pe-b.webp"); }
+.pe .bandeira.c { left: 7.28%; top: 52.71%; width: 10.86%; aspect-ratio: 88 / 178; background-image: url("../../img/diplomacia/bandeira-em-pe-c.webp"); }
+.pe .bandeira.d { left: 81.48%; top: 52.22%; width: 11.36%; aspect-ratio: 92 / 186; background-image: url("../../img/diplomacia/bandeira-em-pe-d.webp"); }
+.pe .wb-clareira-pintada .fogo { left: 44.44%; top: 45.9%; width: 10.86%; aspect-ratio: 88 / 138; background-image: url("../../img/diplomacia/fogo-em-pe.webp"); }
+
+/* A fumaça sobe da ponta da chama e some. As folhas atravessam a clareira de vez em quando. */
+.wb-clareira-pintada .fumaca { z-index: 2; left: 47.6%; top: 50%; width: 6%; aspect-ratio: 170 / 220; background-image: url("../../img/diplomacia/fumaca.webp"); transform-origin: 50% 100%; opacity: 0; animation: wb-fumaca 7s linear infinite; }
+.wb-clareira-pintada .fumaca.depois { animation-delay: -3.5s; }
+.pe .wb-clareira-pintada .fumaca { left: 44%; top: 38.5%; width: 12%; }
+@keyframes wb-fumaca { 0% { opacity: 0; transform: translateY(40%) scale(.45); } 25% { opacity: .42; } 60% { opacity: .22; } 100% { opacity: 0; transform: translate(22%, -55%) scale(1.25) rotate(8deg); } }
+.wb-clareira-pintada .folha { z-index: 3; left: -3%; top: 30%; width: 1.25%; aspect-ratio: 1; background-image: url("../../img/diplomacia/folha-seca.webp"); background-size: contain; animation: wb-folha-ao-vento 17s linear infinite; }
+.wb-clareira-pintada .folha.b { top: 48%; width: 1%; background-image: url("../../img/diplomacia/folha-verde.webp"); animation-duration: 23s; animation-delay: -9s; }
+.wb-clareira-pintada .folha.c { top: 66%; animation-duration: 20s; animation-delay: -15s; }
+.pe .wb-clareira-pintada .folha { width: 2.6%; }
+@keyframes wb-folha-ao-vento { 0% { transform: none; } 25% { transform: translate(28cqw, 260%) rotate(170deg); } 50% { transform: translate(56cqw, 40%) rotate(300deg); } 75% { transform: translate(84cqw, 420%) rotate(520deg); } 100% { transform: translate(112cqw, 200%) rotate(720deg); } }
+/* Quem pede menos movimento vê a pintura parada. */
+@media (prefers-reduced-motion: reduce) { .wb-clareira-pintada i { animation: none !important; } .wb-clareira-pintada .folha { display: none; } }
+
+/* De noite a pintura escurece e quem ilumina é o fogo. */
+.wb-clareira-pintada::after { content: ""; position: absolute; z-index: 1; inset: 0; background: #20306e; mix-blend-mode: multiply; opacity: 0; transition: opacity .6s; }
+.noite .wb-clareira-pintada::after { opacity: .74; }
+.noite .wb-clareira-pintada .clarao { width: 62%; background: radial-gradient(closest-side, #ffab3f8c, #ff8f2a3d 50%, transparent); }
+.pe.noite .wb-clareira-pintada .clarao { width: 120%; }
+.noite .wb-lugar img { filter: brightness(.82) saturate(.92); }
+
+.wb-roda { position: relative; z-index: 1; }
+.wb-lugar { position: relative; display: block; width: 150px; height: 158px; transition: transform .14s; transform-origin: 50% 100%; }
+.wb-lugar::before { content: ""; position: absolute; left: 50%; bottom: -8px; width: 130px; height: 22px; margin-left: -65px; border-radius: 50%; background: #2a180d55; }
+.wb-chefe { position: relative; display: block; flex: none; max-width: none; }
+.wb-lugar .wb-chefe { position: absolute; left: 50%; bottom: -9px; margin-left: -96px; }
+.wb-assento { position: absolute; right: 88px; bottom: 6px; max-width: none; }
+.wb-convidado:hover .wb-lugar { transform: scale(1.05); }
+/* O balão fica acima da cabeça, nunca na frente dela. */
+.wb-convidado .wb-quer { top: -26px; }
+.pe .wb-lugar { zoom: .78; }
+.baixo .wb-lugar { zoom: .6; }
+/* Com a tela baixa a faixa de aviso encosta nas cabeças: o balão vai para o lado. */
+.baixo .wb-convidado .wb-quer { top: 6px; left: calc(50% + 30px); padding: 2px 9px 3px; font-size: .9rem; white-space: nowrap; }
+/* Na tela grande os chefes se abrem até cair em cima das quatro clareiras de terra da pintura. */
+.grande .wb-roda { width: min(1290px, 100%); }
+
+/* A vila do chefe atrás dele, no alto da janela. Do lado do título o pergaminho cobre a pintura, para o nome continuar fácil de ler. */
+.wb-janela.com-paisagem header { position: relative; min-height: 88px; box-sizing: border-box; }
+.baixo .wb-janela.com-paisagem header { min-height: 58px; }
+.wb-janela.com-paisagem header > * { position: relative; }
+.wb-janela.com-paisagem .wb-figura { z-index: 1; }
+.wb-janela.com-paisagem header > .wb-paisagem { position: absolute; left: 0; top: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 62%; border-radius: 11px 11px 0 0; -webkit-mask-image: linear-gradient(90deg, #000 var(--ate, 112px), #0002 calc(var(--ate, 112px) + 70px)); mask-image: linear-gradient(90deg, #000 var(--ate, 112px), #0002 calc(var(--ate, 112px) + 70px)); }
+.baixo .wb-paisagem { --ate: 64px; }
+.noite .wb-paisagem { filter: brightness(.7) saturate(.85); }
+.wb-figura .wb-chefe { width: 144px; height: 144px; margin-left: -16px; }
+
+.wb-desenho { flex: none; width: 34px; height: 34px; margin: -4px 0 -4px -6px; border: 2px solid var(--traco); border-radius: 8px; box-sizing: border-box; }
+.wb-btn.com-desenho { display: inline-flex; align-items: center; gap: 8px; }
+.wb-btn:disabled .wb-desenho { filter: grayscale(1); }

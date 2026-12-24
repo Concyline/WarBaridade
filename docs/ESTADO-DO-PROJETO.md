@@ -466,4 +466,22 @@
 - Saves antigos: abrem, nada mudou no save.
 - Testes: 456. Um deles (terras.test.ts, o que compara os níveis da terra) leva de 6 a 8 segundos em máquina lenta e estoura o limite de 5 segundos do bun, também sem esta mudança; com `--timeout 30000` todos passam. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com uma luta contra cada vilão.
 - Valores provisórios: nenhum número novo de jogo.
-- Pendente / próximo passo: a pessoa conferir os 35 ícones novos (os 3 da Dona Crista já foram aprovados). Depois, uma parte de cada vez: arte da diplomacia, animação das habilidades, peças soltas e marcas de condição, pelo prompt docs/PROMPT-ARTES-NOVAS.md.
+- Pendente / próximo passo: nada pendente nos ícones, os 38 foram aprovados em 23/12/2026. Diplomacia e animações estão na passagem seguinte.
+
+### PASSAGEM — Diplomacia pintada e movimentos das habilidades — 24/12/2026
+- Entregue, diplomacia: o encontro com os chefes acontece na Clareira do Conselho, pintada, com fogueira e bandeiras se mexendo devagar. De noite ela escurece e o fogo ilumina. O computador baixa a clareira larga e o celular em pé baixa a dele. Cada chefe tem quatro caras (contente na amizade e na aliança, sério no neutro e no hostil, bravo na guerra, falando quando tem proposta), um lugar na clareira e a vila dele no alto da janela. Os sete botões de ação têm desenho ao lado do nome. O balão "Quer falar!" não cobre mais a cabeça do chefe.
+- Entregue, luta: 34 habilidades têm movimento próprio pintado, em seis quadros, com o personagem usando a arma que já carrega. As outras quatro (superpoder da Galinha, da Coruja, do Javali e do Lobo) seguem com a pose da arte original.
+- Nada mudou em regra, preço, número, texto ou lugar de botão. src/core não foi tocado.
+- Arquivos:
+  - Novos: img/diplomacia/, img/habilidades/ (cada folha em duas medidas, <id>.webp e <id>-leve.webp), src/ui/ArteDaDiplomacia.tsx, src/ui/diplomacia.css, src/ui/arte-da-diplomacia.test.ts, src/canvas/folhas.ts, src/canvas/folhas.test.ts.
+  - Alterados: src/ui/{TelaDiplomacia,Janela}.tsx, src/ui/estrutura.css, src/canvas/tabuleiro.ts, GDD (§6.4 e §6.5), README e este arquivo.
+- Contratos/tipos novos que outras threads devem usar:
+  - Chefe({ quem, humor, altura }) desenha um chefe; humorDoChefe(relacao, quer) escolhe a cara. Todos os quadros têm 512 com o pé na mesma linha, então trocar de cara não mexe o bicho de lugar.
+  - Janela aceita paisagem, uma pintura atrás do título.
+  - Folha de habilidade: 3 x 2 quadros de 512, pé em (215, 451), bicho parado com 297 de altura, olhando para a direita, contato no quadro 4. Habilidade nova: pôr os dois arquivos em img/habilidades e uma linha em FOLHAS_DE_HABILIDADE, com o caminho escrito por inteiro.
+  - Folha que ainda não baixou, ou que falta, cai no movimento comum. A luta nunca espera imagem.
+- Saves antigos: abrem, nada mudou no save.
+- Quem pede menos movimento no aparelho vê a clareira parada e só o quadro que acerta.
+- Testes: 462 testes passam em 32 arquivos (6 novos: todo chefe tem as quatro caras e todo botão tem desenho; toda habilidade tem folha ou cena antiga; todo quadro cabe na folha; as pastas não têm arquivo sobrando), typecheck e build limpos. Quatro lutas inteiras, uma por vilão, e a diplomacia de dia e de noite, em 1280x720, 1920x1080, 390x844 e 844x390, sem erro no console e sem rolagem lateral.
+- Valores provisórios: TEMPOS_DA_FOLHA em src/canvas/folhas.ts (70, 110, 230, 210, 130 e 420 ms por quadro).
+- Pendente / próximo passo: a pessoa conferir as artes no validador. Depois, peças soltas (ovo, flecha, mel) e as seis marcas de condição, pelo prompt docs/PROMPT-ARTES-NOVAS.md.

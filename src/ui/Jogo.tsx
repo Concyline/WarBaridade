@@ -21,6 +21,7 @@ import { Relatorio } from "./Relatorio";
 import type { PublicUser, RespostaDoJogo } from "./servico";
 import { TelaAldeia } from "./TelaAldeia";
 import { TelaDiplomacia } from "./TelaDiplomacia";
+import { TelaPlacar } from "./TelaPlacar";
 import { Trilha } from "./Trilha";
 import { emTurnos } from "./textos";
 import { alvoFacil, GuiaDoTutorial } from "./Tutorial";
@@ -29,7 +30,7 @@ import "./jogo.css";
 import "./estrutura.css"; // por último: manda no arranjo da tela
 
 /** Teclas do computador. Os números são as mesmas telas, na ordem dos botões. */
-const TECLAS: Record<string, Aba> = { v: "aldeia", m: "mapa", d: "diplomacia", 1: "aldeia", 2: "mapa", 3: "diplomacia" };
+const TECLAS: Record<string, Aba> = { v: "aldeia", m: "mapa", d: "diplomacia", p: "placar", 1: "aldeia", 2: "mapa", 3: "diplomacia", 4: "placar" };
 
 export interface Aviso {
   texto: string;
@@ -269,6 +270,8 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
     );
   } else if (festa) {
     tela = <Festa game={festa} ocupado={jogo.ocupado} onComecar={() => void jogada({ tipo: "novaTemporada" }).then((r) => r?.ok && irPara("mapa"))} />;
+  } else if (aba === "placar") {
+    tela = <TelaPlacar user={user} />;
   } else if (aba === "mapa" && jogo.game.world) {
     tela = (
       <MapaDeGuerra
@@ -298,7 +301,7 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
   }
 
   // A luta na tela cuida da música dela, e o resultado toca por cima do silêncio.
-  const musica = festa ? "festa" : emLuta && (fecho || lutando === batalha?.desde) ? null : livre && passo !== "fim" ? "tutorial" : livre ? aba : "mapa";
+  const musica = festa ? "festa" : emLuta && (fecho || lutando === batalha?.desde) ? null : livre && passo !== "fim" ? "tutorial" : livre ? (aba === "placar" ? "aldeia" : aba) : "mapa";
   const comGuia = livre && passo !== "fim" && !arrumando;
   const classes = [
     "wb-jogo", formato, grande && "grande", jogo.game.world && dayOrNight(jogo.game.world) === "noite" && "noite", livre && janela && "com-janela", comGuia && "com-guia",
@@ -331,13 +334,14 @@ export function Jogo({ user, doLogin, noMenu, onMenu, onLogout, onSessionExpired
       {livre && arrumando && <Teclado onTecla={(tecla) => { if (tecla === "escape") setJanela(null); }} />}
 
       {livre && janela?.tipo === "menu" && (
-        <Janela titulo="Menu" sub={`Chefe ${user.nickname}`} lado="meio" onFechar={() => setJanela(null)}>
+        <Janela titulo="Menu" sub={`Chefe ${user.nickname} · v${__WARBARIDADE_VERSAO__}`} lado="meio" onFechar={() => setJanela(null)}>
           {jogo.game.world && <p>A temporada termina em festa daqui a {emTurnos(turnosQueFaltam(jogo.game.world))}.</p>}
           <div className="wb-acoes">
             <button type="button" className="wb-btn forte wb-cheio" onClick={() => setJanela({ tipo: "guia" })}>Guia do jogo</button>
             <BotaoSom className="wb-btn wb-cheio" />
             <button type="button" className="wb-btn wb-cheio" onClick={() => { setJanela(null); onMenu(true); }}>Ir para a tela inicial</button>
           </div>
+          <p className="wb-nota">WarBaridade v{__WARBARIDADE_VERSAO__}</p>
           {jogo.local && <p className="wb-nota">Modo local: o servidor ainda não tem as rotas do jogo, então o progresso fica só neste navegador.</p>}
           <section className="wb-teclas">
             <h3>Teclado</h3>

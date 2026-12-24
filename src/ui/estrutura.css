@@ -175,17 +175,13 @@
 .wb-outros small { font-size: .9rem; }
 
 /* ── Diplomacia: os chefes em pé na clareira ── */
-.wb-clareira { display: grid; place-items: end center; box-sizing: border-box; padding: calc(var(--topo) + 60px) 16px calc(var(--pe) + 26px); background: radial-gradient(60% 30% at 50% 82%, #a8d468, transparent), linear-gradient(180deg, #8fd0ee, #d9efe0 46%, #8cc152 47%, #5f9438); }
-.noite .wb-clareira { background: radial-gradient(60% 30% at 50% 82%, #5d8a4a, transparent), linear-gradient(180deg, #16224f, #3b4f86 46%, #3c6a3c 47%, #274a2b); }
+.wb-clareira { display: grid; place-items: end center; box-sizing: border-box; padding: calc(var(--topo) + 60px) 16px calc(var(--pe) + 26px); }
 .wb-roda { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: min(1080px, 100%); margin: auto 0; }
 .wb-convidado { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 14px 6px 14px; border: 0; border-radius: 18px; background: none; color: var(--tinta); font: inherit; cursor: pointer; }
-.wb-convidado .retrato { z-index: 1; transition: transform .14s; }
-.wb-convidado .retrato + strong::before { content: ""; position: absolute; z-index: 0; left: 50%; width: 130px; height: 22px; margin: -26px 0 0 -65px; border-radius: 50%; background: #2a180d40; }
 .wb-convidado > strong { box-sizing: border-box; max-width: 100%; margin-top: 12px; padding: 3px 14px 5px; border: 3px solid var(--traco); border-bottom-width: 6px; border-radius: 12px; border-bottom-color: var(--dono); background: var(--pergaminho); font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; line-height: 1.15; }
 .wb-convidado > small { margin: 5px 0; padding: 0 8px; border-radius: 8px; background: #2a180dc4; color: #fff1cf; font-weight: 700; font-size: .95rem; }
 .wb-convidado > .wb-relacao { align-self: center; }
 .wb-convidado:hover > strong, .wb-convidado[aria-pressed="true"] > strong { background: linear-gradient(180deg, #ffe08a, #f7b92f); }
-.wb-convidado:hover .retrato { transform: scale(1.06); }
 .wb-quer { position: absolute; z-index: 2; top: -12px; padding: 4px 12px 5px; border: 2.5px solid var(--traco); border-radius: 12px; background: #d8372a; color: #fff; font-family: var(--titulo); }
 
 /* ── Tutorial: a Cocó fica entre os botões. Com janela aberta, encolhe para não tapar. ── */
@@ -219,7 +215,7 @@
 .pe .wb-recurso .icone { width: 28px; height: 28px; }
 .pe .wb-recurso strong { font-size: 1.15rem; }
 .pe .wb-nav { left: 0; right: 0; bottom: 0; gap: 0; height: 84px; background: var(--madeira); border-top: 3px solid var(--traco); }
-.pe .wb-nav button { width: calc((100% - 118px) / 3); height: 78px; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: .95rem; padding-bottom: 9px; }
+.pe .wb-nav button { width: calc((100% - 118px) / 4); height: 78px; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: .95rem; padding-bottom: 9px; }
 .pe .wb-nav [aria-current] { background: linear-gradient(180deg, #ffe08a, #f7b92f 55%, #e8971c); transform: none; }
 .pe .wb-nav button > img { width: 52px; height: 52px; }
 .pe .wb-nav button > svg { width: 40px; height: 40px; }
@@ -239,7 +235,6 @@
 .pe.com-guia .wb-clareira { padding: calc(var(--topo) + 66px) 6px calc(var(--pe) + 126px); }
 .pe .wb-quer { top: -4px; }
 .pe .wb-convidado { padding: 8px 0 4px; }
-.pe .wb-convidado .retrato { zoom: .78; }
 .pe .wb-convidado > strong { padding-inline: 9px; font-size: 1.05rem; }
 .pe.com-janela .wb-aviso { top: calc(var(--topo) + 6px); bottom: auto; width: calc(100% - 16px); max-width: none; }
 .pe .wb-guia { left: 6px; right: 6px; bottom: 92px; width: auto; transform: none; padding: 7px 12px; }
@@ -279,7 +274,6 @@
 .baixo .wb-alerta { padding: 4px 6px 6px 12px; }
 .baixo .wb-clareira { place-items: start center; padding: 118px 10px 0 100px; }
 .baixo .wb-roda { margin: 0; gap: 6px; }
-.baixo .wb-convidado .retrato { zoom: .64; }
 .baixo .wb-quer { top: -8px; }
 .baixo .wb-convidado { padding-block: 0; background: none; }
 .baixo .wb-convidado > strong { margin-top: 6px; padding-inline: 8px; font-size: .95rem; white-space: nowrap; }

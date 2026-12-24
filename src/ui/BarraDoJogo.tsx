@@ -9,7 +9,7 @@ import { Icone } from "./Icone";
 import type { Aba } from "./Janela";
 import { formatNumber, formatRate } from "./textos";
 
-export const TELAS: Record<Aba, string> = { aldeia: "Vila", mapa: "Mapa", diplomacia: "Diplomacia" };
+export const TELAS: Record<Aba, string> = { aldeia: "Vila", mapa: "Mapa", diplomacia: "Diplomacia", placar: "Placar" };
 
 /** Em cima: dia e turno, recursos e menu. Fica igual em todas as telas. */
 export function BarraDeCima({ game, onMenu }: { game: GameState; onMenu?(): void }) {
@@ -28,7 +28,7 @@ export function BarraDeCima({ game, onMenu }: { game: GameState; onMenu?(): void
               </>
             )}
           </svg>
-          <span><strong>Dia {diaDaIlha(w)} de {BALANCE.temporada.dias}</strong><small>Turno {w.turno}, {noite ? "de noite" : "de dia"}</small></span>
+          <span><strong>Dia {diaDaIlha(w)} de {BALANCE.temporada.dias}</strong><small>Turno {w.turno}, {noite ? "de noite" : "de dia"}</small><small>v{__WARBARIDADE_VERSAO__}</small></span>
         </div>
       )}
       <div className="wb-recursos" role="group" aria-label="Recursos da vila">
@@ -74,6 +74,13 @@ const DESENHO: Record<Aba, ReactNode> = {
       <path d="M32 16l7 7m0-7l-7 7" stroke="#b5362a" strokeWidth="3.4" />
     </svg>
   ),
+  placar: (
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M14 6h20v11c0 7-4.2 12-10 12S14 24 14 17z" fill="#f7b92f" />
+      <path d="M14 10H7c0 7 3 11.4 8.2 12.4M34 10h7c0 7-3 11.4-8.2 12.4" fill="none" strokeWidth="3" />
+      <path d="M24 29v6M15 42h18M24 35l-5 7h10z" fill="#c98a2e" />
+    </svg>
+  ),
   diplomacia: (
     <svg viewBox="0 0 48 48" aria-hidden="true">
       <path d="M4 7h27v18H18l-7 7v-7H4z" fill="#fff6df" />
@@ -95,7 +102,7 @@ export function BotoesDoJogo({ game, aba, ocupado, aceso, onAba, onTurno }: {
   onTurno(): void;
 }) {
   const w = game.world;
-  const conta: Record<Aba, number> = { aldeia: 0, mapa: w?.marchas.length ?? 0, diplomacia: w?.propostas.length ?? 0 };
+  const conta: Record<Aba, number> = { aldeia: 0, mapa: w?.marchas.length ?? 0, diplomacia: w?.propostas.length ?? 0, placar: 0 };
   const folga = deFolga(game).filter((id) => !assustado(game, id)).length;
   return (
     <>

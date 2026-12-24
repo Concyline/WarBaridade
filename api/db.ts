@@ -235,6 +235,28 @@ export async function saveGameStateVersioned(
   return result.rowsAffected > 0;
 }
 
+export interface LeaderboardRow {
+  nickname: string;
+  stateJson: string;
+  updatedAt: string;
+}
+
+/** Todas as vilas com save, para o placar (mais recentes primeiro; o servidor ordena por pontos). */
+export async function listLeaderboardRows(limit = 50): Promise<LeaderboardRow[]> {
+  const result = await db.execute({
+    sql: `SELECT u.nickname AS nickname, g.state_json AS state_json, g.updated_at AS updated_at
+          FROM game_states g JOIN users u ON u.id = g.user_id
+          ORDER BY g.updated_at DESC
+          LIMIT ?`,
+    args: [limit],
+  });
+  return result.rows.map((row) => ({
+    nickname: String(row.nickname),
+    stateJson: String(row.state_json),
+    updatedAt: String(row.updated_at),
+  }));
+}
+
 /** Só cria. Se outra aba criou a vila antes, vale a dela: nunca grava por cima. */
 async function createGameState(userId: number, state: GameState): Promise<void> {
   await db.execute({

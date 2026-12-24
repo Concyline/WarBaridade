@@ -261,11 +261,16 @@ label { display: block; margin: 1rem 0 0.42rem; font-weight: 700; color: var(--g
 .retrato { display: block; position: relative; background-repeat: no-repeat; transform-origin: 50% 100%; animation: respira 1.7s ease-in-out infinite; }
 @keyframes respira { 50% { transform: scale(0.985, 1.03); } }
 
-.fundo-vivo { position: absolute !important; inset: 0; overflow: hidden; }
+.fundo-vivo { position: absolute !important; inset: 0; overflow: hidden; pointer-events: none; }
 .fundo-vivo canvas { pointer-events: none; }
 
+/* Celular: fundo em pé (recorte 9:16 da mesma arte); computador mantém o paisagem. */
+@media (max-width: 640px) {
+  .fundo-vivo .fundo-img { content: url("../img/key-art-mobile.jpg"); }
+}
+
 @media (max-width: 900px) {
-  .auth-page { grid-template-columns: 1fr; gap: 1.4rem; padding-top: 1.4rem; }
+  .auth-page { grid-template-columns: 1fr; gap: 1.4rem; align-items: start; padding-top: 1.4rem; }
   .auth-hero h1 { margin-top: 1.3rem; }
   .auth-hero > p, .hero-list { display: none; }
 }

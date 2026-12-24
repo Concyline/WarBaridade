@@ -21,9 +21,12 @@
 .wb-menu { position: relative; min-height: 100vh; min-height: 100dvh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px; padding: clamp(14px, 4vh, 44px) 16px clamp(20px, 5vh, 52px); box-sizing: border-box; background: #7fb347; }
 .wb-menu::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 40%, transparent, #2a120a73), linear-gradient(180deg, #14264a40, transparent 45%, #1c0d0580); pointer-events: none; }
 .wb-menu > * { z-index: 1; }
+.wb-menu .wb-elenco { z-index: 0; pointer-events: none; }
+.wb-menu-caixa { position: relative; z-index: 2; }
+.wb-menu button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .wb-menu .fundo-vivo { z-index: 0; }
 .wb-logo { margin: 0; line-height: 0; }
-.wb-logo img { width: min(760px, 94vw); height: auto; filter: drop-shadow(0 10px 14px #0009); animation: wb-pendura 5s ease-in-out infinite; transform-origin: 50% 0; }
+.wb-logo img { width: min(640px, 94vw, 110vh); height: auto; filter: drop-shadow(0 10px 14px #0009); animation: wb-pendura 5s ease-in-out infinite; transform-origin: 50% 0; }
 @keyframes wb-pendura { 0%, 100% { transform: rotate(-.5deg); } 50% { transform: rotate(.5deg) translateY(4px); } }
 .wb-elenco { position: absolute; bottom: 2vh; display: flex; align-items: flex-end; filter: drop-shadow(0 10px 8px #0007); }
 .wb-elenco.esquerda { left: 1.5vw; }
@@ -33,18 +36,33 @@
 .wb-menu-caixa small { display: inline-block; padding: 3px 12px; border-radius: 9px; background: #2a180dc4; color: #ffe9b8; font-weight: 700; font-size: .92rem; }
 .wb-menu-caixa .wb-linha { margin: 20px 0 12px; }
 @media (max-width: 1080px), (max-height: 620px) {
-  .wb-elenco { transform: scale(.62); transform-origin: 0 100%; bottom: 21vh; }
+  .wb-logo img { width: min(560px, 88vw, 95vh); }
+  .wb-menu-caixa { width: min(460px, 92vw); }
+  .wb-elenco { transform: scale(.5); transform-origin: 0 100%; bottom: 16vh; }
   .wb-elenco.direita { transform-origin: 100% 100%; }
   .wb-elenco.esquerda { left: -10px; }
   .wb-elenco.direita { right: -10px; }
 }
 @media (max-height: 540px) {
   .wb-menu { gap: 6px; padding-block: 8px; }
-  .wb-logo img { width: auto; height: 40vh; }
+  .wb-logo img { width: auto; height: min(34vh, 240px); max-width: 92vw; }
   .wb-btn.jogar { min-height: 60px; font-size: 1.5rem; }
   .wb-menu-caixa .wb-linha { margin: 14px 0 8px; }
 }
-@media (max-width: 640px) { .wb-elenco { transform: scale(.5); bottom: 31vh; } }
+@media (max-width: 640px) {
+  .wb-menu { padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); gap: 10px; overflow-x: hidden; overflow-y: auto; }
+  .wb-logo img { width: min(86vw, 520px); }
+  .wb-elenco { transform: scale(.42); bottom: 25vh; }
+  .wb-elenco.esquerda { left: -26px; }
+  .wb-elenco.direita { right: -26px; }
+  .wb-menu-caixa { width: 100%; max-width: 420px; }
+  .wb-btn.jogar { width: 100%; max-width: 420px; padding-inline: 18px; font-size: clamp(1.35rem, 6vw, 1.8rem); overflow-wrap: anywhere; }
+  .wb-menu-caixa small { max-width: 100%; overflow-wrap: anywhere; }
+}
+@media (max-width: 380px) {
+  .wb-elenco { transform: scale(.34); bottom: 28vh; }
+  .wb-btn.jogar { font-size: 1.25rem; }
+}
 .boot-screen { background: linear-gradient(#0000, #0006), var(--madeira); }
 .boot-card { border: 6px solid #8a5a33 !important; background: var(--pergaminho) !important; color: var(--tinta); box-shadow: 0 0 0 2px var(--traco), inset 0 0 0 2px var(--traco); }
 .boot-error p { color: var(--tinta) !important; }

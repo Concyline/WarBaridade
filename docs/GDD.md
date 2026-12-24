@@ -242,6 +242,7 @@ A cada turno o jogador manda cada ajudante para uma construção ou para uma ter
   | Barão Pataquinha | **Abraço Apertado:** prende o herói |
 
 - **Imagem, descrição e história:** as 38 habilidades (superpoderes, jeitos, truques e as que saem sozinhas) têm as três coisas, na ficha do herói, na arrumação do bando e no guia. A imagem é um **ícone pintado** de cada habilidade (`img/icones/`), feito a partir das artes dos personagens. A cor da moldura diz quando ela sai: dourada no grito do chefe, vermelha no aviso do vilão, verde na que sai sozinha e cinza na que vale a luta toda.
+- **Cada habilidade tem o seu movimento:** na luta, o bicho para, prepara, acerta e volta com a arma que ele já carrega, em seis quadros pintados (`img/habilidades/`). Galinha, Coruja, Javali e Lobo usam no superpoder a pose da arte original. Quem pede menos movimento no aparelho vê só o quadro que acerta. É só imagem: o dano sai na mesma hora de antes.
 - **Inimigos mais espertos:** miram quem já está machucado, não gastam golpe em casulo, e quem está de guarda sem achar ninguém parte para cima na rodada 4.
 - **O chão conta:** o morro ajuda quem bate e quem atira; a mata corta pela metade a flecha; a lama segura; a pedra fecha o caminho; o pote de mel distrai o Urso. Cada terra do mapa tem o próprio tabuleiro, conforme o terreno (campo, floresta, forte ou mel) e o nível.
 
@@ -257,6 +258,7 @@ A cada turno o jogador manda cada ajudante para uma construção ou para uma ter
 ### 6.5 Diplomacia e alianças
 - Relações com vizinhos/ facções: neutro → amizade → aliança; ou hostilidade → guerra.
 - Ações propostas: propor aliança, trocar recursos, declarar guerra e trair.
+- **Clareira do Conselho (23/12/2026):** o encontro com os quatro chefes acontece numa clareira pintada, com fogueira no meio, a bandeira de cada um e o lugar de cada um. De noite a clareira escurece e quem ilumina é o fogo. A **cara do chefe mostra a relação**: contente na amizade e na aliança, sério no neutro e no hostil, bravo na guerra, e falando com um papel na mão quando ele tem proposta. A janela do chefe mostra a vila dele, e cada ação tem um desenho ao lado do nome. As regras e os preços não mudaram.
 - **Custo da traição (definido por Áureo): reputação + retaliação.** Quem trai vê a reputação despencar (outros jogadores/IA passam a desconfiar de acordos) e o traído pode retaliar — inclusive com vantagem/reconquista. Valores e duração da mancha: **a definir**.
 - **Aliados ajudam na luta conforme o jeito do chefe (22/12/2026),** sem mandar tropa: o amistoso dá 10% de vida ao bando, o comerciante aumenta o saque em 25%, o oportunista tira 8% da vida dos inimigos e o agressivo dá 1 grito a mais. O jogador tem no máximo 2 alianças, e aliado não ajuda contra amigo dele. Aliados também mandam presentes e cobram lealdade: podem pedir uma terra.
 - **Rivais reagem:** se o jogador cresce demais, os chefes se unem e marcham juntos. Cada um diz o motivo no jornal da ilha.
