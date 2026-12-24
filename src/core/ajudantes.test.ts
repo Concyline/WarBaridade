@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  AJUDANTES, ajudantesNovos, cercaDe, colher, colheitaPrevista, comAjudantes, comFome, deFolga, horaExtra, lugares, mandar, montesEm, moradoresDaVila,
+  AJUDANTES, ajudantesNaTerra, ajudantesNovos, assustado, cercaDe, colher, colheitaPrevista, comAjudantes, comFome, deFolga, fugirDaInvasao, horaExtra, lugares, mandar, montesEm, moradoresDaVila,
   nivelDoAjudante, previsao, problemaDaOrdem, quemEstaEm, rendaDoTurno, trabalhando, vezesDoDia,
 } from "./ajudantes";
 import { ensureWorld } from "./ai";
@@ -181,16 +181,51 @@ describe("terras, cerca e preparo do bando", () => {
     const { state } = emDia(perdida, T0);
     expect([state.ajudantes!.time.jumento.lugar, state.ajudantes!.cercas]).toEqual([null, {}]);
   });
-  test("Quartel e Alojamento deixam o bando mais forte só no turno seguinte", () => {
+  test("Quartel e Alojamento rendem recurso, e nenhum ajudante mexe na luta", () => {
     const g = mande(vila(), ["macaco", "barracks"], ["castor", "housing"]);
-    const antes = preparoDaLuta(g, null).reforcos.lobo;
+    for (const [id, lugar] of [["macaco", "barracks"], ["castor", "housing"]] as const) {
+      const { patacas, madeira, comida } = previsao(g, id, lugar).recursos;
+      expect(patacas + madeira + comida).toBeGreaterThan(0);
+    }
     const pronto = passar(g);
-    const depois = preparoDaLuta(pronto, null);
-    expect(depois.reforcos.lobo.forca).toBeGreaterThan(antes.forca * 1.05);
-    expect(depois.reforcos.lobo.vida).toBeGreaterThan(antes.vida * 1.05);
-    expect(depois.avisos.join(" ")).toContain("Quartel");
-    const cansou = passar(mande(pronto, ["macaco", null], ["castor", null]));
-    expect(preparoDaLuta(cansou, null).reforcos.lobo).toEqual(antes);
+    expect(preparoDaLuta(pronto, null).reforcos).toEqual(preparoDaLuta(passar(vila()), null).reforcos);
+  });
+});
+
+describe("invasão", () => {
+  const colhendo = () => {
+    const g = vila(1);
+    const [t] = minhas(g) as [string];
+    const pronto = mande(g, ["capivara", `colher:${t}`], ["castor", "sawmill"]);
+    pronto.ajudantes!.montes = { [`colher:${t}`]: 3 };
+    pronto.ajudantes!.cercas = { [t]: 2 };
+    return { g: pronto, t };
+  };
+  test("quem estava na terra foge por dois turnos e perde os montes; a cerca e os outros ficam", () => {
+    const { g, t } = colhendo();
+    expect(ajudantesNaTerra(g, t)).toEqual(["capivara"]);
+    const depois = structuredClone(g);
+    expect(fugirDaInvasao(depois, t)).toEqual(["capivara"]);
+    expect(depois.ajudantes!.time.capivara).toMatchObject({ lugar: null, seguidos: 0, susto: A.susto });
+    expect(depois.ajudantes!.time.castor.lugar).toBe("sawmill");
+    expect([montesEm(depois, `colher:${t}`), cercaDe(depois, t)]).toEqual([1, 2]);
+    expect(problemaDaOrdem(depois, "capivara", "farm")).toContain("2 turnos");
+    expect(fugirDaInvasao(depois, t)).toEqual([]);
+  });
+  test("volta a trabalhar depois de dois turnos", () => {
+    const { g, t } = colhendo();
+    fugirDaInvasao(g, t);
+    const um = passar(g);
+    expect(assustado(um, "capivara")).toBe(1);
+    expect(mandar(um, "capivara", "farm").ok).toBe(false);
+    expect(mandar(passar(um), "capivara", "farm").ok).toBe(true);
+  });
+  test("terra que recebe marcha neste turno não entrega a colheita", () => {
+    const { g, t } = colhendo();
+    const livre = colher(g, g).colheita.total;
+    const invadida = colher(g, g, [t]).colheita.total;
+    expect(invadida.madeira).toBeGreaterThan(0); // a serraria continua
+    expect(invadida.patacas + invadida.comida).toBeLessThan(livre.patacas + livre.comida);
   });
 });
 
@@ -217,12 +252,15 @@ describe("saves", () => {
     Object.assign(ruim.ajudantes.time.castor, { lugar: "lua", turnos: -4 });
     ruim.ajudantes.time.macaco = 7;
     ruim.ajudantes.montes = { farm: 99, "<script>": 2 };
-    ruim.ajudantes.preparo = { forca: 50, vida: "muita" };
+    ruim.ajudantes.preparo = { forca: 50, vida: 2 }; // save de antes: o preparo saiu do jogo
+    ruim.ajudantes.time.preguica.susto = 99;
     const lido = parseGameState(ruim)!.ajudantes!;
     expect(lido.time.castor).toMatchObject({ lugar: null, turnos: 0 });
     expect(lido.time.macaco.lugar).toBeNull();
     expect(lido.time.jumento.lugar).toBe("farm");
-    expect([lido.montes, lido.preparo]).toEqual([{ farm: 3 }, { forca: 0, vida: 0 }]);
+    expect(lido.montes).toEqual({ farm: 3 });
+    expect("preparo" in lido).toBe(false);
+    expect(lido.time.preguica.susto ?? 0).toBeLessThan(10);
   });
   test("dois ajudantes no mesmo lugar no save: fica o primeiro", () => {
     const g = JSON.parse(JSON.stringify(mande(vila(), ["castor", "farm"])));

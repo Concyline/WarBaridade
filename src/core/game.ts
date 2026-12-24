@@ -127,6 +127,8 @@ export interface AjudanteNaVila {
   extra: boolean;
   /** Enrolou-se na hora extra e descansa neste turno. */
   cansado: boolean;
+  /** Invadiram a terra onde ele estava: turnos que ainda passa escondido na vila. Ausente = nenhum. */
+  susto?: number;
   /** Turnos seguidos no mesmo lugar. */
   seguidos: number;
 }
@@ -137,8 +139,6 @@ export interface Ajudantes {
   montes: Partial<Record<LugarDeTrabalho, number>>;
   /** Degraus de cerca em cada terra do jogador. */
   cercas: Record<string, number>;
-  /** O que o Quartel e o Alojamento prepararam para as lutas deste turno. */
-  preparo: { forca: number; vida: number };
 }
 
 export interface GameState {
@@ -661,23 +661,22 @@ const contaAte = (raw: unknown, minimo: number, maximo: number) => (Number.isInt
 /** null = ausente ou estragado: comAjudantes refaz. Um pedaço estragado volta ao começo, e o resto fica. */
 function parseAjudantes(raw: unknown): Ajudantes | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const { time, montes, cercas, preparo } = raw as Partial<Record<keyof Ajudantes, unknown>>;
+  const { time, montes, cercas } = raw as Partial<Record<keyof Ajudantes, unknown>>;
   if (!time || typeof time !== "object") return null;
   const usados = new Set<string>();
   const lidos = Object.fromEntries(AJUDANTE_IDS.map((id) => {
     const a = ((time as Record<string, unknown>)[id] ?? {}) as Partial<AjudanteNaVila>;
     const lugar = lerLugar(a.lugar);
-    const vale = lugar !== null && !usados.has(lugar); // cada lugar só cabe um
+    const susto = contaAte(a.susto, 0, 9);
+    const vale = lugar !== null && !susto && !usados.has(lugar); // cada lugar só cabe um
     if (vale) usados.add(lugar);
-    return [id, { turnos: contaAte(a.turnos, 0, 9_999), lugar: vale ? lugar : null, extra: vale && a.extra === true, cansado: a.cansado === true, seguidos: contaAte(a.seguidos, 0, 99) }];
+    return [id, { turnos: contaAte(a.turnos, 0, 9_999), lugar: vale ? lugar : null, extra: vale && a.extra === true, cansado: a.cansado === true, seguidos: contaAte(a.seguidos, 0, 99), ...(susto ? { susto } : {}) }];
   })) as Ajudantes["time"];
   const contas = (de: unknown, serve: (k: string) => boolean, maximo: number) =>
     Object.fromEntries(Object.entries(de && typeof de === "object" ? de : {}).slice(0, 120).filter(([k]) => serve(k)).map(([k, n]) => [k, contaAte(n, 0, maximo)]));
-  const p = (preparo ?? {}) as Partial<Ajudantes["preparo"]>;
-  const parte = (n: unknown) => (typeof n === "number" && n > 0 && n < 1 ? n : 0);
   return {
     time: lidos, montes: contas(montes, (k) => lerLugar(k) !== null, 3),
-    cercas: contas(cercas, (k) => /^[a-z0-9-]{1,24}$/.test(k), 9), preparo: { forca: parte(p.forca), vida: parte(p.vida) },
+    cercas: contas(cercas, (k) => /^[a-z0-9-]{1,24}$/.test(k), 9),
   };
 }
 

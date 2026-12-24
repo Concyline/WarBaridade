@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { BALANCE } from "../core/balance";
 import {
-  AJUDANTES, ajudantesDe, cercaDe, montesEm, moraNaVila, nivelDoAjudante, podeHoraExtra, previsao, problemaDaOrdem, quemEstaEm, terraDoLugar, type Previsao,
+  AJUDANTES, ajudantesDe, assustado, cercaDe, montesEm, moraNaVila, nivelDoAjudante, podeHoraExtra, previsao, problemaDaOrdem, quemEstaEm, terraDoLugar, type Previsao,
 } from "../core/ajudantes";
 import { AJUDANTE_IDS, BUILDINGS, type AjudanteId, type GameState, type LugarDeTrabalho } from "../core/game";
 import type { Acao } from "../core/jogada";
@@ -18,6 +18,7 @@ const emPartes = (n: number) => `${Math.round(n * 100)}%`;
 export function ondeEsta(game: GameState, id: AjudanteId): string {
   const { lugar, cansado } = ajudantesDe(game).time[id];
   if (!moraNaVila(game, id)) return `chega com o Alojamento no nível ${A.chegaNoAlojamento[id]}`;
+  if (assustado(game, id)) return `escondido da invasão, volta em ${emTurnos(assustado(game, id))}`;
   if (cansado) return "descansando neste turno";
   if (lugar === null) return "de folga";
   const terra = terraDoLugar(lugar);
@@ -27,14 +28,12 @@ export function ondeEsta(game: GameState, id: AjudanteId): string {
 
 /** O que ele traz daqui, já com ícones. */
 function Ganho({ p }: { p: Previsao }) {
-  const { recursos: r, preparo, cerca } = p;
+  const { recursos: r, cerca } = p;
   if (cerca > 0) return <span>{cerca === 1 ? "1 degrau" : `${cerca} degraus`} de cerca</span>;
-  if (preparo.forca > 0) return <span>+{emPartes(preparo.forca)} de força</span>;
-  if (preparo.vida > 0) return <span>+{emPartes(preparo.vida)} de vida</span>;
   return r.patacas + r.madeira + r.comida > 0 ? <Custo custo={r} /> : <span>nada</span>;
 }
 
-const peso = ({ recursos: r, preparo, cerca }: Previsao): number => r.patacas + r.madeira + r.comida + (preparo.forca + preparo.vida) * 1_000 + cerca * 100;
+const peso = ({ recursos: r, cerca }: Previsao): number => r.patacas + r.madeira + r.comida + cerca * 100;
 
 /** Um lugar, um ajudante: quem vai trabalhar aqui neste turno, e quanto cada um traria. */
 export function EscalarAjudante({ game, lugar, titulo = "Quem ajuda aqui neste turno", alvo = null, ocupado, jogada }: {
@@ -59,6 +58,7 @@ export function EscalarAjudante({ game, lugar, titulo = "Quem ajuda aqui neste t
     <section aria-labelledby={id}>
       <h3 id={id}>{titulo}</h3>
       <Explica game={game} lugar={lugar} montes={montes} vazio={quem === null} />
+      <Perigo game={game} lugar={lugar} />
       <ul className="wb-escala">
         {conta.map(({ a, p, nao }) => {
           const { nome, bicho } = AJUDANTES[a];
@@ -87,13 +87,19 @@ export function EscalarAjudante({ game, lugar, titulo = "Quem ajuda aqui neste t
 
 const primeiraGrande = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
+/** Marcha a caminho desta terra: quem estiver aqui quando a briga começar foge. */
+function Perigo({ game, lugar }: { game: GameState; lugar: LugarDeTrabalho }) {
+  const terra = terraDoLugar(lugar);
+  if (terra === null || !game.world?.marchas.some((m) => m.alvo === terra)) return null;
+  return <p className="wb-motivo">Vem invasão aí! Quem estiver aqui foge, perde o que ia trazer e fica {emTurnos(A.susto)} escondido.</p>;
+}
+
 /** Uma frase sobre o lugar: o que se ganha aqui e quanto já juntou. */
 function Explica({ game, lugar, montes, vazio }: { game: GameState; lugar: LugarDeTrabalho; montes: number; vazio: boolean }) {
   if (lugar.startsWith("cercar:")) {
     const tem = cercaDe(game, terraDoLugar(lugar)!);
     return <p>Cerca: {tem} de {A.cerca.degraus} degraus. Cada degrau custa {A.cerca.madeira} de madeira e deixa quem ataca {emPartes(A.cerca.vale)} mais fraco.</p>;
   }
-  if (!podeHoraExtra(lugar)) return <p>O treino daqui vale para as lutas do próximo turno.</p>;
   if (montes > 1) return <p className="wb-efeito">{montes} montes esperando: quem vier traz {String(A.montes[montes - 1]).replace(".", ",")} vezes mais.</p>;
   return <p>{vazio ? "Se ninguém vier, junta mais um monte para o próximo turno. Cabem até 3." : "A ordem vale até você mudar."}</p>;
 }

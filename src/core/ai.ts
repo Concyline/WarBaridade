@@ -13,6 +13,7 @@
  * Nenhuma decisão usa Math.random nem o relógio: mesmo save = mesmo turno seguinte.
  */
 import { BALANCE } from "./balance";
+import { ajudantesNaTerra, cercaDe } from "./ajudantes";
 import { diaDaIlha, relogio } from "./turno";
 import { readyTroops, troopSlots, troopStrength, type Terreno, type Tropa } from "./tropa";
 import { guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao, type Motivo } from "./leitura";
@@ -367,6 +368,8 @@ interface Ideia {
   motivo: Motivo;
   /** De quem é a culpa, para a frase do motivo. */
   contra: PlayerId | null;
+  /** Ataque ou traição. As outras são conversa, convívio e treino. */
+  briga: boolean;
   fazer: () => void;
 }
 
@@ -377,6 +380,7 @@ const sociosDe = (w: WorldState, ia: PlayerIA): PlayerIA[] =>
 /**
  * A jogada do chefe neste turno: junta as ideias possíveis, dá nota conforme a personalidade e o que ele vê no
  * jogador (leitura.ts), faz a melhor e conta o motivo no jornal. Sem ideia melhor, fica em casa treinando.
+ * Quem briga ainda resolve outra coisa no mesmo turno: conversa com outro chefe ou treina.
  */
 function agir(g: GameWithWorld, ia: PlayerIA): void {
   const w = g.world;
@@ -388,8 +392,8 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
   const atrevida = jogador.aMais > 0;
   const cautela = I.cautelaPorTerra * Math.max(0, territoriesOf(w, ia.id).length - I.terrasTranquilas);
   const ideias: Ideia[] = [];
-  const ideia = (nota: number, motivo: Motivo, contra: PlayerId | null, fazer: () => void) => {
-    if (nota > 0) ideias.push({ nota: nota * (0.6 + 0.8 * roll(w)), motivo, contra, fazer });
+  const ideia = (nota: number, motivo: Motivo, contra: PlayerId | null, fazer: () => void, briga = false) => {
+    if (nota > 0) ideias.push({ nota: nota * (1 - I.capricho + 2 * I.capricho * roll(w)), motivo, contra, briga, fazer });
   };
   const emUniao = naUniao(w, ia.id);
   const cabeMarcha = w.marchas.length < Math.max(emUniao ? I.reage.uniao.marchas : 1, I.contraJogador.marchas[diaDaIlha(w) - 1]!);
@@ -431,12 +435,14 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
             : contraJogador && jogador.fraco ? "fraco"
                 : peloAliado ? "aliado"
                   : rel === "guerra" ? "guerra" : "ambicao";
-    ideia((vontade + reacao) * facil * (peloAliado ? I.guerraDoAliado : 1) * (0.6 + 0.1 * t.nivel) * Math.min(1.5, razao / precisa),
+    // Onde tem ajudante colhendo dói mais. Cerca alta desanima.
+    const gostinho = !contraJogador ? 1 : (ajudantesNaTerra(g, t.id).length ? I.contraJogador.gostaDeAjudante : 1) * (1 - I.contraJogador.fogeDaCerca * cercaDe(g, t.id));
+    ideia((vontade + reacao) * gostinho * facil * (peloAliado ? I.guerraDoAliado : 1) * (0.6 + 0.1 * t.nivel) * Math.min(1.5, razao / precisa),
       motivo, t.dono, () => {
         cansarDoAtaque(w, ia);
         if (contraJogador) marcharContraJogador(g, ia, t, vinganca ? "vinganca" : "ambicao");
         else atacarNoMapa(w, ia, t, defesa);
-      });
+      }, true);
   }
 
   // Trair um aliado que ficou fraco
@@ -451,7 +457,7 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
       betray(w, ia.id, aliado);
       falar(ia, "traindo");
       if (doJogador) marcharContraJogador(g, ia, alvo, "traicao");
-    });
+    }, true);
   }
 
   // Conversar com os outros players
@@ -509,7 +515,14 @@ function agir(g: GameWithWorld, ia: PlayerIA): void {
   const comMedo = readyStrength(g, JOGADOR) > minha * 1.5;
   ideia(I.ficarEmCasa, !descansada ? "descanso" : comMedo ? "medo" : "treino", null, () => ficarEmCasa(w, ia));
 
-  const melhor = ideias.reduce((a, b) => (a.nota >= b.nota ? a : b));
+  const maior = (lista: readonly Ideia[]) => lista.reduce((a, b) => (a.nota >= b.nota ? a : b));
+  const melhor = maior(ideias);
+  jogar(w, ia, melhor);
+  if (melhor.briga) jogar(w, ia, maior(ideias.filter((i) => !i.briga && (i.contra === null || i.contra !== melhor.contra))));
+}
+
+/** Faz a jogada e conta o motivo no jornal. */
+function jogar(w: WorldState, ia: PlayerIA, melhor: Ideia): void {
   const antes = new Set(w.noticias);
   const frase = porque(w, ia.id, melhor.motivo, melhor.contra);
   melhor.fazer();

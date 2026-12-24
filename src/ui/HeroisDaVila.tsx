@@ -8,6 +8,7 @@ import type { Acao } from "../core/jogada";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
 import { COR_ESPECIE } from "../canvas/visual";
 import { Custo } from "./Icone";
+import { Habilidades } from "./Habilidade";
 import { Janela } from "./Janela";
 import { RetratoDoBicho } from "./RetratoDoBicho";
 import { Rosto } from "./Rosto";
@@ -56,7 +57,6 @@ export function FichaDoHeroi({ game, ocupado, quem, ensinar, onQuem, jogada, onF
           <p>{ficha.historia}</p>
           <dl>
             <dt>Na luta</dt><dd>{ficha.papel}.</dd>
-            <dt>{ficha.poder}</dt><dd>{ficha.poderFaz}.</dd>
             {sonho.realizado && ficha.superaFraqueza
               ? <><dt>Fraqueza superada</dt><dd><s>{ficha.fraqueza}.</s></dd></>
               : <><dt>Fraqueza</dt><dd>{ficha.fraqueza}.</dd></>}
@@ -124,11 +124,15 @@ export function FichaDoHeroi({ game, ocupado, quem, ensinar, onQuem, jogada, onF
               <span><strong>{HEROIS[amigo].nome}</strong><small>Amizade nível {amizade.nivel} <span className="wb-coracoes" aria-hidden="true">{"♥".repeat(amizade.nivel)}{"♡".repeat(3 - amizade.nivel)}</span></small></span>
             </button>
             <p><em>{dupla.cenas[amizade.nivel - 1]}</em></p>
-            <p>Se os dois batem no mesmo inimigo na mesma rodada, o segundo golpe sai <strong>{Math.round((amizade.golpe - 1) * 100)}% mais forte</strong>.</p>
+            <p>Se os dois batem no mesmo inimigo na mesma rodada, o segundo golpe tem vantagem: <strong>{Math.round((amizade.golpe - 1) * 100)}% a mais</strong>.</p>
             <p>{amizade.proximo === null ? "Amigos para a vida toda." : `Lutas juntos: ${amizade.lutas} de ${amizade.proximo} para o próximo nível.`}</p>
           </section>
         </div>
       </div>
+      <section>
+        <h3>Habilidades</h3>
+        <Habilidades de={quem} />
+      </section>
       <nav className="wb-outros" aria-label="Outros heróis">
         {SPECIES_IDS.map((id) => (
           <button key={id} type="button" aria-label={`${HEROIS[id].nome}, nível ${nivelDoHeroi(herois[id])}`} aria-current={id === quem ? "true" : undefined} onClick={() => onQuem(id)}>

@@ -9,10 +9,11 @@
  * largo que a tela, dentro de uma caixa que rola (`rolagem`), e a vista acompanha quem está agindo.
  */
 import type { Terreno } from "../core/tropa";
+import { SOLTAS } from "../core/habilidades";
 import { HEROIS } from "../core/herois";
 import {
   casaDoJogador, distancia, RODADAS, TODAS_AS_CASAS,
-  type EventoDoTabuleiro, type Luta, type MotivoDoGolpe, type Pausa, type Peca, type TerraDeLuta,
+  type Estado, type EventoDoTabuleiro, type Luta, type MotivoDoGolpe, type Pausa, type Peca, type TerraDeLuta,
 } from "../core/tabuleiro";
 import { arDoCampo, bandeirasDosLados, casaNoPonto, CENARIO, centroDaCasa, enfeitesDoCampo, hexagono, peao, pintarCampo, RAIO } from "./campo";
 import { bandeirinha, carrossel, DERROTA, galo, nuvemDeSaida } from "./derrota";
@@ -63,15 +64,37 @@ export interface OpcoesDaCena {
 
 const NOME_DA_PAUSA: Record<Pausa | "mel", string> = { tonto: "tonto!", sono: "zzz…", medo: "socorro!", mel: "mel!" };
 const PERDEU_A_VEZ: Record<Pausa | "mel", string> = { tonto: "perdeu a vez: tonto", sono: "cochilou…", medo: "em pânico!", mel: "parou para comer mel" };
-const NOME_DO_MOTIVO: Partial<Record<MotivoDoGolpe, string>> = {
-  dupla: "em dupla", fregues: "freguês", cerco: "cerco", costas: "pelas costas", morro: "do morro", uivo: "uivo", mata: "na mata", desanimo: "sem coragem",
-  fila: "em bando", recado: "marcado pelo pombo", mauOlhado: "mau-olhado", escudo: "no escudão", casco: "no casco", bicada: "bicada de volta",
-  bola: "atropelado", rapina: "rapina", lingua: "linguada",
+export const NOME_DO_ESTADO: Record<Estado, string> = { caido: "caiu!", preso: "preso!", acuado: "acuado!", lento: "lento!", tosquiada: "tosquiada!" };
+/** O que dá vantagem ou desvantagem: sai depois de "Vantagem:" ou "Desvantagem:". */
+const NOME_DO_LADO: Partial<Record<MotivoDoGolpe, string>> = {
+  uivo: "ouviu o uivo", dupla: "em dupla", cerco: "alvo cercado", fregues: "freguês", fila: "em bando", mauOlhado: "mau-olhado", recado: "alvo marcado",
+  caido: "alvo caído", preso: "alvo preso", tosquiada: "sem a lã", morro: "do morro",
+  acuado: "acuado", encostado: "inimigo colado", subida: "contra o morro", mata: "na mata", deitado: "alvo deitado", guarda: "alvo na defesa",
 };
+const DE_DESVANTAGEM: readonly MotivoDoGolpe[] = ["acuado", "encostado", "subida", "mata", "deitado", "guarda"];
+const NOME_DO_MOTIVO: Partial<Record<MotivoDoGolpe, string>> = {
+  desanimo: "sem coragem", escudo: "no escudão", casco: "no casco", bicada: "bicada de volta", bola: "atropelado", rapina: "rapina", lingua: "linguada",
+  segunda: "a segunda flecha", respingo: "pegou de raspão",
+};
+
+/** As linhas em cima do golpe: primeiro a vantagem ou a desvantagem, com o motivo que mais pesou, e depois o resto. */
+export function porqueDoGolpe(e: Pick<Extract<EventoDoTabuleiro, { tipo: "golpe" }>, "motivos" | "lado">): Array<{ texto: string; cor: string }> {
+  const linhas: Array<{ texto: string; cor: string }> = [];
+  const bom = e.motivos.find((m) => NOME_DO_LADO[m] && !DE_DESVANTAGEM.includes(m));
+  const ruim = e.motivos.find((m) => DE_DESVANTAGEM.includes(m));
+  if (e.lado === 1 && bom) linhas.push({ texto: `Vantagem: ${NOME_DO_LADO[bom]}`, cor: "#b8ff8a" });
+  else if (e.lado === -1 && ruim) linhas.push({ texto: `Desvantagem: ${NOME_DO_LADO[ruim]}`, cor: "#ffb0a0" });
+  else if (bom && ruim) linhas.push({ texto: `Empatou: ${NOME_DO_LADO[bom]} e ${NOME_DO_LADO[ruim]}`, cor: "#ffe9b0" });
+  const resto = e.motivos.flatMap((m) => NOME_DO_MOTIVO[m] ?? [])[0];
+  if (resto) linhas.push({ texto: `${resto}!`, cor: "#ffe9b0" });
+  return linhas;
+}
 /** Golpe que treme a tela e mostra o número grande. */
 const PANCADA = 30;
 /** Quanto demora andar uma casa. */
 const PASSO_MS = 350;
+/** Os inimigos pensam e andam mais depressa: a espera da pessoa é pela vez dos heróis dela. */
+const PRESSA_DO_INIMIGO = 0.65;
 
 /** O corpo de cada peça: herói do lado do jogador, vilão ou servo do lado de lá. */
 export const corpoDe = (p: Pick<Peca, "especie" | "corpo">): Lutador => p.corpo ?? p.especie;
@@ -98,6 +121,7 @@ interface Boneco {
   /** Quem já tinha caído quando a cena abriu não aparece. */
   sumiu: boolean;
   pausa: Pausa | null;
+  estados: readonly Estado[];
   casulo: boolean;
   uivo: boolean;
   marcado: boolean;
@@ -172,7 +196,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     return {
       peca: p, x, y, de: { x, y }, caminho: [], partiu: 0, viagem: 0, voa: false, vai: null,
       faz: "parado", desde, virado: p.time === "inimigo", vida: p.vida, caiu: null, sumiu: p.vida <= 0,
-      pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true, avisou: false, alvo: null, investe: { x: 0, y: 0 },
+      pausa: p.pausa, estados: p.estados ?? [], casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true, avisou: false, alvo: null, investe: { x: 0, y: 0 },
     };
   }
 
@@ -180,7 +204,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   function acertar(luta: Luta): void {
     for (const p of luta.pecas) {
       const b = bonecos.get(p.id);
-      if (b) Object.assign(b, { peca: p, pausa: p.pausa, casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true });
+      if (b) Object.assign(b, { peca: p, pausa: p.pausa, estados: p.estados ?? [], casulo: p.casulo > 0, uivo: p.uivo, marcado: p.marcado === true });
     }
   }
 
@@ -204,6 +228,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     textos.push({ texto, x: b.x, y: b.y - acima, tamanho, cor, desde: relogio + espera });
 
   /** Bicada de volta e atropelo acertam na hora: quem bate não precisa ir até o alvo. */
+  const naHora = (e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>) => (["bicada", "bola", "respingo"] as const).some((m) => e.motivos.includes(m));
   function acertarNaHora(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
     const b = bonecos.get(e.peca)!;
     const alvo = bonecos.get(e.alvo)!;
@@ -213,7 +238,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   }
 
   function golpear(e: Extract<EventoDoTabuleiro, { tipo: "golpe" }>): number {
-    if (e.motivos.includes("bicada") || e.motivos.includes("bola")) return acertarNaHora(e);
+    if (naHora(e)) return acertarNaHora(e);
     const b = bonecos.get(e.peca)!;
     const alvo = bonecos.get(e.alvo)!;
     const quem = corpoDe(b.peca);
@@ -221,7 +246,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     chegar(b);
     chegar(alvo);
     if (Math.abs(alvo.x - b.x) > 1) b.virado = alvo.x < b.x;
-    if (!e.motivos.includes("costas")) alvo.virado = !b.virado;
+    alvo.virado = !b.virado;
     b.alvo = e.alvo;
     comecarMovimento(b, "bater");
     const lado = b.virado ? -1 : 1;
@@ -239,7 +264,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       acerta += dura;
     }
     daqui(acerta, () => levar(e, b, alvo, lado));
-    return Math.max(acerta + 400, duraMovimento(quem, "bater") + 60);
+    return b.peca.time === "inimigo" ? acerta + 300 : Math.max(acerta + 400, duraMovimento(quem, "bater") + 60);
   }
 
   /** O instante do contato: número, faísca, clarão e som. */
@@ -257,8 +282,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     });
     if (forte) treme = relogio + 160;
     flutuar(alvo, e.dano ? `-${e.dano}` : "fofo!", 98, forte ? 40 : 30, forte ? "#ffd34d" : "#fff");
-    const porque = e.motivos.flatMap((m) => NOME_DO_MOTIVO[m] ?? []).slice(0, 2);
-    if (porque.length && e.dano) flutuar(alvo, `${porque.join(" + ")}!`, 134, 19, "#ffe9b0", 60);
+    if (e.dano) porqueDoGolpe(e).forEach(({ texto, cor }, i) => flutuar(alvo, texto, 134 + i * 22, 19, cor, 60));
     o.aoContar?.(e);
   }
 
@@ -295,12 +319,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         rolando = null;
         vez = e.peca;
         b.alvo = null;
-        return 170;
+        return nosso ? 170 : 60;
       case "anda":
         chegar(b);
         Object.assign(b, { de: { x: b.x, y: b.y }, caminho: e.caminho, partiu: relogio, voa: e.voando,
           vai: e.cavando ? "cavando" : rolando === e.peca ? "rolando" : null,
-          viagem: e.voando ? 780 : e.cavando ? 1_100 : 60 + e.caminho.length * (rolando === e.peca ? 130 : PASSO_MS),
+          viagem: e.voando ? 780 : e.cavando ? 1_100 : 60 + e.caminho.length * (rolando === e.peca ? 130 : PASSO_MS * (nosso ? 1 : PRESSA_DO_INIMIGO)),
         });
         rolando = null;
         if (e.cavando) flutuar(b, "tchau!", 70, 24, "#e9dcc2");
@@ -324,6 +348,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         area = { casas: e.casas, desde: relogio + 100 };
         treme = relogio + 200;
         return 850;
+      case "habilidade": {
+        const { nome } = SOLTAS[e.habilidade];
+        faixa = { texto: `${nome}!`, desde: relogio, cor: nosso ? "#ffd34d" : "#ff9b88" };
+        area = { casas: [bonecos.get(e.alvo)!.peca.casa], desde: relogio };
+        return 520;
+      }
       case "empurrado":
         chegar(b);
         // Empurrão é seco; a língua traz de longe.
@@ -357,7 +387,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         else if (e.efeito === "uivo") b.uivo = true;
         else if (e.efeito === "recado") b.marcado = true;
         else if (e.efeito === "roido") flutuar(b, "arma roída!", 134, 20, "#ffb0a0", 260);
-        else b.pausa = e.efeito;
+        else if (e.efeito === "tonto" || e.efeito === "sono" || e.efeito === "medo") b.pausa = e.efeito;
+        else {
+          b.estados = [...b.estados, e.efeito];
+          flutuar(b, NOME_DO_ESTADO[e.efeito], 112, 22, nosso ? "#ffb0a0" : "#ffe27a", 120);
+          return 260;
+        }
         return 90;
       case "avisou":
         b.avisou = true;
@@ -520,7 +555,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.stroke();
       g.restore();
     }
-    const recado = b.pausa ? NOME_DA_PAUSA[b.pausa] : b.uivo ? "auu!" : b.avisou && eVilao(b.peca.corpo) ? VILOES[b.peca.corpo].aviso : b.marcado ? "marcado!" : null;
+    const recado = b.pausa ? NOME_DA_PAUSA[b.pausa] : b.estados[0] ? NOME_DO_ESTADO[b.estados[0]] : b.uivo ? "auu!" : b.avisou && eVilao(b.peca.corpo) ? VILOES[b.peca.corpo].aviso : b.marcado ? "marcado!" : null;
     if (recado) letreiro(g, recado, x, topo - (b.peca.capitao ? 38 : 14), 19 * letra, b.pausa ? "#ffe27a" : "#ffb0a0");
   }
 

@@ -70,7 +70,7 @@ export const moradoresDaVila = (state: Pick<GameState, "buildings">): AjudanteId
 const novato = (turnos = 0): AjudanteNaVila => ({ turnos, lugar: null, extra: false, cansado: false, seguidos: 0 });
 export const ajudantesNovos = (turnos = 0): Ajudantes => ({
   time: Object.fromEntries(AJUDANTE_IDS.map((id) => [id, novato(turnos)])) as Ajudantes["time"],
-  montes: {}, cercas: {}, preparo: { forca: 0, vida: 0 },
+  montes: {}, cercas: {},
 });
 
 /** Leitura que serve para qualquer save. */
@@ -116,7 +116,7 @@ export const lugarExiste = (state: GameState, lugar: unknown): lugar is LugarDeT
 
 export const quemEstaEm = (state: GameState, lugar: LugarDeTrabalho): AjudanteId | null =>
   AJUDANTE_IDS.find((id) => ajudantesDe(state).time[id].lugar === lugar) ?? null;
-/** De 1 a 3. A cerca e o preparo do bando não juntam montes. */
+/** De 1 a 3. A cerca não junta montes. */
 export const montesEm = (state: GameState, lugar: LugarDeTrabalho): number => (juntaMontes(lugar) ? ajudantesDe(state).montes[lugar] ?? 1 : 1);
 const juntaMontes = (lugar: LugarDeTrabalho) => lugar.startsWith("colher:") || lugar in A.base;
 
@@ -147,8 +147,6 @@ export interface Previsao {
   recursos: Resources;
   /** Por que rende isso, para a tela explicar. Só entra o que muda a conta. */
   fatores: Fator[];
-  /** Parte a mais de força ou de vida do bando no turno seguinte. */
-  preparo: { forca: number; vida: number };
   /** Degraus de cerca que sobem, e a madeira que custam. */
   cerca: number;
   /** Chance de se enrolar na hora extra, de 0 a 1. */
@@ -190,15 +188,14 @@ export function previsao(state: GameState, id: AjudanteId, lugar: LugarDeTrabalh
   const recursos = porVezes(baseDoLugar(state, lugar), vezes);
   if (id === "esquilo" && juntaMontes(lugar)) recursos.patacas += J.esquilo * minhasTerras(state).length * vezesDoDia(state);
   for (const r of RECURSOS) recursos[r] = Math.round(recursos[r]);
-  const preparo = (predio: BuildingId) => (lugar === predio ? Math.round((A.preparo.base + A.preparo.porNivel * (state.buildings[predio] - 1)) * vezes * 100) / 100 : 0);
   return {
-    recursos, fatores, preparo: { forca: preparo("barracks"), vida: preparo("housing") },
+    recursos, fatores,
     cerca: lugar.startsWith("cercar:") ? Math.min(A.cerca.degraus - cercaDe(state, terraDoLugar(lugar)!), id === "jumento" ? A.cerca.doJumento : 1) : 0,
     risco: pegaExtra && id !== "capivara" ? A.extra.risco : 0,
   };
 }
 
-/** Só onde se colhe: cerca e preparo do bando já saem inteiros. */
+/** Só onde se colhe: a cerca já sai inteira. */
 export const podeHoraExtra = (lugar: LugarDeTrabalho): boolean => juntaMontes(lugar);
 
 /** Tudo o que os ajudantes trazem neste turno, se ninguém se enrolar. */
@@ -235,10 +232,35 @@ export interface RespostaDaOrdem {
 }
 const nao = (state: GameState, mensagem: string): RespostaDaOrdem => ({ state, ok: false, mensagem });
 
+/** Quantos turnos ele ainda passa escondido, depois de uma invasão. */
+export const assustado = (state: GameState, id: AjudanteId): number => ajudantesDe(state).time[id].susto ?? 0;
+const emTurnos = (n: number) => `${n} ${n === 1 ? "turno" : "turnos"}`;
+
+/** Quem está trabalhando nesta terra: colhendo ou fazendo cerca. */
+export const ajudantesNaTerra = (state: GameState, terra: string): AjudanteId[] =>
+  AJUDANTE_IDS.filter((id) => { const { lugar } = ajudantesDe(state).time[id]; return lugar !== null && terraDoLugar(lugar) === terra; });
+
+/**
+ * Invadiram a terra: quem trabalhava nela larga tudo e se esconde por alguns turnos, ganhe ou perca o bando. O que estava
+ * juntado para colher também se perde. A cerca que já estava de pé fica. Altera `state`: passe uma cópia.
+ */
+export function fugirDaInvasao(state: GameState, terra: string): AjudanteId[] {
+  const fugiram = ajudantesNaTerra(state, terra);
+  if (!fugiram.length || !state.ajudantes) return [];
+  const aj = state.ajudantes;
+  const { [`colher:${terra}` as LugarDeTrabalho]: _, ...montes } = aj.montes;
+  state.ajudantes = {
+    ...aj, montes,
+    time: { ...aj.time, ...Object.fromEntries(fugiram.map((id) => [id, { ...aj.time[id], lugar: null, extra: false, seguidos: 0, susto: A.susto }])) },
+  };
+  return fugiram;
+}
+
 /** null = pode ir; texto = o motivo, para o botão apagado. */
 export function problemaDaOrdem(state: GameState, id: AjudanteId, lugar: LugarDeTrabalho): string | null {
   if (!moraNaVila(state, id)) return `Chega com o Alojamento no nível ${A.chegaNoAlojamento[id]}.`;
   if (ajudantesDe(state).time[id].cansado) return `${AJUDANTES[id].nome} se enrolou na hora extra e descansa neste turno.`;
+  if (assustado(state, id)) return `${AJUDANTES[id].nome} fugiu da invasão e só volta em ${emTurnos(assustado(state, id))}.`;
   if (!lugarExiste(state, lugar)) return "Esse lugar não precisa de ajuda agora.";
   return null;
 }
@@ -299,30 +321,28 @@ function sorte(state: GameState, lugar: string): number {
 
 /**
  * Entrega o trabalho do turno. `antes` é a vila como a pessoa a deixou (é dela que sai a conta que a tela mostrou);
- * `depois` é a vila com a produção dos prédios já somada.
+ * `depois` é a vila com a produção dos prédios já somada. `invadidas` são as terras em que uma marcha chega neste turno: dali
+ * ninguém traz nada, e o ajudante foge logo depois, quando a luta acontece (fugirDaInvasao).
  */
-export function colher<T extends GameState>(antes: GameState, depois: T): { state: T; colheita: Colheita } {
+export function colher<T extends GameState>(antes: GameState, depois: T, invadidas: readonly string[] = []): { state: T; colheita: Colheita } {
   const aj = ajudantesDe(antes);
   const fome = comFome(antes);
   const colheita: Colheita = { total: nada(), enrolados: [], subiram: [] };
   const time = { ...aj.time };
   const montes: Ajudantes["montes"] = {};
   const cercas = { ...aj.cercas };
-  const preparo = { forca: 0, vida: 0 };
   let madeira = depois.resources.madeira;
 
   for (const lugar of lugares(antes)) {
     const id = quemEstaEm(antes, lugar);
     if (juntaMontes(lugar) && id === null) montes[lugar] = Math.min(A.montes.length, montesEm(antes, lugar) + 1);
-    if (id === null) continue;
+    if (id === null || invadidas.includes(terraDoLugar(lugar) ?? "")) continue;
     const eu = aj.time[id];
     const p = previsao(antes, id, lugar, eu.extra);
     const enrolou = p.risco > 0 && sorte(antes, lugar) < p.risco;
     if (enrolou) colheita.enrolados.push(id);
     const parte = (fome ? 0.5 : 1) * (enrolou ? A.extra.enrolado / A.extra.ganho : 1);
     for (const r of RECURSOS) colheita.total[r] += Math.round(p.recursos[r] * parte);
-    preparo.forca += p.preparo.forca;
-    preparo.vida += p.preparo.vida;
     // Sem madeira, a cerca espera. Cada degrau é pago na hora em que sobe.
     const terra = terraDoLugar(lugar);
     for (let i = 0; i < p.cerca && terra && madeira >= A.cerca.madeira; i++) {
@@ -334,12 +354,16 @@ export function colher<T extends GameState>(antes: GameState, depois: T): { stat
     time[id] = enrolou ? { ...novo, lugar: null, extra: false, cansado: true, seguidos: 0 } : novo;
   }
   for (const id of AJUDANTE_IDS) if (aj.time[id].cansado) time[id] = { ...time[id], cansado: false };
+  for (const id of AJUDANTE_IDS) {
+    const { susto, ...resto } = time[id];
+    if (susto) time[id] = susto > 1 ? { ...resto, susto: susto - 1 } : resto;
+  }
 
   const soma = (r: keyof Resources, base: number) => Math.min(MAX_RESOURCE, Math.max(0, base + colheita.total[r]));
   const state = {
     ...depois,
     resources: { patacas: soma("patacas", depois.resources.patacas), madeira: soma("madeira", madeira), comida: soma("comida", depois.resources.comida) },
-    ajudantes: { time, montes, cercas, preparo },
+    ajudantes: { time, montes, cercas },
   };
   return { state, colheita };
 }

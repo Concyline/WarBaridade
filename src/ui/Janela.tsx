@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { OndeLutar } from "../core/invasao";
 import type { BuildingId, SpeciesId } from "../core/game";
+import type { LugarDoGuia } from "./Guia";
 
 export type Aba = "aldeia" | "mapa" | "diplomacia";
 
@@ -14,6 +15,7 @@ export type JanelaAberta =
   | { tipo: "bando"; onde: OndeLutar }
   | { tipo: "chefe"; id: string }
   | { tipo: "jornal" }
+  | { tipo: "guia"; onde?: LugarDoGuia }
   | { tipo: "menu" };
 
 /** O que cada tela recebe para abrir e fechar janelas. */

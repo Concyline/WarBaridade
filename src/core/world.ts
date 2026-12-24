@@ -107,7 +107,7 @@ export interface Proposta {
 export type TipoNoticia =
   | "conquista" | "ataqueFalhou" | "marcha" | "defesa" | "perda" | "alianca" | "fimAlianca" | "guerra"
   | "paz" | "traicao" | "presente" | "proposta" | "troca" | "amizade" | "reforco"
-  | "uniao" | "acordo" | "rotina";
+  | "uniao" | "acordo" | "rotina" | "susto";
 
 export interface Noticia {
   turno: number;

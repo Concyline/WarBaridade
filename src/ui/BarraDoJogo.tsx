@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { BALANCE } from "../core/balance";
-import { deFolga, rendaDoTurno } from "../core/ajudantes";
+import { assustado, deFolga, rendaDoTurno } from "../core/ajudantes";
 import { type GameState, type Resources } from "../core/game";
 import { diaDaIlha } from "../core/turno";
 import { dayOrNight } from "../core/world";
@@ -96,7 +96,7 @@ export function BotoesDoJogo({ game, aba, ocupado, aceso, onAba, onTurno }: {
 }) {
   const w = game.world;
   const conta: Record<Aba, number> = { aldeia: 0, mapa: w?.marchas.length ?? 0, diplomacia: w?.propostas.length ?? 0 };
-  const folga = deFolga(game).length;
+  const folga = deFolga(game).filter((id) => !assustado(game, id)).length;
   return (
     <>
       <nav className="wb-nav" aria-label="Telas do jogo">

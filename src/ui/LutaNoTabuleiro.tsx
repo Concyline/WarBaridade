@@ -4,6 +4,7 @@ import type { EfeitoId } from "../audio/sons";
 import { carregarMovimentos, corpoDe, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
 import type { Terreno } from "../core/tropa";
 import type { SpeciesId } from "../core/game";
+import { SOLTAS, SOLTAS_DE, type HabilidadeId } from "../core/habilidades";
 import { HEROIS } from "../core/herois";
 import {
   gritar, ordemDaRodada, pecaDe, problemaDoGrito, proximoLance, RODADAS,
@@ -11,6 +12,8 @@ import {
 } from "../core/tabuleiro";
 import { eVilao } from "../core/viloes";
 import { NOME_DO_PLANO, Planos } from "./ArrumarBando";
+import { TEM_CENA } from "./CenaDaHabilidade";
+import { adiantarIcones, ImagemDaHabilidade } from "./ImagemDaHabilidade";
 import { Rosto } from "./Rosto";
 import "./cenas.css";
 import "./jogo.css";
@@ -32,6 +35,11 @@ interface Props {
 /** De quanto em quanto tempo a luta conta onde está. Todo grito também conta na hora. */
 const MARCAR_A_CADA_MS = 4_000;
 
+const SOM_DA_HABILIDADE: Partial<Record<HabilidadeId, EfeitoId>> = {
+  escudada: "parede", ovoNaCara: "boing", noDeTrico: "boing", cobertorzinho: "moeda", flechaNoPe: "flecha", duasFlechas: "flecha",
+  desafinada: "panico", lambuzada: "comendo", agouro: "aviso", abracoApertado: "abraco",
+};
+
 function somDe(e: EventoDoTabuleiro): EfeitoId | null {
   switch (e.tipo) {
     case "golpe": return e.motivos.includes("casulo") ? "boing" : e.deLonge ? "flecha" : e.motivos.includes("abraco") ? "abraco" : "golpe";
@@ -40,6 +48,7 @@ function somDe(e: EventoDoTabuleiro): EfeitoId | null {
     case "chegou": return "boing";
     case "avisou": return "aviso";
     case "roubou": return "negado";
+    case "habilidade": return SOM_DA_HABILIDADE[e.habilidade] ?? "golpe";
     case "quebrou": return "parede";
     case "comeu": return "comendo";
     case "perdeuVez": return e.motivo === "medo" ? "panico" : e.motivo === "sono" ? "sono" : e.motivo === "mel" ? "comendo" : null;
@@ -64,6 +73,8 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
   /** A luta já está um lance à frente: as barras seguem o que a cena mostrou. */
   const [vidas, setVidas] = useState<Record<string, number>>(() => Object.fromEntries(luta.pecas.map((p) => [p.id, p.vida])));
   const [vez, setVez] = useState<string | null>(null);
+  /** A habilidade que acabou de sair: a imagem dela aparece no canto do campo e some sozinha. */
+  const [saiu, setSaiu] = useState<{ id: string; time: Time; vez: number } | null>(null);
 
   useEffect(() => {
     fim.current = onEnd;
@@ -100,6 +111,9 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
         if (som) audio.efeito(som);
         const quem = e.tipo === "poder" ? luta.pecas.find((p) => p.id === e.peca) : undefined;
         if (quem && (!quem.corpo || eVilao(quem.corpo))) audio.especie(quem.corpo ?? quem.especie);
+        const imagem = e.tipo === "habilidade" ? e.habilidade : quem ? `poder-${quem.corpo ?? quem.especie}` : null;
+        const dono = imagem && TEM_CENA(imagem) && luta.pecas.find((p) => p.id === (e as { peca: string }).peca);
+        if (dono) setSaiu((antes) => ({ id: imagem, time: dono.time, vez: (antes?.vez ?? 0) + 1 }));
         if (e.tipo === "chegou") vidaNaCena.set(e.peca, e.quem.vida);
         if (e.tipo === "vez") setVez(e.peca);
         if (e.tipo === "golpe") {
@@ -117,6 +131,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
     cena.current = nova;
     const espera = (ms: number) => new Promise((pronto) => window.setTimeout(pronto, ms));
     void (async () => {
+      adiantarIcones(luta.pecas.map((p) => p.corpo ?? p.especie));
       // Dá tempo de olhar o campo, e os heróis só entram em cena quando os desenhos chegam (sem esperar para sempre).
       await Promise.all([espera(500), Promise.race([carregarMovimentos(luta.pecas.map(corpoDe)), espera(8_000)])]);
       while (vivo && !luta.fim) {
@@ -187,6 +202,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
             <canvas ref={canvas} role="img" aria-label="A luta no campo. Os botões abaixo são os gritos do chefe." />
           </div>
         </div>
+        {saiu && !escolhido && <div key={saiu.vez} className={`wb-saiu ${saiu.time}`} aria-hidden="true"><ImagemDaHabilidade id={saiu.id} nome="" /></div>}
         {licao && (
           <div className="wb-licao" role="status">
             <strong>Agora é com você, chefe!</strong> Toque num botão amarelo e o herói solta o superpoder na vez dele. São {luta.gritos} gritos por luta: guarde para a hora certa.
@@ -194,8 +210,10 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
         )}
         {escolhido && (
           <div className="wb-grito-aberto">
+            <ImagemDaHabilidade id={`poder-${escolhido.especie}`} nome={HEROIS[escolhido.especie].poder} />
             <p>
               <strong>{HEROIS[escolhido.especie].poder}:</strong> {HEROIS[escolhido.especie].poderFaz}.
+              {" "}Sozinho, às vezes solta {SOLTAS_DE[escolhido.especie].map((id) => SOLTAS[id].nome).join(" ou ")}.
               {" "}{escolhido.sonho ? <b>★ Sonho realizado: {HEROIS[escolhido.especie].premio}.</b> : <em>{HEROIS[escolhido.especie].fraqueza}.</em>}
             </p>
             <Planos

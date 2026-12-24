@@ -42,7 +42,7 @@ import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro";
 import { aTurnos, diaDaIlha, relogio, TURNO_MS } from "./turno";
 import { contarLutas, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
 import { cancelJob, isSpeciesId, startBuilding } from "./village";
-import { dayOrNight, getTerritory, type Noticia, type PlayerId, type Territorio } from "./world";
+import { dayOrNight, getTerritory, JOGADOR, pactBetween, type Noticia, type PlayerId, type Territorio } from "./world";
 
 export type { BatalhaPendente, Desfecho } from "./invasao";
 
@@ -98,12 +98,17 @@ export function emDia(state: GameState, agora: Date = new Date()): { state: Game
   return { state: pronto, mudou: pronto !== state };
 }
 
+/** Terras do jogador em que uma marcha chega quando este turno passar. */
+const terrasInvadidas = (g: GameWithWorld): string[] => g.world.marchas
+  .filter((m) => m.chegaNoTurno <= g.world.turno + 1 && getTerritory(g.world, m.alvo).dono === JOGADOR && pactBetween(g.world, m.ia, JOGADOR)?.tipo === "guerra")
+  .map((m) => m.alvo);
+
 /** A vila entrega o que produziu, os ajudantes trazem a colheita, o que estava em obra fica pronto e cada rival joga. */
 function passarTurno(g: GameWithWorld): Resultado {
   const fim = new Date(relogio(g).getTime() + TURNO_MS);
   const prontos = dueJobs(g, fim);
   const moravam = moradoresDaVila(g);
-  const { state: colhido, colheita } = colher(g, applyProduction(g, fim));
+  const { state: colhido, colheita } = colher(g, applyProduction(g, fim), terrasInvadidas(g));
   const { state: virou, eventos } = runWorldTurn(colhido);
   const quantas = (tipo: Noticia["tipo"]) => eventos.filter((n) => n.tipo === tipo).length;
   const state = voltarDeOndeNaoExiste(contarLutas(virou, quantas("defesa"), quantas("perda")));
