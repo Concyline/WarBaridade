@@ -9,9 +9,9 @@
 
 ## 🎮 Como se joga
 
-- **Começa fraquinho e cresce:** o jogador nomeia sua vila, põe os ajudantes para **trabalhar**, evolui os prédios e treina os **seis heróis**. Comida treina Vida, Patacas treinam Força e Madeira treina Guarda.
-- **Luta de tabuleiro automática:** arrume de 4 a 6 heróis, escolha o plano de cada um e veja a briga acontecer. Você tem 3 gritos para soltar superpoderes na hora certa. Não há sorteio.
-- **Vence pela inteligência e união:** freguês, cerco, golpe pelas costas, morro, duplas de amigos e alianças derrubam até o mais forte.
+- **Começa fraquinho e cresce:** o jogador nomeia sua vila, manda cada **ajudante** para uma construção por turno, evolui os prédios e treina os **seis heróis**. Comida treina Vida, Patacas treinam Força e Madeira treina Guarda.
+- **Luta de tabuleiro automática:** arrume de 4 a 6 heróis, escolha o plano de cada um e veja a briga acontecer. Você tem 3 gritos para soltar superpoderes na hora certa. Nenhum golpe erra, e cada herói tem habilidades que saem sozinhas de vez em quando.
+- **Vence pela inteligência e união:** vantagem e desvantagem, freguês, alvo cercado, morro, duplas de amigos e alianças derrubam até o mais forte.
 - **Moeda:** a **Pataca**, com uma pata de pato carimbada de um lado da moeda.
 - **Mundo:** 30 terras num continente que muda a cada temporada, e quatro vilas de **IA** com personalidades diferentes. O jogo anda por turnos: 42 fazem uma temporada, que termina em festa.
 
@@ -21,17 +21,18 @@
 - Luta **de tabuleiro, automática**: arrumação e planos antes, 3 gritos durante (mudou em 22/12/2026).
 - **MVP em loop completo**: vila nomeável, ajudantes trabalhando, heróis lutando, mapa com saque e diplomacia com IA. Império e Rei do Mundo ficam para depois.
 - **6 espécies no MVP**: Galinha Guerreira, Ovelha, Coruja, Javali, Lobo e Urso.
-- Recursos do MVP: **Patacas, Madeira e Comida** (os ajudantes comem a cada turno; os fortes comem mais). Ao conquistar, os sobreviventes passam ao dominante.
+- Recursos do MVP: **Patacas, Madeira e Comida** (trazidos pelos seis ajudantes, um por construção ou terra a cada turno). Ao conquistar, os sobreviventes passam ao dominante.
 - Predadores e presas em **paz cômica** na mesma vila; derrota **doida e engraçada**, sem perder ninguém: um consolo e 2 turnos de vergonha.
 - Traição custa **reputação + retaliação**.
 - Direção **2D ilustrada**, com **som-assinatura por espécie**, humor como mecânica e modelo **grátis, sem pay-to-win**.
+- **Guia do jogo** em formato de wiki, com busca (menu ou tecla G).
 - Tutorial guiado na primeira sessão: nomear → trabalhar → construir → treinar um herói → passar o turno → primeira batalha → falar com um chefe.
 
 ## 📄 Documentação do projeto
 
 - **[GDD — Game Design Document](docs/GDD.md)** — pitch, tema, pilares, sistemas, economia, progressão/jornada ao trono, MVP, roadmap e questões abertas.
 - **[Pesquisa de similares e diferencial](docs/PESQUISA-SIMILARES.md)** — Clash of Clans, Rise of Kingdoms, Tribal Wars, Forge of Empires e The Battle Cats; o que cada um tem e onde mora o diferencial do WarBaridade.
-- **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) sprite sheets de movimento dos 6 heróis e as artes de valentões, chefes, prédios e ajudantes (feitas por `tools/artes/`).
+- **[Artes em `img/`](img/)** — key arts do começo, moedas Pataca (taverna e frente/verso) sprite sheets de movimento dos 6 heróis e as artes dos quatro vilões, dos servos e dos ajudantes (`img/pintados/`), os 38 ícones das habilidades (`img/icones/`), os movimentos das habilidades (`img/habilidades/`), a clareira, os chefes e as vilas da diplomacia (`img/diplomacia/`) e os prédios (feitas por `tools/artes/`).
 - **[Trilha sonora](docs/TRILHA-SONORA.md)** — conceito "Ópera de Brinquedo" (ópera de guerra que vira desenho animado), faixas por tela, batalha adaptativa, motivos dos heróis e plano de integração; maquete para ouvir em [docs/trilha-maquete.html](docs/trilha-maquete.html).
 - **[Tecnologia](docs/TECNOLOGIA.md)** — decisão da branch `TEC`: só browser (HTML5/Canvas 2D + DOM, React + TypeScript + Vite), sem engine nativa; aplicação na Vercel, API em Bun e dados no Turso (multiplayer real na fase 2+).
 

@@ -1,0 +1,6 @@
+# A API roda em Bun fora da Vercel (ver docs/TECNOLOGIA.md): não virar função serverless aqui.
+api
+scripts
+data
+.env.local
+.vercel

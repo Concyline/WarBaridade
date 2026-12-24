@@ -6,7 +6,7 @@
  * A luta conta rodadas e casas; a vila e o mapa contam turnos. A produção é por minuto da ilha, como `calculateRates` em
  * game.ts, e um turno tem `mundo.turnoMin` desses minutos.
  */
-import { SPECIES, type Resources, type SpeciesId } from "./game";
+import { SPECIES, type BuildingId, type Resources, type SpeciesId } from "./game";
 
 export interface EspecieBalance {
   /** Peso nas brigas entre chefes e na guarda das terras. Na luta do bando valem as `fichas` do tabuleiro. */
@@ -19,7 +19,7 @@ export interface EspecieBalance {
   comidaPorMin: number;
   /** Camas no Alojamento e vagas na marcha. */
   vagas: number;
-  /** Quem ela mais assusta: contra o freguês, o golpe vale `tabuleiro.dano.fregues`. */
+  /** Quem ela mais assusta: contra o freguês, o golpe tem vantagem. */
   fregues: SpeciesId;
 }
 
@@ -79,7 +79,7 @@ export const BALANCE = {
   },
 
   /**
-   * Tabuleiro dos heróis (tabuleiro.ts e herois.ts). Não há sorteio na luta.
+   * Tabuleiro dos heróis (tabuleiro.ts e herois.ts). O golpe nunca erra; só as habilidades soltas têm sorteio, sempre o mesmo para a mesma luta.
    * Quem é freguês de quem vem de `especies[id].fregues`, para existir um lugar só.
    */
   tabuleiro: {
@@ -92,6 +92,8 @@ export const BALANCE = {
     rodadasDaEstrela: 7,
     /** O capitão inimigo solta o poder dele a partir desta rodada. */
     capitaoGritaNaRodada: 3,
+    /** Inimigo de guarda que não achou ninguém até esta rodada larga o posto e parte para cima. */
+    guardaAcordaNaRodada: 4,
     /** Capitão caído: a luta segue até o último, mas os inimigos perdem a coragem e batem mais fraco. */
     semCapitao: 0.3,
     /** `ordem`: quem tem o maior número age primeiro na rodada. */
@@ -123,19 +125,33 @@ export const BALANCE = {
         formiga: { vida: 44, forca: 14, passos: 4, alcance: 1, ordem: 6 },
         cupim: { vida: 78, forca: 14, passos: 2, alcance: 1, ordem: 2.5 },
       },
-      marreco: { porAmigo: 0.2, maximo: 2 }, pombo: { marcado: 1.3 }, rinoceronte: { deLonge: 0.5 }, toupeira: { rodada: 2 },
-      morcego: { cura: 0.5 }, cupim: { forca: 0.88, maximo: 3 }, formiga: { porAmiga: 0.15 },
-      ganso: { bicada: 0.3 }, tatu: { casco: 0.5, casas: 8, dano: 1.3 }, urubu: { fraco: 1.4, dano: 1.4 },
+      toupeira: { rodada: 2 }, morcego: { cura: 0.5 }, cupim: { forca: 0.88, maximo: 3 },
+      ganso: { bicada: 0.3 }, tatu: { casas: 8, dano: 1.3 }, urubu: { fraco: 0.5, dano: 1.4 },
       tamandua: { lingua: 9, dano: 1.4, reforcos: [3, 6] },
     },
     planos: {
-      /** Proteger: dá poucos passos, não sai de perto do posto e apanha menos. */
-      proteger: { passos: 1, longeDoPosto: 1, dano: 0.75 },
+      /** Proteger: dá poucos passos, não sai de perto do posto, e quem bate nele tem desvantagem. */
+      proteger: { passos: 1, longeDoPosto: 1 },
       /** Flanquear: anda mais e prefere arqueiro e capitão. */
       flanquear: { passosAMais: 1 },
     },
-    /** Multiplicadores do golpe. `cerco` soma por amigo encostado no alvo, até `cercoMaximo` amigos. */
-    dano: { fregues: 1.5, cerco: 0.25, cercoMaximo: 2, costas: 1.3, morro: 1.25, mata: 0.5, uivo: 1.5 },
+    /**
+     * Vantagem e desvantagem: motivos do mesmo lado não somam (vale o maior), e um lado cancela o outro. `uivo` é uma vantagem
+     * que nenhuma desvantagem cancela. `resistencia` (casco, escudão) corta o golpe à parte.
+     */
+    dano: { vantagem: 1.4, desvantagem: 0.7, uivo: 1.5, resistencia: 0.5 },
+    /** Condições (tabuleiro.ts, `Estado`): passos de quem está lento, parte dos passos de quem se levanta, e o susto da galinha. */
+    estados: { lento: 1, caido: 0.5, sustoDaGalinha: 0.4 },
+    /** Habilidades que saem sozinhas num golpe comum. A chance não aparece na tela: lá se diz "de vez em quando". */
+    habilidades: {
+      chance: {
+        escudada: 0.18, ovoNaCara: 0.22, noDeTrico: 0.22, cobertorzinho: 0.3, flechaNoPe: 0.22, duasFlechas: 0.2, cabecada: 0.2, pisao: 0.22,
+        rasteiraDoLobo: 0.2, desafinada: 0.22, patadaLarga: 0.25, lambuzada: 0.2,
+        asaNaCara: 0.4, rasteiraDeRabo: 0.4, agouro: 0.4, abracoApertado: 0.4,
+      },
+      /** Vida que o Cobertorzinho devolve, e a parte da força do segundo golpe. */
+      cobertorzinho: 14, segundoGolpe: 0.5,
+    },
     /** Morro também dá alcance a quem atira. */
     morroAlcance: 1,
     poderes: {
@@ -151,7 +167,7 @@ export const BALANCE = {
       muralha: { golpes: 2 }, tricoteira: { cura: 9 },
       olho: { alcance: 1 }, assombracao: { dano: 2.2 },
       ariete: { investida: 1.35 }, couracado: { guarda: 0.15 },
-      maestro: { raio: 3 }, cacador: { costas: 1.6 },
+      maestro: { raio: 3 }, cacador: { cerco: 1.6 },
       glutao: { cura: 45 }, lutador: { forca: 1.2 },
     },
     /**
@@ -167,13 +183,15 @@ export const BALANCE = {
       urso: { meta: 15, porVitoria: 1, cura: 35 },
     },
     /** Dupla: quem bate no mesmo inimigo que o amigo acabou de bater, na mesma rodada, bate mais. Um número por nível de amizade. */
-    duplas: { lutas: [0, 6, 18], golpe: [1.15, 1.25, 1.35] },
+    duplas: { lutas: [0, 6, 18], golpe: [1.45, 1.55, 1.65] },
     /** Como cada peça escolhe para onde ir e em quem bater: vale o maior total de pontos. */
     mira: {
       dano: 2, derruba: 40, porPasso: -1.5, morro: 5, mata: 3, lama: -8, vidaDoAlvo: -0.05, capitao: 4,
       /** Quem atira prefere ficar longe e sem inimigo encostado. */
       arqueiroDistancia: 4, arqueiroEncostado: -9,
       flanquearPreferido: 22,
+      /** Só os inimigos: preferem terminar com quem já está machucado e não gastam golpe em casulo. */
+      foco: 14, casulo: -30,
       /** Na investida: vale mais correr bastante, e um pouco mais acertar o capitão. */
       investidaCapitao: 3,
     },
@@ -183,10 +201,10 @@ export const BALANCE = {
       inimigos: [4, 5, 5, 6, 6],
       /** Vida e força do grupo por nível da terra, medidas em lutas simuladas. É aqui que se acerta a dificuldade de cada vilão. */
       peso: {
-        ganso: { comVilao: [0.76, 0.74, 0.82, 0.73, 0.81], soServos: [0.89, 0.84, 0.93, 0.88, 0.99] },
-        tatu: { comVilao: [0.8, 0.75, 0.8, 0.75, 0.78], soServos: [0.85, 0.84, 0.86, 0.8, 0.95] },
-        urubu: { comVilao: [0.8, 0.82, 0.88, 0.84, 0.88], soServos: [0.79, 0.86, 0.98, 0.89, 1.02] },
-        tamandua: { comVilao: [0.75, 0.74, 0.82, 0.8, 0.8], soServos: [0.99, 1.02, 1.14, 1.14, 1] },
+        ganso: { comVilao: [0.7, 0.74, 0.78, 0.77, 0.79], soServos: [0.98, 0.91, 0.98, 0.93, 0.94] },
+        tatu: { comVilao: [0.8, 0.78, 0.83, 0.78, 0.82], soServos: [0.84, 0.82, 0.87, 0.83, 0.88] },
+        urubu: { comVilao: [0.79, 0.82, 0.88, 0.87, 0.93], soServos: [0.86, 0.91, 0.99, 0.98, 1.06] },
+        tamandua: { comVilao: [0.75, 0.78, 0.82, 0.8, 0.82], soServos: [1.1, 1.14, 1.24, 1.22, 1.16] },
       },
       /** O chão também ajuda um lado: abaixo de 1, favorece o jogador, e os inimigos ficam mais fortes para compensar. */
       valorDoTerreno: { campo: 1, floresta: 0.98, forte: 0.92, mel: 0.98 }, valorDaPassagem: 0.95,
@@ -243,6 +261,17 @@ export const BALANCE = {
   },
 
   /**
+   * O poder secreto (poder.ts), que não aparece na tela. `contam` = quantos heróis entram na média; `esperado` = o que a ilha espera
+   * do bando em cada turno; `pesa` = expoente; `limites` = o mínimo e o máximo que ele mexe na vida e na força dos inimigos.
+   */
+  poder: {
+    base: { galinha: 200, ovelha: 200, coruja: 200, javali: 210, lobo: 215, urso: 220 } satisfies Record<SpeciesId, number>,
+    porTreino: 18, classe: 30, sonho: 30, porAmizade: 6, porObra: 5, contam: 4,
+    esperado: { inicio: 228, porTurno: 10, porTemporada: 150, maximo: 800 },
+    pesa: 0.6, limites: [0.78, 1.3],
+  },
+
+  /**
    * Ajudantes (ajudantes.ts): cada um trabalha num lugar por turno. O ganho é
    *   base x nível do prédio x dia da ilha x experiência x montes x ofício x jeito x hora extra.
    */
@@ -253,7 +282,8 @@ export const BALANCE = {
     base: {
       farm: { patacas: 0, madeira: 0, comida: 110 }, sawmill: { patacas: 0, madeira: 90, comida: 0 },
       mint: { patacas: 100, madeira: 0, comida: 0 }, commandCenter: { patacas: 40, madeira: 35, comida: 40 },
-    } satisfies Record<"farm" | "sawmill" | "mint" | "commandCenter", Resources>,
+      barracks: { patacas: 65, madeira: 30, comida: 0 }, housing: { patacas: 0, madeira: 30, comida: 75 },
+    } satisfies Record<BuildingId, Resources>,
     /** Cada nível do prédio soma esta parte. */
     porNivel: 0.35,
     /** Terra conquistada: o valor da colheita por nível dela, repartido como em `mundo.bonusPorTerreno`. */
@@ -277,8 +307,8 @@ export const BALANCE = {
       /** Preguiça: cada turno seguido no mesmo lugar soma isto, até o teto. */
       preguica: { porTurno: 0.2, maximo: 1 },
     },
-    /** Quartel e Alojamento preparam o bando para as lutas do turno seguinte: base mais um tanto por nível do prédio. */
-    preparo: { base: 0.08, porNivel: 0.01 },
+    /** Terra invadida com ajudante lá: ele foge, perde o que ia trazer e fica tantos turnos sem trabalhar. */
+    susto: 2,
     /** Cerca: degraus por terra, preço de cada um, e quanto a vida e a força de quem ataca caem por degrau. */
     cerca: { degraus: 3, madeira: 60, vale: 0.08, doJumento: 2 },
     /** Save de quando a tropa trabalhava: tantas camas ocupadas viram um turno de experiência para cada um. */
@@ -445,6 +475,8 @@ export const BALANCE = {
     propostaVale: 4, maxPropostas: 3,
     /** Turnos entre uma conversa (proposta ou presente) e outra do mesmo chefe com o jogador. */
     conversaCada: 4,
+    /** Quanto o humor do dia mexe na nota de cada ideia, para mais e para menos: quanto menor, melhor a escolha. */
+    capricho: 0.25,
     /** Vontade de ficar em casa. Quem fica treina mais este tanto de bichos. */
     ficarEmCasa: 0.45, treinosEmCasa: 1,
     cobranca: { patacas: 120, opiniaoPaga: 8, opiniaoRecusa: -15 },
@@ -455,7 +487,9 @@ export const BALANCE = {
       /** Turnos entre o aviso e a chegada da marcha. */
       aviso: 2,
       /** Sossego no começo do jogo, e turnos entre uma marcha e outra em cada dia da ilha. */
-      primeiroAtaque: 5, intervalo: [6, 6, 5, 4, 3, 2, 2],
+      primeiroAtaque: 4, intervalo: [5, 5, 4, 3, 3, 2, 2],
+      /** Terra com ajudante trabalhando chama mais a atenção, e cada degrau de cerca desanima. */
+      gostaDeAjudante: 1.3, fogeDaCerca: 0.15,
       /** A IA manda no máximo esta fração da força pronta do jogador (fora o piso). */
       forcaMinima: 120,
       /** Contra quem tem terra demais, quanto da força do bando os rivais ainda levam em conta antes de marchar. */
@@ -499,28 +533,28 @@ export const BALANCE = {
      */
     personalidades: {
       amistoso: {
-        trabalha: 0.6, folgaDoAtaque: [2, 3], reage: 0, opiniaoBase: 15,
+        trabalha: 0.6, folgaDoAtaque: [1, 2], reage: 0, opiniaoBase: 15,
         predios: { commandCenter: 1, farm: 1.5, sawmill: 1, mint: 1 },
         atacarLivre: 1, atacarDono: 0, emGuerra: 0.5, risco: 1.5, forcaJogador: 0.9,
         alianca: 1, aliancaOpiniao: 30, exigeForca: false,
         convivio: 0.5, troca: 0.3, presente: 1.1, cobrar: 0, paz: 2, trair: 0, traiSeRazao: 0,
       },
       oportunista: {
-        trabalha: 0.5, folgaDoAtaque: [1, 2], reage: 0.3, opiniaoBase: 0,
+        trabalha: 0.5, folgaDoAtaque: [1, 1], reage: 0.3, opiniaoBase: 0,
         predios: { commandCenter: 1.2, farm: 1.5, sawmill: 1, mint: 1.1 },
         atacarLivre: 1.2, atacarDono: 0.7, emGuerra: 0.8, risco: 1.8, forcaJogador: 1.05,
         alianca: 0.9, aliancaOpiniao: 30, exigeForca: true,
         convivio: 0.35, troca: 0.4, presente: 0, cobrar: 0, paz: 0.9, trair: 1.6, traiSeRazao: 0.7,
       },
       agressivo: {
-        trabalha: 0.45, folgaDoAtaque: [1, 2], reage: 0.4, opiniaoBase: -20,
+        trabalha: 0.45, folgaDoAtaque: [1, 1], reage: 0.4, opiniaoBase: -20,
         predios: { commandCenter: 1.5, farm: 1.8, sawmill: 0.8, mint: 1 },
         atacarLivre: 1.3, atacarDono: 1.3, emGuerra: 1.6, risco: 1.05, forcaJogador: 1.15,
         alianca: 0.3, aliancaOpiniao: 40, exigeForca: true,
         convivio: 0.1, troca: 0, presente: 0, cobrar: 0.6, paz: 0.2, trair: 0.6, traiSeRazao: 0.5,
       },
       comerciante: {
-        trabalha: 0.8, folgaDoAtaque: [2, 3], reage: 0.12, opiniaoBase: 8,
+        trabalha: 0.8, folgaDoAtaque: [1, 2], reage: 0.12, opiniaoBase: 8,
         predios: { commandCenter: 1, farm: 1, sawmill: 1.2, mint: 1.8 },
         atacarLivre: 1, atacarDono: 0.12, emGuerra: 0.6, risco: 1.6, forcaJogador: 0.9,
         alianca: 0.7, aliancaOpiniao: 30, exigeForca: false,

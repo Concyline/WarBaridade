@@ -1,27 +1,21 @@
-import { useEffect, useRef } from "react";
-import { criarCenaAldeia } from "../canvas";
-import { ajudantesNovos } from "../core/ajudantes";
-import { createInitialGameState, type GameState } from "../core/game";
-import "./cenas.css";
+import keyArt from "../../img/key-art-sem-logo.jpg";
 
-/** Vila próspera de mentirinha: é o que o jogador vai construir. */
-function vilaDeVitrine(): GameState {
-  const g = createInitialGameState();
-  for (const id of Object.keys(g.buildings) as Array<keyof GameState["buildings"]>) g.buildings[id] = 8;
-  const { time } = (g.ajudantes = ajudantesNovos());
-  for (const [id, predio] of Object.entries({ capivara: "farm", castor: "sawmill", esquilo: "mint", macaco: "commandCenter" } as const)) {
-    time[id as keyof typeof time].lugar = predio;
-  }
-  g.resources = { patacas: 999, madeira: 999, comida: 999 };
-  return g;
-}
-
-/** A aldeia viva atrás do menu, do login e da escolha do nome. */
+/**
+ * Fundo do menu, do login e da escolha do nome.
+ * TEMPORÁRIO (investigação de crash): a cena animada em Canvas derrubava a aba
+ * do navegador ~30-45s após abrir estas telas (dumps repetidos no Crashpad,
+ * inclusive com GPU desativada). Até achar o vazamento na cena, o fundo fica
+ * estático — a aldeia animada continua na tela do jogo (AldeiaViva).
+ */
 export function FundoVivo() {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const cena = criarCenaAldeia(canvas.current!, vilaDeVitrine(), { semPlacas: true, diaOuNoite: "dia" });
-    return () => cena.destruir();
-  }, []);
-  return <div className="fundo-vivo" aria-hidden="true"><canvas ref={canvas} /></div>;
+  return (
+    <div className="fundo-vivo" aria-hidden="true">
+      <img
+        className="fundo-img"
+        src={keyArt}
+        alt=""
+        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+      />
+    </div>
+  );
 }

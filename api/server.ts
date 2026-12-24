@@ -21,6 +21,7 @@ import {
   findUserBySessionTokenHash,
   getGameState,
   initDb,
+  listLeaderboardRows,
   readRawGameState,
   readVersionedGameState,
   SaveIlegivelError,
@@ -33,10 +34,12 @@ import { handleGameRequest, type GameDeps } from "./jogo.ts";
 import { aTurnos } from "../src/core/turno.ts";
 import {
   calculateRates,
+  parseGameState,
   validateVillageName,
   villageNameError,
   type GameState,
 } from "../src/core/game.ts";
+import { pontosDoJogador } from "../src/core/placar.ts";
 
 await initDb();
 const dummyPasswordHash = hashPassword(crypto.randomUUID());
@@ -50,6 +53,7 @@ const MIME_TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
@@ -419,6 +423,39 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
   const user = await sessionUser(request);
   if (!user) return errorResponse(request, 401, "Não autenticado.");
 
+  if (method === "GET" && pathname === "/api/placar") {
+    const rows = await listLeaderboardRows(100);
+    const entradas = rows.flatMap((row) => {
+      let state: GameState | null = null;
+      try {
+        state = parseGameState(JSON.parse(row.stateJson));
+      } catch {
+        return [];
+      }
+      if (!state) return [];
+      return [
+        {
+          nickname: row.nickname,
+          vila: state.villageName ?? row.nickname,
+          pontos: pontosDoJogador(state),
+          turno: state.world?.turno ?? 0,
+          atualizadoEm: row.updatedAt,
+          voce: row.nickname === user.nickname,
+        },
+      ];
+    });
+    entradas.sort(
+      (a, b) =>
+        b.pontos.total - a.pontos.total ||
+        new Date(b.atualizadoEm).getTime() - new Date(a.atualizadoEm).getTime(),
+    );
+    const placar = entradas.slice(0, 50).map((entrada, indice) => ({
+      ...entrada,
+      posicao: indice + 1,
+    }));
+    return json(request, { placar, voce: placar.find((entrada) => entrada.voce) ?? null });
+  }
+
   if (method === "GET" && pathname === "/api/game") {
     return json(request, gamePayload(await savedState(user.id)));
   }
@@ -516,8 +553,10 @@ const server = Bun.serve({
   port,
   hostname: "0.0.0.0",
   async fetch(request, bunServer) {
+    const startedAt = Date.now();
     try {
       const url = new URL(request.url);
+      let response: Response;
       if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
         const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
         // Atrás de proxy/CDN, o IP do socket é o do proxy (bucket global inútil):
@@ -525,9 +564,14 @@ const server = Bun.serve({
         const trustProxy = process.env.TRUST_PROXY === "1";
         const socketIp = bunServer.requestIP(request)?.address;
         const clientIp = trustProxy && forwarded ? forwarded : (socketIp ?? forwarded ?? "local");
-        return await handleApi(request, url.pathname, clientIp);
+        response = await handleApi(request, url.pathname, clientIp);
+      } else {
+        response = serveStatic(request, url.pathname);
       }
-      return serveStatic(request, url.pathname);
+      console.log(
+        `[api] ${new Date().toISOString()} ${request.method} ${url.pathname} -> ${response.status} (${Date.now() - startedAt}ms)`,
+      );
+      return response;
     } catch (error) {
       if (error instanceof SaveIlegivelError) return errorResponse(request, 500, error.message);
       console.error("Erro na API:", error);

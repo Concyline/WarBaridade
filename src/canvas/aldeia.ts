@@ -222,6 +222,9 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   /** A colheita do turno subindo de cada prédio. */
   let subindo: Array<{ predio: BuildingId; textos: Array<readonly [string, string]>; t: number }> = [];
   let alvos: Array<Lugar & { tocar(): void }> = [];
+  /** Deslocamento do campo limitado em tela em pé: o toque precisa descontá-lo. */
+  let campoOffX = 0;
+  let campoOffY = 0;
 
   const unidadeDe = (w: number, h: number, emPe: boolean) => (emPe ? Math.min(w / 2.75, h * 0.19) : Math.min(w / 4.7, h * 0.37));
 
@@ -425,7 +428,10 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
   }
 
   function desenhar(q: Tique): void {
-    const { ctx, largura: w, altura: h } = q;
+    const { ctx } = q;
+    let { largura: w, altura: h } = q;
+    const larguraTotal = w;
+    const alturaTotal = h;
     const emPe = formatoDe(w, h) === "pe";
     const noite = (o.diaOuNoite ?? (state.world ? dayOrNight(state.world) : "dia")) === "noite";
     const agora = o.agora?.() ?? new Date();
@@ -434,6 +440,22 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     const c = tintas(noite);
     nuvemRica(ctx, ((t * 6 + w * 0.12) % (w + 200)) - 100, h * 0.12, h / 420, c, noite ? 0.6 : 0.95);
     nuvemRica(ctx, ((t * 4 + w * 0.6) % (w + 200)) - 100, h * 0.2, h / 640, c, noite ? 0.5 : 0.85);
+
+    // Celular alto (ex.: 1080×2340): o campo não estica na vertical inteira.
+    // O fundo já pintou a tela toda; daqui em diante o desenho usa um campo
+    // limitado (proporção de 0,78) centrado — prédios e caminhos sem esticar.
+    ctx.save();
+    campoOffX = 0;
+    campoOffY = 0;
+    if (emPe) {
+      const campoW = Math.min(larguraTotal, alturaTotal * 0.78);
+      const campoH = Math.min(alturaTotal, campoW / 0.78);
+      campoOffX = (larguraTotal - campoW) / 2;
+      campoOffY = (alturaTotal - campoH) / 2;
+      ctx.translate(campoOffX, campoOffY);
+      w = campoW;
+      h = campoH;
+    }
 
     alvos = [];
     const lotes = lotesDe(w, h);
@@ -649,13 +671,16 @@ export function criarCenaAldeia(canvas: HTMLCanvasElement, inicial: GameState, o
     }
     subindo = subindo.filter((c) => c.t < 2_200);
     if (fome) letreiro(ctx, "A vila está com fome!", w / 2, h * 0.24, Math.min(24, w / 16), "#ffb09a");
+    ctx.restore();
   }
 
   /** O que foi desenhado por último está na frente: procura de trás para a frente da lista. */
   const alvoEm = (x: number, y: number) => {
+    const localX = x - campoOffX;
+    const localY = y - campoOffY;
     for (let i = alvos.length - 1; i >= 0; i--) {
       const a = alvos[i]!;
-      if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return a;
+      if (localX >= a.x && localX <= a.x + a.w && localY >= a.y && localY <= a.y + a.h) return a;
     }
     return null;
   };

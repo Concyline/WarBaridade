@@ -8,8 +8,8 @@ import { bandoSugerido, inimigoEm, preparoEm, terraDaLuta, type LugarDoHeroi, ty
 import type { Acao } from "../core/jogada";
 import { casaDoJogador, casasAoAlcance, criarLuta, emPe, escolherJogada, pecaEm, PLANOS, TODAS_AS_CASAS, type Plano } from "../core/tabuleiro";
 import { amizadeDe, sonhoDe } from "../core/sonhos";
-import { eVilao, SERVOS, VILOES, type CorpoId } from "../core/viloes";
 import { getAi, getTerritory, JOGADOR, pactBetween } from "../core/world";
+import { Habilidades } from "./Habilidade";
 import { Custo } from "./Icone";
 import { Rosto } from "./Rosto";
 import { TERRENOS } from "./textos";
@@ -173,11 +173,13 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
 
           <div className="wb-detalhe">
             {inimigo ? (
+              <>
               <p>
                 <strong>{inimigo.nome}</strong>: vida {inimigo.vidaMax}, força {Math.round(inimigo.forca)}.
                 {" "}{alvoDele ? `Vai primeiro em ${alvoDele.nome}.` : ""}{inimigo.capitao && " É quem manda: derrube ele e os outros perdem a coragem!"}
-                {inimigo.corpo && oQueFaz(inimigo.corpo).map((x) => <span key={x.nome} className="wb-truque"><b>{x.nome}:</b> {x.faz}.</span>)}
               </p>
+              {inimigo.corpo && <Habilidades de={inimigo.corpo} curtas />}
+              </>
             ) : escolhido ? (
               <>
                 <p><strong>{HEROIS[escolhido].papel}.</strong> Vida {atributosDoHeroi(escolhido, herois[escolhido]).vida}, força {atributosDoHeroi(escolhido, herois[escolhido]).forca}.
@@ -195,12 +197,13 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
                     {cheio ? "Bando cheio: tire alguém antes" : "Chamar para a luta"}
                   </button>
                 )}
+                <Habilidades de={escolhido} curtas />
               </>
             ) : <p>As setas mostram o primeiro alvo de cada inimigo. Toque num herói para trocar o lugar ou o plano, ou num inimigo para espiar.</p>}
           </div>
 
           {duplas.map((d) => (
-            <p key={d.id} className="wb-dupla-vai"><span aria-hidden="true">♥</span> <strong>{d.nome}:</strong> se {d.herois.map((h) => HEROIS[h].nome).join(" e ")} baterem no mesmo inimigo na mesma rodada, o segundo golpe sai {Math.round((amizadeDe(mundo, d.id).golpe - 1) * 100)}% mais forte.</p>
+            <p key={d.id} className="wb-dupla-vai"><span aria-hidden="true">♥</span> <strong>{d.nome}:</strong> se {d.herois.map((h) => HEROIS[h].nome).join(" e ")} baterem no mesmo inimigo na mesma rodada, o segundo golpe tem vantagem: {Math.round((amizadeDe(mundo, d.id).golpe - 1) * 100)}% a mais.</p>
           ))}
           {preparo.avisos.length > 0 && <ul className="wb-avisos-da-luta">{preparo.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
           {surpresa && (
@@ -215,9 +218,6 @@ export function ArrumarBando({ mundo, onde, ocupado, tutorial, onBack, onBattle 
     </section>
   );
 }
-
-/** O truque do servo, ou o jeito e a habilidade do vilão. */
-const oQueFaz = (corpo: CorpoId) => (eVilao(corpo) ? [VILOES[corpo].jeito, VILOES[corpo].poder] : [SERVOS[corpo].truque]);
 
 /** Os três planos, com o que cada um faz. */
 export function Planos({ atual, onPlano, problema }: { atual: Plano; onPlano(plano: Plano): void; problema?(plano: Plano): string | null }) {

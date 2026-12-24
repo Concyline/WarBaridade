@@ -84,7 +84,6 @@ export function AuthScreen({
       <div className="auth-shade" />
       <section className="auth-hero">
         <img className="auth-logo" src={logo} alt="WarBaridade: em busca da batalha perfeita" width={957} height={372} />
-        <h1>Estratégia, diplomacia e muita guerra — com bárbaros que são animais engraçados.</h1>
         <p>
           Galinha guerreira, ovelha escudeira, urso apaixonado por mel: cada espécie luta e
           trabalha do seu jeito atrapalhado. Vence a inteligência e a união, não só a força.

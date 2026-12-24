@@ -106,8 +106,8 @@ describe("prêmio do sonho na luta", () => {
 
 describe("golpe em dupla", () => {
   const alvo = casaEm(3, 5);
-  const dupla = (a: SpeciesId, b: SpeciesId, golpe = 1.25) => {
-    const luta = criarLuta(terra({ inimigos: [saco("urso", alvo)] }), [heroi(a, casaEm(3, 4), { dupla: golpe }), heroi(b, casaEm(2, 4), { dupla: golpe })]);
+  const dupla = (a: SpeciesId, b: SpeciesId, golpe: number = T.duplas.golpe[0]) => {
+    const luta = criarLuta(terra({ inimigos: [{ ...saco("urso", alvo), plano: "avancar" }] }), [heroi(a, casaEm(3, 4), { dupla: golpe }), heroi(b, casaEm(2, 4), { dupla: golpe })]);
     ateAVezDe(luta, a);
     return ateAVezDe(luta, b).find((e) => e.tipo === "golpe")!;
   };

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { ajudantesNovos } from "./ajudantes";
 import { ensureWorld, runWorldTurn } from "./ai";
 import { BALANCE } from "./balance";
 import { preparoDaLuta, vagasDoBando } from "./base";
 import { copiar, readyStrength, type GameWithWorld } from "./diplomacy";
 import { ATRIBUTOS, createInitialGameState, heroisNovos, parseGameState, SPECIES_IDS, type GameState } from "./game";
 import {
-  aplicarLuta, bandoSugerido, comecoDaLuta, estrelasDaLuta, jaAtacou, prepararBatalha, problemaDoAtaque, refazerLuta, terraDaLuta,
+  aplicarLuta, bandoSugerido, comecoDaLuta, estrelasDaLuta, jaAtacou, prepararBatalha, problemaDoAtaque, refazerLuta, sementeDaLuta, terraDaLuta,
   type BatalhaPendente, type OndeLutar,
 } from "./invasao";
 import { alvoDoTutorial, jogar } from "./jogada";
@@ -79,10 +80,46 @@ describe("arrumação", () => {
     const onde = noAtaque(alvoDoTutorial(g)!);
     const b = batalha(treinado(g, 2), onde);
     const p = preparoDaLuta(treinado(g, 2), null);
-    expect(b.opcoes).toEqual(p.opcoes);
+    expect(b.opcoes).toEqual({ ...p.opcoes, semente: sementeDaLuta(onde.territorio, b.desde) });
     for (const m of b.bando) expect(m.reforco).toEqual(p.reforcos[m.heroi]);
     // Treinar no meio da luta não muda a luta.
     expect(refazerLuta(treinado(g, 5), b, [])).toEqual(refazerLuta(g, b, []));
+  });
+});
+
+describe("ajudante na terra invadida", () => {
+  test("foge com o bando ganhando ou perdendo, vira notícia e aparece no relatório", () => {
+    for (const venceu of [true, false]) {
+      const { g, t, onde } = comMarcha();
+      g.ajudantes = ajudantesNovos();
+      g.ajudantes.time.capivara.lugar = `colher:${t.id}`;
+      const d = aplicarLuta(g, onde, luta(g, onde, venceu), "agora");
+      expect(d.fugiram).toEqual(["capivara"]);
+      expect(g.ajudantes.time.capivara).toMatchObject({ lugar: null, susto: BALANCE.ajudantes.susto });
+      expect(g.world.noticias.some((n) => n.tipo === "susto" && n.texto.includes("Capi"))).toBe(true);
+      const lido = parseGameState(JSON.parse(JSON.stringify({ ...g, ultimoDesfecho: d })))!;
+      expect(lido.ultimoDesfecho!.fugiram).toEqual(["capivara"]);
+    }
+  });
+  test("atacar terra dos outros não assusta ninguém", () => {
+    const g = copiar(mundo());
+    const t = alvoDoTutorial(g)!;
+    expect(aplicarLuta(g, noAtaque(t), luta(g, noAtaque(t), true), "agora").fugiram).toBeUndefined();
+  });
+});
+
+describe("luta aberta de um save antigo", () => {
+  test("sem a semente, recomeça do primeiro lance com o mesmo bando", () => {
+    const g = mundo();
+    const battle = { ...batalha(g, noAtaque(alvoDoTutorial(g)!)), visto: 9, gritos: [{ lance: 3, grito: { tipo: "poder", heroi: "galinha" } }] };
+    const save = JSON.parse(JSON.stringify({ ...g, battle }));
+    delete save.battle.opcoes.semente;
+    const lida = parseGameState(save)!.battle!;
+    expect(lida).toMatchObject({ visto: 0, gritos: [], bando: battle.bando });
+    expect(lida.opcoes.semente).toBeNumber();
+    expect(refazerLuta(g, lida, [])!.fim).not.toBeNull();
+    // Aberta e gravada de novo, a semente não muda mais.
+    expect(parseGameState(JSON.parse(JSON.stringify({ ...g, battle: lida })))!.battle).toEqual(lida);
   });
 });
 

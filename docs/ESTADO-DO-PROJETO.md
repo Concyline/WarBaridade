@@ -2,17 +2,17 @@
 
 > Arquivo vivo. Depois de cada thread, cole aqui o bloco PASSAGEM e reenvie este arquivo ao conhecimento do Projeto (substituindo o antigo).
 
-## Como o jogo está hoje (22/12/2026, depois do passo 8 do tabuleiro)
+## Como o jogo está hoje (23/12/2026, depois do mutirão e dos quatro vilões)
 - MVP jogável de ponta a ponta na branch TEC: conta, vila, 6 prédios, ajudantes, 6 heróis, mapa de 30 terras, luta de tabuleiro, diplomacia com 4 vilas de IA, temporadas e tutorial.
-- Quem luta são os heróis (`tabuleiro.ts`, `herois.ts`, `sonhos.ts`, `base.ts`, `terras.ts`, `invasao.ts`). A tropa numerosa trabalha na vila; nas vilas rivais, também marcha e guarda terras (`tropa.ts`, `ai.ts`).
+- Quem luta são os heróis (`tabuleiro.ts`, `herois.ts`, `sonhos.ts`, `base.ts`, `terras.ts`, `invasao.ts`). Quem trabalha na vila são seis ajudantes únicos, um por lugar a cada turno (`ajudantes.ts`). A tropa numerosa só existe nas vilas rivais, onde marcha e guarda terras (`tropa.ts`, `ai.ts`); na tela ela são os servos de um dos quatro vilões (`viloes.ts`).
 - O mapa é sempre o continente. Save da ilha oval muda ao abrir (`continente.ts`).
 - O jogo anda por turnos (`turno.ts`) e em temporadas de 42 turnos (`temporada.ts`). Tudo passa por `jogar()` em `jogada.ts`, no servidor e no modo local.
-- Regras e telas estão descritas no GDD v0.4. Números: `BALANCE` em `src/core/balance.ts`.
+- Regras e telas estão descritas no GDD v0.5. Números: `BALANCE` em `src/core/balance.ts`.
 - **As passagens abaixo são histórico.** As das Threads 1 a 7 falam da luta antiga (`battle.ts`, `descanso.ts`, createBattle, prepareAttack, reforços), que saiu do projeto no passo 8. `prototipo` e `warbaridade.html` também são da versão antiga e não fazem parte do jogo.
 
 ## Falta
 - Áureo validar os números. Teste com jogadores de verdade.
-- Telas com cara de jogo (aldeia, mapa e diplomacia): passo 5 de 7 feito, ver a última passagem.
+- Telas com cara de jogo (aldeia, mapa e diplomacia): passo 5 de 7 feito e, por pedido, mutirão e quatro vilões; faltam os passos 6 e 7.
 - Fase 2+: jogador contra jogador, Cidade e Império, Rei do Mundo e imposto.
 
 ## Passagens das threads
@@ -396,3 +396,92 @@
 - Saves antigos: abrem iguais. Luta aberta antes da mudança segue a regra nova.
 - Valores provisórios: `BALANCE.tabuleiro.semCapitao` 0,3 (sem capitão, os inimigos batem com 30% da força), `rodadasDaEstrela` 7 (era 5), `desafio` 2,8, 3,35, 3,75, 4,15 e 4,4 (era 2,95, 3,5, 3,9, 4,3 e 4,6), nomes e superpoderes dos valentões, material de cada nível, volume da música, castelo dos rivais no mapa no nível 6.
 - Pendente / próximo passo: passo 6, diplomacia como encontro com os quatro chefes.
+
+### PASSAGEM — Mutirão na aldeia e quatro vilões — 23/12/2026
+- Entregue (pedido de 23/12/2026; o layout das telas ficou como estava e a partida segue com 42 turnos):
+  - Aldeia: seis ajudantes únicos (capivara, castor, esquilo, jumento, macaco e preguiça). A cada turno, cada um vai para uma construção ou para uma terra e traz o que rendeu. Cabe um por lugar. A janela do prédio mostra quem rende melhor ali e por quê. Tem ofício, jeito próprio, montes que engordam em lugar parado, hora extra com risco e experiência.
+  - Fronteira: cada terra conquistada abre dois lugares, colher e fazer cerca (3 degraus, pagos em Madeira). O ajudante, os montes e a cerca aparecem no mapa.
+  - Ganho que cresce: dia da ilha, nível do prédio, experiência e terras novas.
+  - Vilões: ganso (Capitão Grasnado), tatu (Dona Cafuné), urubu (Urubu Migué) e tamanduá (Barão Pataquinha), cada um com jeito, habilidade nas rodadas 3, 7 e 11 com aviso antes, e dois tipos de servo com truque próprio. Os seis valentões do passo 5 saíram.
+  - Rivais avançam mais: ocupam terra livre, marcham mais vezes e mais forte com os dias, e se juntam contra quem está na frente.
+  - Artes: 6 ajudantes, 8 servos e 4 vilões pintados no traço das artes dos heróis.
+  - Celular deitado: o campo de luta, que ficava minúsculo, agora ocupa a esquerda da tela.
+- Regras alteradas no GDD (v0.5), para Áureo validar: §3.3 (vilões), §6.2 (na vila só heróis e ajudantes comem), §6.3 (ajudantes; vencidos ficam de guarda na terra em vez de trabalhar na vila), §6.7 (rivais) e o passo 2 do tutorial.
+- Arquivos:
+  - Novos: src/core/{ajudantes,viloes}.ts e testes, src/canvas/{pintados,pintados-data,montes}.ts, src/ui/Ajudantes.tsx, img/pintados/.
+  - Removidos: src/core/valentoes.ts e teste, src/canvas/{ajudante,ajudantes-data,inimigos-data}.ts, src/ui/Ajudante.tsx, img/{ajudantes,chefes,inimigos}/ e os desenhadores deles em tools/artes.
+  - Alterados: src/core/{ai,balance,base,diplomacy-text,game,invasao,jogada,leitura,tabuleiro,temporada,terras,turno,world-save}.ts, src/canvas/{aldeia,index,mapa,movimentos,sprites,tabuleiro,visual}.ts, src/audio/{audio,sons}.ts, telas e CSS de src/ui, testes, GDD, README, TECNOLOGIA, BANCO-DE-DADOS e este arquivo. Na api só mudou um teste.
+- Contratos/tipos novos que outras threads devem usar:
+  - GameState.ajudantes? (time, montes, cercas, preparo). Ausente = save antigo: leia com ajudantesDe(state).
+  - Ações novas de jogar(): { tipo: "mandarAjudante", ajudante, lugar } (lugar null = folga) e { tipo: "horaExtra", ajudante, ligada }. Saíram "alocar", "treinar" e "chamarGuarda".
+  - LugarDeTrabalho: id do prédio, "colher:<terra>" ou "cercar:<terra>". previsao(state, ajudante, lugar) diz quanto rende e por quê; rendaDoTurno(state) soma tudo.
+  - viloes.ts: vilaoDoChefe(id), vilaoDaTerra(mundo, terra), servosDaTropa(vilao, tropa), listarServos, VILOES e SERVOS. A guarnição e as marchas continuam contadas por SpeciesId no save.
+  - Arte: retrato e corpo de vilão, servo e ajudante vêm de src/canvas/pintados.ts.
+  - Ordem de imports: game < balance < turno < ajudantes < herois < tropa < world < viloes < tabuleiro.
+- Saves antigos: abrem. A tropa que trabalhava se aposenta e vira experiência dos ajudantes; quem estava em treino no Quartel volta em Patacas, Madeira e Comida. Luta aberta antes da mudança segue a regra nova.
+- Medido (6 temporadas de 42 turnos por jeito de jogar, jogador automático): quem joga bem fica em 1º em 6 de 6, com 20 terras; mediano, 5 de 6, com 13; quem manda e esquece, 4 de 6; quem não usa ajudante, 0 de 6. A colheita por turno do jogador bom vai de 946 no dia 1 a 9.653 no dia 7. São cerca de 16 defesas por partida. Falta ver com gente.
+- Testes: 418, todos passando. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com tutorial, luta contra cada vilão, defesa e teclado.
+- Valores provisórios: `BALANCE.ajudantes` inteiro (base por prédio, +20% por dia, montes 1, 1,5 e 2, ofício 1,5, hora extra +50% com 25% de risco, cerca de 60 Madeiras e 8% por degrau), `BALANCE.tabuleiro.viloes` (fichas e truques), `BALANCE.tabuleiro.terras.peso`, `BALANCE.base.rivaisTreinam`, `BALANCE.ia.contraJogador` (intervalo, marchas e nível por dia), `BALANCE.mundo.saquePorNivel`, nomes dos vilões, servos e ajudantes.
+- Situação: aprovado pela pessoa em 23/12/2026, commit 078085b na branch TEC.
+- Pendente / próximo passo: em outra conversa, melhorar os ajudantes (o que fazer com quem fica de folga) e o combate (vantagens, desvantagens e habilidades, com regras de RPG de mesa simplificadas), pelo prompt docs/PROMPT-AJUDANTES-E-COMBATE.md. Depois, passo 6 (diplomacia como encontro com os quatro vilões) e passo 7 (acabamento).
+
+### PASSAGEM — Vantagens, habilidades, ajudantes no mapa, poder secreto e guia — 23/12/2026
+- Entregue (pedido de 23/12/2026; layout, 42 turnos, heróis, vilões e luta até o fim continuam iguais):
+  - Luta: vantagem (+40%) e desvantagem (−30%) no lugar dos bônus que somavam, com o motivo escrito em cima do golpe. Condições: tonto, caído, preso, lento, acuado e marcado. Sem dado na tela, e nada erra.
+  - Habilidades: 16 novas que saem sozinhas (duas por herói, uma por vilão). As 38 do jogo têm imagem, descrição e história.
+  - Ajudantes: só no mapa e na vila. Terra invadida: o ajudante foge, perde a colheita e fica 2 turnos fora.
+  - Rivais: até duas ações por turno, menos espera entre ataques e escolha com menos sorteio.
+  - Poder secreto: treino e obra deixam os inimigos mais leves; ficar parado deixa mais duros. Não aparece na tela.
+  - Guia do jogo com 11 páginas e busca (menu, tela inicial e tecla G), com o crédito do SRD 5.1 na página Créditos.
+- Regras alteradas no GDD (v0.6), para Áureo validar: §3.2 (dupla), §3.3 (truques viram vantagem), §6.3 (Quartel e Alojamento rendem recurso em vez de fortalecer a luta; terra invadida), §6.4, §6.5, §6.6 e §8.2.
+- Arquivos:
+  - Novos: src/core/{habilidades,poder}.ts, src/core/poder.test.ts, src/ui/{CenaDaHabilidade,Habilidade,Guia}.tsx, src/ui/{habilidade,guia}.css, src/ui/guia.test.ts.
+  - Alterados: src/core/{ai,ajudantes,balance,base,game,herois,invasao,jogada,tabuleiro,viloes,world,world-save}.ts, src/canvas/tabuleiro.ts, src/ui/{Ajudantes,ArrumarBando,BarraDoJogo,HeroisDaVila,Janela,Jogo,LutaNoTabuleiro,MenuInicial,Relatorio}.tsx, src/ui/estrutura.css, testes, GDD, README e este arquivo. A api não mudou.
+- Contratos/tipos novos que outras threads devem usar:
+  - habilidades.ts: SOLTAS, SOLTAS_DE e habilidadesDe(quem). Habilidade nova precisa de ficha ali, chance em BALANCE.tabuleiro.habilidades e desenho em CenaDaHabilidade.tsx.
+  - preverGolpe devolve `lado` (1 vantagem, −1 desvantagem, 0 normal) e `motivos`.
+  - A luta tem semente (sementeDaLuta, em invasao.ts). Sorteio de luta sai dela, nunca de Math.random, porque o servidor repete a luta.
+  - poder.ts: pesoDoPoder(state) multiplica vida e força dos inimigos. Não mostrar na tela.
+  - Ajudante assustado: campo `susto` (turnos que faltam) e ajudantesNaTerra(state, terra). O `preparo` saiu do save.
+  - Guia: abrir com { tipo: "guia", onde } em JanelaAberta. Regra nova pede texto no Guia.tsx.
+- Saves antigos: abrem. Luta que estava aberta recomeça do início, com o mesmo bando, porque as contas mudaram.
+- Medido com o mesmo robô, antes e depois:
+  - 36 mil lutas, vitória por nível da terra, sem gritos: 93, 66, 51, 28 e 19% antes; 97, 73, 59, 29 e 19% depois. Com gritos sorteados: 96, 78, 63, 42 e 31% antes; 98, 81, 68, 39 e 28% depois.
+  - O grito muda o resultado de 21 a 24% das lutas equilibradas. Nenhum herói é obrigatório: 48 a 59% de vitória com cada um. Golpes com dois bônus ou mais: 53% antes, 25% depois.
+  - 24 temporadas por jeito de jogar, terras no fim: joga bem 21 e 22; mediano 14 e 17; manda e esquece 10 e 11,5; sem ajudantes 8 e 7; sem treinar nem construir 4,5 e 2. Falta ver com gente.
+- Testes: 451, todos passando. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com tutorial, uma luta contra cada vilão, toque e teclado.
+- Valores provisórios: `BALANCE.tabuleiro.dano`, `estados`, `habilidades`, `duplas`, `guardaAcordaNaRodada`, `mira` e `terras.peso`; `BALANCE.poder` inteiro; `BALANCE.ajudantes.susto` e a renda de Quartel e Alojamento; `BALANCE.ia.capricho` e `BALANCE.ia.contraJogador`; nomes e histórias das habilidades.
+- Pendente / próximo passo: Áureo conferir o texto do crédito com o PDF oficial do SRD 5.1. Da consulta ficaram fora: distribuir todos os ajudantes de uma vez, encomendas, aviso de posição ruim e ponto fraco por vilão. Depois, passo 6 (diplomacia como encontro com os quatro vilões) e passo 7 (acabamento).
+
+### PASSAGEM — Ícones pintados das 38 habilidades — 23/12/2026
+- Entregue: as 38 habilidades têm ícone pintado no estilo do jogo, no lugar da cena desenhada por código. Aparecem na ficha do herói, na arrumação do bando, no guia e na luta. A cor da moldura diz como a habilidade sai: dourada no grito, vermelha no truque de vilão com aviso, verde na que sai sozinha e cinza na que vale a luta toda.
+- Textos alterados: descrição e história da Escudada (agora ela bate o escudo na testa do alvo). Nenhuma regra e nenhum número mudou.
+- Arquivos:
+  - Novos: img/icones/ (38 arquivos icone-<id>.webp, 512x512), src/ui/ImagemDaHabilidade.tsx, src/ui/imagem-da-habilidade.test.ts.
+  - Alterados: src/ui/{Habilidade,LutaNoTabuleiro}.tsx, src/ui/habilidade.css, src/core/habilidades.ts, GDD (§6.4), README e este arquivo.
+- Contratos/tipos novos que outras threads devem usar:
+  - ImagemDaHabilidade({ id, nome }) é a única porta para a imagem de uma habilidade. Sem ícone em ICONES, ela mostra a cena antiga de CenaDaHabilidade.tsx.
+  - Habilidade nova: pôr img/icones/icone-<id>.webp e uma linha em ICONES, com o caminho escrito por inteiro, porque o Vite não acha caminho montado.
+  - adiantarIcones(quem) carrega os ícones de quem está na luta antes de ela começar.
+- Saves antigos: abrem, nada mudou no save.
+- Testes: 456. Um deles (terras.test.ts, o que compara os níveis da terra) leva de 6 a 8 segundos em máquina lenta e estoura o limite de 5 segundos do bun, também sem esta mudança; com `--timeout 30000` todos passam. Telas conferidas em 1280x720, 1920x1080, 390x844 e 844x390, com uma luta contra cada vilão.
+- Valores provisórios: nenhum número novo de jogo.
+- Pendente / próximo passo: nada pendente nos ícones, os 38 foram aprovados em 23/12/2026. Diplomacia e animações estão na passagem seguinte.
+
+### PASSAGEM — Diplomacia pintada e movimentos das habilidades — 24/12/2026
+- Entregue, diplomacia: o encontro com os chefes acontece na Clareira do Conselho, pintada, com fogueira e bandeiras se mexendo devagar. De noite ela escurece e o fogo ilumina. O computador baixa a clareira larga e o celular em pé baixa a dele. Cada chefe tem quatro caras (contente na amizade e na aliança, sério no neutro e no hostil, bravo na guerra, falando quando tem proposta), um lugar na clareira e a vila dele no alto da janela. Os sete botões de ação têm desenho ao lado do nome. O balão "Quer falar!" não cobre mais a cabeça do chefe.
+- Entregue, luta: 34 habilidades têm movimento próprio pintado, em seis quadros, com o personagem usando a arma que já carrega. As outras quatro (superpoder da Galinha, da Coruja, do Javali e do Lobo) seguem com a pose da arte original.
+- Nada mudou em regra, preço, número, texto ou lugar de botão. src/core não foi tocado.
+- Arquivos:
+  - Novos: img/diplomacia/, img/habilidades/ (cada folha em duas medidas, <id>.webp e <id>-leve.webp), src/ui/ArteDaDiplomacia.tsx, src/ui/diplomacia.css, src/ui/arte-da-diplomacia.test.ts, src/canvas/folhas.ts, src/canvas/folhas.test.ts.
+  - Alterados: src/ui/{TelaDiplomacia,Janela}.tsx, src/ui/estrutura.css, src/canvas/tabuleiro.ts, GDD (§6.4 e §6.5), README e este arquivo.
+- Contratos/tipos novos que outras threads devem usar:
+  - Chefe({ quem, humor, altura }) desenha um chefe; humorDoChefe(relacao, quer) escolhe a cara. Todos os quadros têm 512 com o pé na mesma linha, então trocar de cara não mexe o bicho de lugar.
+  - Janela aceita paisagem, uma pintura atrás do título.
+  - Folha de habilidade: 3 x 2 quadros de 512, pé em (215, 451), bicho parado com 297 de altura, olhando para a direita, contato no quadro 4. Habilidade nova: pôr os dois arquivos em img/habilidades e uma linha em FOLHAS_DE_HABILIDADE, com o caminho escrito por inteiro.
+  - Folha que ainda não baixou, ou que falta, cai no movimento comum. A luta nunca espera imagem.
+- Saves antigos: abrem, nada mudou no save.
+- Quem pede menos movimento no aparelho vê a clareira parada e só o quadro que acerta.
+- Testes: 462 testes passam em 32 arquivos (6 novos: todo chefe tem as quatro caras e todo botão tem desenho; toda habilidade tem folha ou cena antiga; todo quadro cabe na folha; as pastas não têm arquivo sobrando), typecheck e build limpos. Quatro lutas inteiras, uma por vilão, e a diplomacia de dia e de noite, em 1280x720, 1920x1080, 390x844 e 844x390, sem erro no console e sem rolagem lateral.
+- Valores provisórios: TEMPOS_DA_FOLHA em src/canvas/folhas.ts (70, 110, 230, 210, 130 e 420 ms por quadro).
+- Pendente / próximo passo: a pessoa conferir as artes no validador. Depois, peças soltas (ovo, flecha, mel) e as seis marcas de condição, pelo prompt docs/PROMPT-ARTES-NOVAS.md.

@@ -3,7 +3,7 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game";
+import { parseGameState, AJUDANTE_IDS, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
 } from "./world";
@@ -102,14 +102,17 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
     exige(bando.length > 0);
     for (const campo of ["heroi", "casa"] as const) exige(new Set(bando.map((m) => m[campo])).size === bando.length);
     const opcoes = obj(b.opcoes);
+    // Luta de antes da vantagem e das habilidades: as contas mudaram, então ela recomeça do primeiro lance, com o mesmo bando.
+    const antiga = opcoes.semente === undefined;
+    const semente = antiga ? [...`${territorio}${desde}`].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) : int(opcoes.semente, 0, 0xffffffff);
     return {
       territorio, marcha, desde, bando,
-      opcoes: { gritos: int(opcoes.gritos, 0, 20), inimigo: peso(opcoes.inimigo) },
-      gritos: lista(b.gritos, (g): GritoDado => {
+      opcoes: { gritos: int(opcoes.gritos, 0, 20), inimigo: peso(opcoes.inimigo), semente },
+      gritos: antiga ? [] : lista(b.gritos, (g): GritoDado => {
         const base = { heroi: um(g.heroi, SPECIES_IDS), lance: int(g.lance, 0, 1_000) };
         return um(g.tipo, ["poder", "plano"]) === "poder" ? { tipo: "poder", ...base } : { tipo: "plano", plano: um(g.plano, NOMES_DOS_PLANOS), ...base };
       }, 20),
-      visto: int(b.visto, 0, 1_000),
+      visto: antiga ? 0 : int(b.visto, 0, 1_000),
     };
   } catch (erro) {
     if (erro instanceof SaveInvalido) return null;
@@ -117,13 +120,14 @@ export function parseBatalha(raw: unknown, w: WorldState): BatalhaPendente | nul
   }
 }
 
+function listaDe<T extends string>(l: unknown, opcoes: readonly T[]): T[] {
+  exige(Array.isArray(l) && l.length <= opcoes.length);
+  return l.map((id) => um(id, opcoes));
+}
+
 function novidades(v: unknown): Novidades {
   const n = obj(v);
-  const ids = <T extends string>(l: unknown, opcoes: readonly T[]): T[] => {
-    exige(Array.isArray(l) && l.length <= opcoes.length);
-    return l.map((id) => um(id, opcoes));
-  };
-  return { sonhos: numeros(n.sonhos, SPECIES_IDS, 0, 99_999), realizados: ids(n.realizados, SPECIES_IDS), duplas: ids(n.duplas, DUPLA_IDS) };
+  return { sonhos: numeros(n.sonhos, SPECIES_IDS, 0, 99_999), realizados: listaDe(n.realizados, SPECIES_IDS), duplas: listaDe(n.duplas, DUPLA_IDS) };
 }
 
 /** Resultado guardado. É só leitura para a pessoa: estragado ou de antes do tabuleiro, some sem mexer em mais nada. */
@@ -139,6 +143,7 @@ export function parseDesfecho(raw: unknown, w: WorldState): Desfecho | null {
       premio: recursos(d.premio),
       ...(d.guarda === undefined ? {} : { guarda: tropa(d.guarda) }),
       ...(d.novidades === undefined ? {} : { novidades: novidades(d.novidades) }),
+      ...(d.fugiram === undefined ? {} : { fugiram: listaDe(d.fugiram, AJUDANTE_IDS) }),
       ...(d.sozinho === true ? { sozinho: true as const } : {}),
     };
   } catch (erro) {
@@ -223,7 +228,7 @@ function ler(w: Obj): WorldState {
       tipo: um(n.tipo, [
         "conquista", "ataqueFalhou", "marcha", "defesa", "perda", "alianca", "fimAlianca", "guerra", "paz",
         "traicao", "presente", "proposta", "troca", "amizade", "reforco",
-        "uniao", "acordo", "rotina",
+        "uniao", "acordo", "rotina", "susto",
       ]),
       texto: texto(n.texto), quem: player(n.quem), alvo: n.alvo === null ? null : player(n.alvo),
       territorio: n.territorio === null ? null : um(n.territorio, idsTerra),

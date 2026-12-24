@@ -5,7 +5,7 @@ const api = Bun.spawn([bun, "--watch", "api/server.ts"], {
   stdout: "inherit",
   stderr: "inherit",
 });
-const web = Bun.spawn([bun, "node_modules/vite/bin/vite.js"], {
+const web = Bun.spawn([bun, "node_modules/vite/bin/vite.js", "--host", "127.0.0.1"], {
   cwd: import.meta.dir + "/..",
   stdout: "inherit",
   stderr: "inherit",

@@ -6,3 +6,6 @@ dist/
 data/
 *.db
 *.db-journal
+
+.vercel
+.env*

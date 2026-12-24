@@ -14,8 +14,8 @@ import { Janela, type Janelas, type Lado } from "./Janela";
 import type { RespostaDoJogo } from "./servico";
 import { costSummary, formatNumber, PERSONALIDADES, RELACOES } from "./textos";
 import type { Jogo } from "./useJogo";
-import { figuraDoChefe } from "../canvas/sprites";
-import { RetratoDoBicho } from "./RetratoDoBicho";
+import { vilaoDoChefe } from "../core/viloes";
+import { Chefe, Clareira, DesenhoDoBotao, humorDoChefe, LUGARES, VILAS } from "./ArteDaDiplomacia";
 import "./jogo.css";
 
 type Jogada = (acao: Acao) => Promise<RespostaDoJogo | null>;
@@ -56,14 +56,19 @@ export function TelaDiplomacia({ jogo, jogada, avisos, janela, abrir }: Janelas 
   return (
     <>
       <div className="wb-cena wb-clareira" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) fechar(); }}>
+        <Clareira />
         <div className="wb-roda">
           {contatos.map((c) => {
             const ia = getAi(w, c.ia);
             const quer = w.propostas.some((p) => p.ia === c.ia);
+            const quem = vilaoDoChefe(ia.id);
             return (
               <button key={c.ia} type="button" className="wb-convidado" aria-pressed={janela?.tipo === "chefe" && janela.id === c.ia} style={{ "--dono": ia.cor } as React.CSSProperties} onClick={() => abrir({ tipo: "chefe", id: c.ia })}>
                 {quer && <span className="wb-quer">Quer falar!</span>}
-                <RetratoDoBicho id={figuraDoChefe(ia)} altura={150} pose={poseDoChefe(c)} />
+                <span className="wb-lugar" aria-hidden="true">
+                  <img className="wb-assento" src={LUGARES[quem]} alt="" width={120} height={120} draggable={false} />
+                  <Chefe quem={quem} humor={humorDoChefe(c.relacao, quer)} altura={150} />
+                </span>
                 <strong>{ia.chefe}</strong>
                 <small>{ia.vila}</small>
                 <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span>
@@ -112,8 +117,6 @@ export function TelaDiplomacia({ jogo, jogada, avisos, janela, abrir }: Janelas 
     </>
   );
 }
-
-const poseDoChefe = (c: ContatoDiplomatico) => (c.relacao === "guerra" ? "golpe2" : c.relacao === "alianca" ? "festa" : "parado");
 
 /** O que o chefe veio pedir, com aceitar e recusar. */
 function Proposta({ mundo, ia, ocupado, falar }: { mundo: GameWithWorld; ia: string; ocupado: boolean; falar: Jogada }) {
@@ -167,6 +170,8 @@ function Contato({ mundo, contato: c, lado, ocupado, falar, onFechar }: {
 }) {
   const w = mundo.world;
   const ia = getAi(w, c.ia);
+  const quem = vilaoDoChefe(ia.id);
+  const quer = w.propostas.some((p) => p.ia === c.ia);
   const [painel, setPainel] = useState<Painel | null>(null);
   const abrir = (qual: Painel) => setPainel((atual) => (atual === qual ? null : qual));
   const fazer = async (acao: Acao) => {
@@ -182,7 +187,8 @@ function Contato({ mundo, contato: c, lado, ocupado, falar, onFechar }: {
     <Janela
       titulo={ia.chefe}
       sub={<>{ia.vila}, {PERSONALIDADES[ia.personalidade].toLowerCase()} <span className={`wb-relacao ${c.relacao}`}>{RELACOES[c.relacao]}</span></>}
-      figura={<RetratoDoBicho id={figuraDoChefe(ia)} altura={122} pose={poseDoChefe(c)} />}
+      figura={<Chefe quem={quem} humor={humorDoChefe(c.relacao, quer)} altura={122} />}
+      paisagem={VILAS[quem]}
       lado={lado}
       onFechar={onFechar}
     >
@@ -202,23 +208,23 @@ function Contato({ mundo, contato: c, lado, ocupado, falar, onFechar }: {
       {aliado && <p className="wb-nota"><strong>Ajuda nas suas lutas:</strong> {AJUDA[ia.personalidade]}</p>}
 
       <div className="wb-linha">
-        <button type="button" className="wb-btn" aria-expanded={painel === "presentear"} onClick={() => abrir("presentear")}>Presentear</button>
-        {!emGuerra && <button type="button" className="wb-btn" aria-expanded={painel === "trocar"} disabled={c.acoes.trocar !== null} onClick={() => abrir("trocar")}>Trocar</button>}
+        <button type="button" className="wb-btn com-desenho" aria-expanded={painel === "presentear"} onClick={() => abrir("presentear")}><DesenhoDoBotao de="presentear" />Presentear</button>
+        {!emGuerra && <button type="button" className="wb-btn com-desenho" aria-expanded={painel === "trocar"} disabled={c.acoes.trocar !== null} onClick={() => abrir("trocar")}><DesenhoDoBotao de="trocar" />Trocar</button>}
         {emGuerra && (
-          <button type="button" className="wb-btn forte" disabled={ocupado || mundo.resources.patacas < paz} onClick={() => void fazer({ tipo: "paz", ia: c.ia })}>
-            Pedir paz · {formatNumber(paz)} Patacas
+          <button type="button" className="wb-btn forte com-desenho" disabled={ocupado || mundo.resources.patacas < paz} onClick={() => void fazer({ tipo: "paz", ia: c.ia })}>
+            <DesenhoDoBotao de="paz" />Pedir paz · {formatNumber(paz)} Patacas
           </button>
         )}
         {!emGuerra && !aliado && (
           <>
-            <button type="button" className="wb-btn forte" disabled={ocupado || c.acoes.alianca !== null} onClick={() => void fazer({ tipo: "alianca", ia: c.ia })}>Propor aliança</button>
-            <button type="button" className="wb-btn perigo" aria-expanded={painel === "guerra"} disabled={c.acoes.guerra !== null} onClick={() => abrir("guerra")}>Declarar guerra</button>
+            <button type="button" className="wb-btn forte com-desenho" disabled={ocupado || c.acoes.alianca !== null} onClick={() => void fazer({ tipo: "alianca", ia: c.ia })}><DesenhoDoBotao de="alianca" />Propor aliança</button>
+            <button type="button" className="wb-btn perigo com-desenho" aria-expanded={painel === "guerra"} disabled={c.acoes.guerra !== null} onClick={() => abrir("guerra")}><DesenhoDoBotao de="guerra" />Declarar guerra</button>
           </>
         )}
         {aliado && (
           <>
-            <button type="button" className="wb-btn" aria-expanded={painel === "romper"} onClick={() => abrir("romper")}>Sair da aliança</button>
-            <button type="button" className="wb-btn perigo" aria-expanded={painel === "trair"} onClick={() => abrir("trair")}>Trair</button>
+            <button type="button" className="wb-btn com-desenho" aria-expanded={painel === "romper"} onClick={() => abrir("romper")}><DesenhoDoBotao de="romper" />Sair da aliança</button>
+            <button type="button" className="wb-btn perigo com-desenho" aria-expanded={painel === "trair"} onClick={() => abrir("trair")}><DesenhoDoBotao de="trair" />Trair</button>
           </>
         )}
       </div>
