@@ -7,12 +7,12 @@
  *
  * Ordem de imports: temporada < continente < jogada.
  */
-import { createWorld, devolverProposta } from "./ai";
-import { copiar, hasWorld, hash, type GameWithWorld } from "./diplomacy";
-import type { GameState } from "./game";
-import { temporadaDe, turnosQueFaltam } from "./temporada";
-import { relogio } from "./turno";
-import { addNews, canReach, JOGADOR, territoriesOf, type PlayerId, type Territorio, type WorldState } from "./world";
+import { createWorld, devolverProposta } from "./ai.ts";
+import { copiar, hasWorld, hash, type GameWithWorld } from "./diplomacy.ts";
+import type { GameState } from "./game.ts";
+import { temporadaDe, turnosQueFaltam } from "./temporada.ts";
+import { relogio } from "./turno.ts";
+import { addNews, canReach, JOGADOR, territoriesOf, type PlayerId, type Territorio, type WorldState } from "./world.ts";
 
 export const MAPA_CHEGOU = "A neblina baixou e a ilha era um continente! As suas terras agora ficam perto da vila.";
 

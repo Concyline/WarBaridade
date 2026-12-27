@@ -12,32 +12,32 @@
  * As funções que recebem GameState não alteram o original: devolvem um estado novo.
  * Nenhuma decisão usa Math.random nem o relógio: mesmo save = mesmo turno seguinte.
  */
-import { BALANCE } from "./balance";
-import { ajudantesNaTerra, cercaDe } from "./ajudantes";
-import { diaDaIlha, relogio } from "./turno";
-import { readyTroops, troopSlots, troopStrength, type Terreno, type Tropa } from "./tropa";
-import { guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao, type Motivo } from "./leitura";
+import { BALANCE } from "./balance.ts";
+import { ajudantesNaTerra, cercaDe } from "./ajudantes.ts";
+import { diaDaIlha, relogio } from "./turno.ts";
+import { readyTroops, troopSlots, troopStrength, type Terreno, type Tropa } from "./tropa.ts";
+import { guardaReforcada, lerJogador, naUniao, porque, terrasAMais, topaUniao, type Motivo } from "./leitura.ts";
 import {
   agendaDe, aliar, conviver, copiar, declararGuerra, falar, fazerPaz, fightsAshamed, hash, hasWorld, juntar,
   mandarParaCasa, montarMarcha, nada, NOME_RECURSO, readyStrength, RECURSOS, socorroEntreIas, somar,
   temBicho, vencerTraicoes, voltarSocios, wouldAlly,
   type GameWithWorld, type Reforco,
-} from "./diplomacy";
+} from "./diplomacy.ts";
 import {
   acharMarcha, apanhar, attackStatus, defenderSozinho, dividir, envergonhar, impressionar, tomarDoJogador,
-} from "./invasao";
-import { FALAS } from "./diplomacy-text";
+} from "./invasao.ts";
+import { FALAS } from "./diplomacy-text.ts";
 import {
   applyProduction, buildingCost, calculateRates, canAfford, createInitialGameState, MAX_BUILDING_LEVEL, MAX_RESOURCE,
   SPECIES_IDS, type GameState, type Resources, type SpeciesId, type TroopMap,
-} from "./game";
+} from "./game.ts";
 import {
   addNews, alliesOf, betray, canReach, changeOpinion, changeReputation, dayOrNight, garrisonStrength, generateMap,
   getAi, getTerritory, isBetrayed, JOGADOR, pactBetween, playerName, relation, roll, rollInt,
   setPact, shuffle, territoriesOf, territoryBonus,
   type Marcha, type Noticia, type Personalidade, type PlayerIA, type PlayerId, type Proposta, type Territorio,
   type WorldState,
-} from "./world";
+} from "./world.ts";
 
 // Moram em diplomacy.ts e invasao.ts, mas continuam disponíveis daqui para quem já importava.
 export { attackStatus, hasWorld, readyStrength, wouldAlly, type GameWithWorld };

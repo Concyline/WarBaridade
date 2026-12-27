@@ -12,12 +12,12 @@
  * Nada aqui é sorteado de novo ao recarregar: o risco da hora extra sai da seed do mundo, do turno e do lugar.
  * Ordem de imports: game < balance < turno < ajudantes < base. Os números ficam em BALANCE.ajudantes.
  */
-import { BALANCE } from "./balance";
+import { BALANCE } from "./balance.ts";
 import {
   AJUDANTE_IDS, BUILDING_IDS, calculateRates, emptyQueues, getQueues, MAX_RESOURCE, SPECIES_IDS,
   type AjudanteId, type AjudanteNaVila, type Ajudantes, type BuildingId, type GameState, type LugarDeTrabalho, type Resources,
-} from "./game";
-import { diaDaIlha } from "./turno";
+} from "./game.ts";
+import { diaDaIlha } from "./turno.ts";
 
 const A = BALANCE.ajudantes;
 const RECURSOS = ["patacas", "madeira", "comida"] as const;

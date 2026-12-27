@@ -3,14 +3,14 @@
  * aqui só entram TIPOS do mundo, e SPECIES_IDS só é usado dentro das funções. Assim não há ciclo
  * na carga (balance.ts precisa de game.ts pronto).
  */
-import { parseGameState, AJUDANTE_IDS, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game";
+import { parseGameState, AJUDANTE_IDS, CLASSES_DO_HEROI, DUPLA_IDS, SPECIES_IDS, type Resources } from "./game.ts";
 import type {
   AgendaDiplomatica, Marcha, Noticia, Pacto, PlayerIA, Proposta, Territorio, Traicao, WorldState,
-} from "./world";
-import type { Tropa } from "./tropa";
-import type { BatalhaPendente, Desfecho } from "./invasao";
-import type { Novidades } from "./sonhos";
-import type { GritoDado, HeroiNoTabuleiro, Peso, Plano } from "./tabuleiro";
+} from "./world.ts";
+import type { Tropa } from "./tropa.ts";
+import type { BatalhaPendente, Desfecho } from "./invasao.ts";
+import type { Novidades } from "./sonhos.ts";
+import type { GritoDado, HeroiNoTabuleiro, Peso, Plano } from "./tabuleiro.ts";
 
 type Obj = Record<string, unknown>;
 

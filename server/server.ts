@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, resolve, sep } from "node:path";
+import { dirname, extname, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   clearSessionCookie,
   createSessionToken,
@@ -41,11 +42,25 @@ import {
 } from "../src/core/game.ts";
 import { pontosDoJogador } from "../src/core/placar.ts";
 
-await initDb();
-const dummyPasswordHash = hashPassword(crypto.randomUUID());
+// Inicialização preguiçosa: no Bun local roda uma vez no boot; na função
+// serverless da Vercel, roda uma vez por instância (container reaproveitado).
+let dbReady: Promise<void> | null = null;
+function ensureDb(): Promise<void> {
+  dbReady ??= initDb().catch((error) => {
+    dbReady = null;
+    throw error;
+  });
+  return dbReady;
+}
+
+let dummyHashPromise: Promise<string> | null = null;
+function dummyHash(): Promise<string> {
+  dummyHashPromise ??= hashPassword(crypto.randomUUID());
+  return dummyHashPromise;
+}
 
 const port = Number(process.env.PORT ?? 3000);
-const rootDir = resolve(import.meta.dir, "..");
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = resolve(rootDir, "dist");
 
 const MIME_TYPES: Record<string, string> = {
@@ -393,7 +408,7 @@ async function handleApi(request: Request, pathname: string, clientIp: string): 
     if (Object.keys(validateCredentials(nickname, password)).length) return fail();
 
     const user = await findUserByNorm(nicknameNorm);
-    const verified = await verifyLimited(password, user ? user.passwordHash : await dummyPasswordHash);
+    const verified = await verifyLimited(password, user ? user.passwordHash : await dummyHash());
     if (verified === "busy") {
       return errorResponse(request, 429, "Servidor ocupado. Tente em alguns segundos.", undefined, {
         "Retry-After": "5",
@@ -549,35 +564,71 @@ function serveStatic(request: Request, pathname: string): Response {
   return new Response(new Uint8Array(readFileSync(filePath)), { headers });
 }
 
-const server = Bun.serve({
-  port,
-  hostname: "0.0.0.0",
-  async fetch(request, bunServer) {
-    const startedAt = Date.now();
-    try {
-      const url = new URL(request.url);
-      let response: Response;
-      if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-        const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-        // Atrás de proxy/CDN, o IP do socket é o do proxy (bucket global inútil):
-        // só com TRUST_PROXY=1 confiamos no último hop do X-Forwarded-For.
-        const trustProxy = process.env.TRUST_PROXY === "1";
-        const socketIp = bunServer.requestIP(request)?.address;
-        const clientIp = trustProxy && forwarded ? forwarded : (socketIp ?? forwarded ?? "local");
-        response = await handleApi(request, url.pathname, clientIp);
-      } else {
-        response = serveStatic(request, url.pathname);
-      }
-      console.log(
-        `[api] ${new Date().toISOString()} ${request.method} ${url.pathname} -> ${response.status} (${Date.now() - startedAt}ms)`,
-      );
-      return response;
-    } catch (error) {
-      if (error instanceof SaveIlegivelError) return errorResponse(request, 500, error.message);
-      console.error("Erro na API:", error);
-      return json(request, { error: "Erro interno do servidor." }, 500);
-    }
-  },
-});
+function clientIpOf(request: Request, socketIp?: string): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  // Atrás de proxy/CDN, o IP do socket é o do proxy (bucket global inútil):
+  // só com TRUST_PROXY=1 (ou na Vercel, onde a plataforma assina o header)
+  // confiamos no último hop do X-Forwarded-For.
+  const trustProxy = process.env.TRUST_PROXY === "1" || Boolean(process.env.VERCEL);
+  return trustProxy && forwarded ? forwarded : (socketIp ?? forwarded ?? "local");
+}
 
-console.log(`WarBaridade API em http://localhost:${server.port} — GET / serve a tela principal`);
+/**
+ * Ponto de entrada único da API, usado pelo servidor Bun local (dev) e pela
+ * função serverless da Vercel (`api/[...path].ts`). Só rotas `/api/*`.
+ */
+/** A Vercel entrega a URL relativa (`/api/...`); o Bun local, absoluta. Normaliza na entrada. */
+function absoluteRequest(request: Request): Request {
+  try {
+    new URL(request.url);
+    return request;
+  } catch {
+    const proto = request.headers.get("x-forwarded-proto")?.split(",").at(-1)?.trim() || "https";
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "localhost";
+    return new Request(new URL(request.url, `${proto}://${host}`), request);
+  }
+}
+
+export async function handleApiRequest(request: Request, socketIp?: string): Promise<Response> {
+  request = absoluteRequest(request);
+  const startedAt = Date.now();
+  const { pathname } = new URL(request.url);
+  try {
+    await ensureDb();
+    const response = await handleApi(request, pathname, clientIpOf(request, socketIp));
+    console.log(
+      `[api] ${new Date().toISOString()} ${request.method} ${pathname} -> ${response.status} (${Date.now() - startedAt}ms)`,
+    );
+    return response;
+  } catch (error) {
+    if (error instanceof SaveIlegivelError) return errorResponse(request, 500, error.message);
+    console.error("Erro na API:", error);
+    return json(request, { error: "Erro interno do servidor." }, 500);
+  }
+}
+
+if (import.meta.main) {
+  await ensureDb();
+  const server = Bun.serve({
+    port,
+    hostname: "0.0.0.0",
+    async fetch(request, bunServer) {
+      const startedAt = Date.now();
+      const url = new URL(request.url);
+      if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+        return handleApiRequest(request, bunServer.requestIP(request)?.address);
+      }
+      try {
+        const response = serveStatic(request, url.pathname);
+        console.log(
+          `[api] ${new Date().toISOString()} ${request.method} ${url.pathname} -> ${response.status} (${Date.now() - startedAt}ms)`,
+        );
+        return response;
+      } catch (error) {
+        console.error("Erro ao servir o front:", error);
+        return json(request, { error: "Erro interno do servidor." }, 500);
+      }
+    },
+  });
+  console.log(`WarBaridade API em http://localhost:${server.port} — GET / serve a tela principal`);
+}

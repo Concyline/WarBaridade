@@ -2,8 +2,8 @@
  * Os seis heróis do tabuleiro: quem são, o que fazem e as classes de cada um. TypeScript puro.
  * Existe um só de cada espécie. Os números da luta ficam em BALANCE.tabuleiro; as regras, em tabuleiro.ts.
  */
-import { BALANCE } from "./balance";
-import type { ClasseId, DuplaId, SpeciesId } from "./game";
+import { BALANCE } from "./balance.ts";
+import type { ClasseId, DuplaId, SpeciesId } from "./game.ts";
 
 export type { ClasseId };
 

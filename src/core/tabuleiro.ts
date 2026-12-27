@@ -17,11 +17,11 @@
  *
  * A luta é JSON puro (dá para salvar com JSON.stringify) e é ALTERADA por proximoLance e gritar.
  */
-import { BALANCE } from "./balance";
-import { SPECIES_IDS, type SpeciesId } from "./game";
-import { SOLTAS_DE, type HabilidadeId } from "./habilidades";
-import { HEROIS, parceiroDe, type ClasseId } from "./herois";
-import { classeDoCorpo, eVilao, SERVOS, type CorpoId, type VilaoId } from "./viloes";
+import { BALANCE } from "./balance.ts";
+import { SPECIES_IDS, type SpeciesId } from "./game.ts";
+import { SOLTAS_DE, type HabilidadeId } from "./habilidades.ts";
+import { HEROIS, parceiroDe, type ClasseId } from "./herois.ts";
+import { classeDoCorpo, eVilao, SERVOS, type CorpoId, type VilaoId } from "./viloes.ts";
 
 const T = BALANCE.tabuleiro;
 const V = T.viloes;

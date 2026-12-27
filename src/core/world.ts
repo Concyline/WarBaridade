@@ -10,9 +10,9 @@
  *
  * Determinismo: o sorteio mora em `world.rng` e só se usam contas iguais em qualquer motor JS.
  */
-import { BALANCE } from "./balance";
-import { troopStrength, type DiaOuNoite, type Terreno, type Tropa } from "./tropa";
-import { SPECIES_IDS, type Buildings, type Resources, type SpeciesId, type TroopMap } from "./game";
+import { BALANCE } from "./balance.ts";
+import { troopStrength, type DiaOuNoite, type Terreno, type Tropa } from "./tropa.ts";
+import { SPECIES_IDS, type Buildings, type Resources, type SpeciesId, type TroopMap } from "./game.ts";
 
 // ───────────────────────────── Tipos públicos ─────────────────────────────
 

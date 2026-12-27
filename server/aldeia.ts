@@ -14,9 +14,9 @@
  * 409 a vila mudou (vem o estado atual; o cliente mostra e tenta de novo) | 413 | 415 |
  * 422 a regra do jogo não deixa (vem `error` pronto para a tela) | 500 save ilegível.
  */
-import { parseGameState, type GameState } from "../src/core/game";
-import { aTurnos } from "../src/core/turno";
-import { cancelJob, startBuilding, startTraining, villageOverview, type VillageResult } from "../src/core/village";
+import { parseGameState, type GameState } from "../src/core/game.ts";
+import { aTurnos } from "../src/core/turno.ts";
+import { cancelJob, startBuilding, startTraining, villageOverview, type VillageResult } from "../src/core/village.ts";
 
 export interface VillageDeps {
   /** Id do jogador da sessão, ou null se não estiver logado. */

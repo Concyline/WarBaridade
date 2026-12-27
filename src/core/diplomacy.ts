@@ -15,15 +15,15 @@
  * As funções em português que recebem WorldState ALTERAM o mundo: são as peças que ai.ts também usa,
  * para as IAs seguirem as mesmas regras entre elas.
  */
-import { BALANCE } from "./balance";
-import { readyTroops, troopStrength, type Tropa } from "./tropa";
-import { FALAS, type Momento } from "./diplomacy-text";
-import { ATRIBUTOS, canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game";
+import { BALANCE } from "./balance.ts";
+import { readyTroops, troopStrength, type Tropa } from "./tropa.ts";
+import { FALAS, type Momento } from "./diplomacy-text.ts";
+import { ATRIBUTOS, canAfford, MAX_RESOURCE, SPECIES_IDS, type GameState, type Resources, type TroopMap } from "./game.ts";
 import {
   addNews, alliesOf, betray, changeOpinion, changeReputation, dayOrNight, getAi, getTerritory, isAshamed, isBetrayed,
   JOGADOR, maiuscula, pactBetween, playerName, relation, setPact,
   type AgendaDiplomatica, type Marcha, type PlayerIA, type PlayerId, type Relacao, type WorldState,
-} from "./world";
+} from "./world.ts";
 
 export type GameWithWorld = GameState & { world: WorldState };
 export type Recurso = keyof Resources;

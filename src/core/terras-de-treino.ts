@@ -2,7 +2,7 @@
  * As três terras da demonstração aprovada: fácil, média e difícil. Servem de régua para medir a dificuldade
  * e de exemplo para o gerador de terras. TypeScript puro.
  */
-import { casaEm, type TerraDeLuta } from "./tabuleiro";
+import { casaEm, type TerraDeLuta } from "./tabuleiro.ts";
 
 export const TERRAS_DE_TREINO: Record<"facil" | "media" | "dificil", TerraDeLuta> = {
   facil: {

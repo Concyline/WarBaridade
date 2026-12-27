@@ -1,6 +1,7 @@
-# A API roda em Bun fora da Vercel (ver docs/TECNOLOGIA.md): não virar função serverless aqui.
-api
+# A API roda como função serverless da Vercel (`api/[...path].ts` + `server/`).
+# Ficam fora do upload: scripts locais, banco local, segredos e testes.
 scripts
+server/*.test.ts
 data
 .env.local
 .vercel

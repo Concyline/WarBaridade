@@ -9,14 +9,14 @@
  *
  * Ordem de imports: world < diplomacy < terras. Os números ficam em BALANCE.tabuleiro.terras.
  */
-import { BALANCE } from "./balance";
-import { troopStrength, type Tropa } from "./tropa";
-import { hash } from "./diplomacy";
-import { SPECIES_IDS } from "./game";
-import { HEROIS } from "./herois";
-import { casaEm, CASAS, colunaDe, LINHAS, linhaDe, vizinhas, type InimigoNoTabuleiro, type TerraDeLuta } from "./tabuleiro";
-import { classeDoCorpo, eVilao, nomeDoCorpo, SERVOS, servosDaTropa, vilaoDaTerra, vilaoDoChefe, VILOES, type CorpoId, type VilaoId } from "./viloes";
-import { getAi, getTerritory, JOGADOR, roll, shuffle, type PlayerId, type Territorio, type WorldState } from "./world";
+import { BALANCE } from "./balance.ts";
+import { troopStrength, type Tropa } from "./tropa.ts";
+import { hash } from "./diplomacy.ts";
+import { SPECIES_IDS } from "./game.ts";
+import { HEROIS } from "./herois.ts";
+import { casaEm, CASAS, colunaDe, LINHAS, linhaDe, vizinhas, type InimigoNoTabuleiro, type TerraDeLuta } from "./tabuleiro.ts";
+import { classeDoCorpo, eVilao, nomeDoCorpo, SERVOS, servosDaTropa, vilaoDaTerra, vilaoDoChefe, VILOES, type CorpoId, type VilaoId } from "./viloes.ts";
+import { getAi, getTerritory, JOGADOR, roll, shuffle, type PlayerId, type Territorio, type WorldState } from "./world.ts";
 
 const T = BALANCE.tabuleiro;
 const G = T.terras;

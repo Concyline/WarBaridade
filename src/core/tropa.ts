@@ -6,8 +6,8 @@
  *
  * Ordem de imports: game < balance < tropa < (village, world).
  */
-import { BALANCE } from "./balance";
-import { SPECIES_IDS, type SpeciesId, type TroopMap } from "./game";
+import { BALANCE } from "./balance.ts";
+import { SPECIES_IDS, type SpeciesId, type TroopMap } from "./game.ts";
 
 export type DiaOuNoite = "dia" | "noite";
 /** O chão de cada um no tabuleiro fica em terras.ts. */

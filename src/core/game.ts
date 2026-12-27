@@ -1,6 +1,6 @@
-import type { BatalhaPendente, Desfecho } from "./jogada";
-import type { WorldState } from "./world";
-import { parseBatalha, parseDesfecho, parseWorld } from "./world-save";
+import type { BatalhaPendente, Desfecho } from "./jogada.ts";
+import type { WorldState } from "./world.ts";
+import { parseBatalha, parseDesfecho, parseWorld } from "./world-save.ts";
 
 export const SPECIES_IDS = [
   "galinha",

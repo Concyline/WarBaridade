@@ -1,3 +1,4 @@
+import argon2 from "argon2";
 import { containsBlockedTerm } from "../src/core/game.ts";
 
 export const SESSION_COOKIE = "warbaridade_session";
@@ -41,13 +42,15 @@ export function validateCredentials(nickname: unknown, password: unknown): Field
   return fields;
 }
 
+// Argon2id via pacote `argon2` (formato PHC, o mesmo do antigo Bun.password):
+// roda no Bun local e na função Node da Vercel sem trocar as senhas já salvas.
 export async function hashPassword(password: string): Promise<string> {
-  return Bun.password.hash(password, "argon2id");
+  return argon2.hash(password, { type: argon2.argon2id });
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   try {
-    return await Bun.password.verify(password, hash);
+    return await argon2.verify(hash, password);
   } catch {
     return false;
   }

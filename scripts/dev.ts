@@ -1,6 +1,6 @@
 const bun = process.execPath;
 
-const api = Bun.spawn([bun, "--watch", "api/server.ts"], {
+const api = Bun.spawn([bun, "--watch", "server/server.ts"], {
   cwd: import.meta.dir + "/..",
   stdout: "inherit",
   stderr: "inherit",

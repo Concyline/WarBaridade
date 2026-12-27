@@ -6,10 +6,10 @@
  *
  * Ordem de imports: game < balance < herois < tabuleiro < sonhos < base.
  */
-import { BALANCE } from "./balance";
-import { DUPLA_IDS, SPECIES_IDS, type DuplaId, type Feitos, type GameState, type SpeciesId } from "./game";
-import { duplaDe, DUPLAS } from "./herois";
-import type { Luta } from "./tabuleiro";
+import { BALANCE } from "./balance.ts";
+import { DUPLA_IDS, SPECIES_IDS, type DuplaId, type Feitos, type GameState, type SpeciesId } from "./game.ts";
+import { duplaDe, DUPLAS } from "./herois.ts";
+import type { Luta } from "./tabuleiro.ts";
 
 const D = BALANCE.tabuleiro.duplas;
 
