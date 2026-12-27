@@ -13,11 +13,11 @@
 | UI (telas) | **HTML/CSS (DOM)** | Menu, HUD de recursos, nome da vila, grade de construções, treino dos heróis, ajudantes, diplomacia e relatórios — telas de formulário/lista são DOM, com acessibilidade e responsivo de graça |
 | Áudio | **Web Audio API** | Sons-assinatura por espécie, efeitos e a trilha "Ópera de Brinquedo" ([TRILHA-SONORA.md](TRILHA-SONORA.md)), tudo sintetizado, sem arquivos grandes |
 | Regras/IA | **Domínio em TypeScript puro, compartilhado front/API** | Economia, tropas, construção, IA dos players e luta de tabuleiro não dependem de Canvas/DOM — a API Bun roda esse mesmo core no servidor |
-| API | **Bun + TypeScript (HTTP/JSON)** | Servidor em processo separado: `GET /` serve a tela principal do jogo; os endpoints JSON ficam sob `/api/*` (WebSocket autoritativo só na fase 2+, com o PvP real) |
+| API | **TypeScript (HTTP/JSON)** | Produção: função serverless da Vercel (`api/index.ts`) no mesmo deploy do front; dev local: processo Bun (`server/server.ts` na porta 3000). Os endpoints JSON ficam sob `/api/*` (WebSocket autoritativo só na fase 2+, com o PvP real) |
 | Dados | **Turso (libSQL/SQLite) via `@libsql/client`** | Banco da API (contas, saves, mundo). Credenciais (`TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`) só no ambiente da API — nunca no front |
 | Save do starter | **Estado da vila na API** (conta do jogador; Turso em produção, arquivo local em dev) | A produção por tempo é calculada no servidor; o cliente envia só alocação/input, nunca o estado inteiro |
-| Deploy da aplicação | **Vercel (front estático do Vite)** | CDN HTTPS + preview a cada push; é só a aplicação web, não a API |
-| Deploy da API | **Processo Bun separado, em host de container/processo contínuo** | WebSocket autoritativo pede processo vivo; a Vercel publica o front estático |
+| Deploy da aplicação | **Vercel (front estático do Vite)** | CDN HTTPS; build `bun run build`, saída `dist/` |
+| Deploy da API | **Vercel (função serverless, mesmo deploy do front)** | `api/index.ts` atende `/api/*` (`maxDuration` 60) reusando o handler de `server/` — sem túnel nem host externo (desde 27/12/2026; antes, API Bun atrás de túnel Cloudflare temporário) |
 
 > **O que é o Vite:** a ferramenta de desenvolvimento e build do front. Ao desenvolver, o servidor do Vite serve os módulos direto ao browser (ES Modules nativos) com recarga rápida só do que mudou (HMR), sem empacotar tudo a cada alteração. Na publicação, `vite build` gera uma pasta estática (`dist/`: HTML, JS, CSS e imagens) — é esse build que a Vercel publica e que a API Bun serve em `GET /`. O Vite não roda na máquina do jogador e não substitui ninguém: **React faz a UI, Vite empacota o front, Bun roda a API**.
 
@@ -38,19 +38,19 @@
 
 ## 4. API (Bun + Turso) e multiplayer real (fase 2+)
 
-- **API em Bun + TypeScript** (HTTP/JSON; WebSocket autoritativo na fase 2+), **dados no Turso** via `@libsql/client`, **aplicação publicada na Vercel** como front estático. A API roda em processo Bun separado (host contínuo/container), porque o WebSocket do PvP real pede processo vivo com salas/conexões persistentes. O Turso só é usado com `NODE_ENV=production` ou `WARBARIDADE_USE_TURSO=1`; em dev (`bun run dev`), a API usa o arquivo local e nunca grava no Turso.
+- **API em TypeScript** (HTTP/JSON; WebSocket autoritativo só na fase 2+), **dados no Turso** via `@libsql/client`, **front + API publicados na Vercel no mesmo deploy**. Em produção, quem atende `/api/*` é a função serverless `api/index.ts` (rewrite `/api/:path*` em `vercel.json`); em desenvolvimento, o mesmo handler (`handleApiRequest` em `server/server.ts`) roda no Bun local via `Bun.serve` (`bun run dev`, porta 3000). O Turso só é usado com `NODE_ENV=production` ou `WARBARIDADE_USE_TURSO=1`: sem opt-in o dev usa o arquivo local `data/warbaridade.db`; com o opt-in (como no `.env.local` desta máquina) o dev também fala com o Turso de propósito.
 - O domínio em TypeScript puro é compartilhado: o front roda o core no browser; a API roda o mesmo core no servidor.
-- No MVP, os players de IA são simulados no cliente e o save é local; com a API, eles viram bots do backend e o save vira conta online no Turso, por trás da mesma interface de save.
-- O PvP real continua fora do MVP (§11 do GDD): Bun/Turso/Vercel são a stack definida para a API, os dados e o deploy — a implementação do multiplayer entra na fase 2+.
+- No MVP, os players de IA são simulados no cliente e o save é local; com a API no ar (hoje: função Vercel + Turso), eles viram bots do backend e o save vira conta online no Turso, por trás da mesma interface de save.
+- O PvP real continua fora do MVP (§11 do GDD): Turso/Vercel são a stack definida para os dados e o deploy — a implementação do multiplayer entra na fase 2+. WebSocket autoritativo, se um dia entrar, pede processo vivo (host contínuo/serviço dedicado); isso é decisão da fase 2+, não do MVP serverless atual.
 
 ### Rotas da API (Bun)
 
 | Rota | Resposta |
 |---|---|
-| `GET /` | **Tela principal do jogo** — a API Bun serve o `index.html` do front buildado (não é JSON de status) |
-| `/api/*` | Endpoints JSON da API Bun (com dados no Turso); WebSocket entra na fase 2+ |
+| `GET /` | **Tela principal do jogo** — em produção, a Vercel serve o front buildado; em dev local, a API Bun serve o `dist/index.html` (não é JSON de status) |
+| `/api/*` | Endpoints JSON da API (função serverless na Vercel em produção; processo Bun no dev), com dados no Turso; WebSocket entra na fase 2+ |
 
-Em produção, a Vercel publica esse mesmo front buildado na raiz `/`; a API Bun mantém o mesmo contrato de rota (`GET /` = tela principal, `/api/*` = API) quando ela é a origem servidora. Assim tudo fica encapsulado num contrato só: o browser conhece apenas `/` e `/api/*`, enquanto Bun encapsula rotas, regras autoritativas e o acesso ao Turso (o token nunca vai para o front) e o core TS puro fica isolado de render/UI.
+Em produção, front e API dividem o mesmo domínio (`warbaridade.vercel.app`): a Vercel serve o estático em `/` e o rewrite `/api/:path*` manda tudo para a função `api/index.ts`, que restaura o caminho real (parâmetro `path`) e chama o mesmo `handleApiRequest` do dev local. Assim tudo fica encapsulado num contrato só: o browser conhece apenas `/` e `/api/*`, cookie de sessão first-party (mesma origem), o token do Turso nunca vai para o front (só nas variáveis de ambiente do projeto Vercel) e o core TS puro fica isolado de render/UI.
 
 ## 5. Estrutura prevista do código
 
@@ -62,7 +62,8 @@ src/        # front React + Vite (Canvas + DOM) -> build estático na Vercel
   audio/    # Web Audio: sons-assinatura por espécie, efeitos e trilha sonora (musica.ts, instrumentos.ts)
   main.ts   # liga core + canvas + ui (o "engine" é o loop do browser)
 tools/artes/ # desenha os prédios e grava em img/predios e em src/canvas/predios-data.ts (node tools/artes/gerar-predios.cjs). Vilões, servos e ajudantes são pinturas prontas em img/pintados, com os tamanhos em src/canvas/pintados-data.ts
-api/        # Bun + TypeScript: GET / serve a tela principal; /api/* HTTP/JSON, cliente Turso (WebSocket/bots na fase 2+)
+server/     # handler compartilhado da API (Bun local + função Vercel): rotas HTTP/JSON, sessão, cliente Turso
+api/        # só o adaptador da função serverless (index.ts + rewrite no vercel.json); nada de lógica aqui
 ```
 
 ## 6. Cuidados
@@ -83,3 +84,4 @@ O starter passa por um corretor adversarial (revisão dura e somente-leitura) an
 - **Regras da revisão:** nunca imprimir nem commitar o token do Turso ou o conteúdo do `.env.local`; testes da API durante a revisão usam banco local — nada de criar usuários nos dados reais do Turso.
 - **Rodada 1 — 62/100 (não aprovado):** sem críticos (auth/Argon2id, SQL parametrizado e core puro foram elogiados), mas com descontos em concorrência read-modify-write, `count` de tropa confiado do cliente, dev gravando no Turso via `.env.local`, rate-limit contornável por IP/nickname, deploy Vercel sem envs documentadas, fome só no início do intervalo, arte do Urso ausente, peso de assets (Pataca de 2 MB) e falta de testes/README operacional.
 - **Preferências registradas do corretor:** mutações atômicas/versionadas e servidor autoritativo de fato; isolamento total dev×produção/Turso; abuso limitado por IP **e** conta com teto de custo (Argon2); regras de jogo íntegras no intervalo inteiro; assets leves; cliente que nunca engole erro de save nem ignora `401`; docs de execução/deploy e testes como parte da entrega. As próximas rodadas atualizam esta lista.
+- **Rodadas seguintes (24/12/2026):** correções aplicadas e reenviadas ao corretor (86 → 88 → **95/100 APROVADO**). O histórico das rodadas está nas passagens de `ESTADO-DO-PROJETO.md`.
