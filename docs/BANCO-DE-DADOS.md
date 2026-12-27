@@ -1,15 +1,17 @@
 # WarBaridade — Mapa do banco de dados
 
-> **Situação em 21/12/2026: mapa feito a partir do código. O Turso ainda não foi conferido.**
-> A pasta do projeto não tinha `.env.local` nem `.env`, então não houve conexão com o banco real.
-> O esquema abaixo é o que `initDb()` cria, conferido num SQLite vazio em memória. O que falta está em
+> **Situação em 27/12/2026: Turso em uso de verdade.** Em produção, a função serverless da Vercel
+> (`api/index.ts` → `server/server.ts`) acessa este banco pelas variáveis `TURSO_DATABASE_URL`/
+> `TURSO_AUTH_TOKEN` do projeto Vercel; no dev local, pelo `.env.local` (ignorado pelo git) com
+> `WARBARIDADE_USE_TURSO=1`. `/api/health` confirma com `"storage":"turso"` nos dois ambientes.
+> O esquema abaixo é o que `initDb()` cria; o que falta auditar está em
 > [Conferência com o Turso](#conferência-com-o-turso).
 
-O banco é SQLite/libSQL, acessado só pela API (`api/db.ts`, com `@libsql/client`). O front nunca fala com ele.
+O banco é SQLite/libSQL, acessado só pela API (`server/db.ts`, com `@libsql/client`). O front nunca fala com ele.
 
 ## Qual banco é usado
 
-Decidido em `databaseConfig()` (`api/db.ts:26`), nesta ordem:
+Decidido em `databaseConfig()` (`server/db.ts:26`), nesta ordem:
 
 | Situação | Banco |
 |---|---|
@@ -19,7 +21,7 @@ Decidido em `databaseConfig()` (`api/db.ts:26`), nesta ordem:
 | Produção sem banco configurado | A API não sobe (exceto com `ALLOW_LOCAL_DB=1`) |
 | Qualquer outro caso | Arquivo local `data/warbaridade.db` |
 
-**Atenção:** ao subir, a API chama `initDb()` (`api/server.ts:41`), que cria as tabelas que faltam e tenta adicionar
+**Atenção:** ao subir, a API chama `initDb()` (`server/server.ts:41`), que cria as tabelas que faltam e tenta adicionar
 a coluna `version`. Ligar o servidor com o Turso ativo, portanto, já pode escrever no banco.
 
 ## Diagrama
@@ -126,7 +128,7 @@ Ela conta gravações. **Não** é a versão do formato do save.
 
 ## Quem lê e grava
 
-| Função em `api/db.ts` | Tabela | Operação | Chamada por (`api/server.ts`) |
+| Função em `server/db.ts` | Tabela | Operação | Chamada por (`server/server.ts`) |
 |---|---|---|---|
 | `initDb` (63) | todas | CREATE, ALTER | Início do servidor |
 | `findUserByNorm` (102) | `users` | SELECT | Cadastro e login |
@@ -141,9 +143,9 @@ Ela conta gravações. **Não** é a versão do formato do save.
 | `createGameState` (239) | `game_states` | INSERT; nunca grava por cima | Só `readVersionedGameState` |
 
 - **Jogo novo:** `/api/jogo` e `/api/aldeia` chegam a `handleGameRequest` (`api/jogo.ts`) por `gameDeps`
-  (`api/server.ts:278`), que converte o id de texto para número.
-- **Rota antiga:** `mutateGame` (`api/server.ts:233`) atende `PUT /api/game/village` (nome da vila).
-- **Leitura da sessão:** `tickedState` (`api/server.ts:248`) só grava a produção se passaram 5 minutos ou mais.
+  (`server/server.ts:278`), que converte o id de texto para número.
+- **Rota antiga:** `mutateGame` (`server/server.ts:233`) atende `PUT /api/game/village` (nome da vila).
+- **Leitura da sessão:** `tickedState` (`server/server.ts:248`) só grava a produção se passaram 5 minutos ou mais.
 
 Toda alteração de um save que já existe passa pela trava de versão.
 
@@ -160,11 +162,13 @@ vila abre e o jogo cria outro mapa.
 
 ## Conferência com o Turso
 
-Pendente. Falta comparar, só com leitura de estrutura:
+Em uso desde 24/12/2026 (produção via função da Vercel; dev local com opt-in explícito). Conferido **em
+funcionamento**: conexão ok (`/api/health` → `"storage":"turso"`), cadastro/login/sessão/save versionado e
+placar lendo e gravando no Turso de verdade. Auditoria estrutural fina segue pendente:
 
-- [ ] Existem `users`, `sessions` e `game_states`, e nenhuma tabela a mais
+- [x] Existem `users`, `sessions` e `game_states` (criadas pelo `initDb()` no boot; uso real confirma)
 - [ ] Colunas, tipos, NOT NULL e valores padrão iguais aos daqui
-- [ ] `game_states.version` existe
+- [x] `game_states.version` existe (save otimista funcionando em produção)
 - [ ] Índices `idx_sessions_user` e `idx_sessions_expires`, e UNIQUE em `nickname_norm`
 - [ ] Chaves estrangeiras com ON DELETE CASCADE
 - [ ] Quantidade de linhas por tabela
