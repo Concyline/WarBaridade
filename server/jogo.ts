@@ -17,9 +17,9 @@
  * Respostas: 200 com ok = false quando a regra do jogo (ou um chefe rabugento) diz não |
  * 409 a vila mudou em outro lugar: vem o estado atual | 400, 401, 404, 405, 413, 415, 500 como em aldeia.ts.
  */
-import { parseGameState, type GameState } from "../src/core/game";
-import { emDia, jogar } from "../src/core/jogada";
-import { handleVillageRequest, json, readBody, type VillageDeps } from "./aldeia";
+import { parseGameState, type GameState } from "../src/core/game.ts";
+import { emDia, jogar } from "../src/core/jogada.ts";
+import { handleVillageRequest, json, readBody, type VillageDeps } from "./aldeia.ts";
 
 export type GameDeps = VillageDeps;
 

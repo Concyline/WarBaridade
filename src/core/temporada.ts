@@ -7,13 +7,13 @@
  *
  * Ordem de imports: ai < temporada < jogada.
  */
-import { voltarDeOndeNaoExiste } from "./ajudantes";
-import { createWorld, devolverProposta } from "./ai";
-import { BALANCE } from "./balance";
-import { copiar, fullStrength, hash, mandarParaCasa, somar, type GameWithWorld } from "./diplomacy";
-import type { Resources } from "./game";
-import { relogio } from "./turno";
-import { JOGADOR, territoriesOf, type PlayerId, type Temporada, type WorldState } from "./world";
+import { voltarDeOndeNaoExiste } from "./ajudantes.ts";
+import { createWorld, devolverProposta } from "./ai.ts";
+import { BALANCE } from "./balance.ts";
+import { copiar, fullStrength, hash, mandarParaCasa, somar, type GameWithWorld } from "./diplomacy.ts";
+import type { Resources } from "./game.ts";
+import { relogio } from "./turno.ts";
+import { JOGADOR, territoriesOf, type PlayerId, type Temporada, type WorldState } from "./world.ts";
 
 export const TURNOS_DA_TEMPORADA = BALANCE.temporada.dias * BALANCE.mundo.turnosPorDia;
 

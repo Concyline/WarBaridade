@@ -10,23 +10,23 @@
  *
  * Ordem de imports: (base, terras) < invasao < ai < temporada < jogada.
  */
-import { AJUDANTES, fugirDaInvasao } from "./ajudantes";
-import { BALANCE } from "./balance";
-import { comHerois, nivelDoHeroi, premioDaLuta, preparoDaLuta, type Preparo } from "./base";
-import { declararGuerra, hash, juntar, mandarParaCasa, somar, temBicho, voltarSocios, type GameWithWorld } from "./diplomacy";
-import { SPECIES_IDS, type AjudanteId, type Resources, type SpeciesId } from "./game";
+import { AJUDANTES, fugirDaInvasao } from "./ajudantes.ts";
+import { BALANCE } from "./balance.ts";
+import { comHerois, nivelDoHeroi, premioDaLuta, preparoDaLuta, type Preparo } from "./base.ts";
+import { declararGuerra, hash, juntar, mandarParaCasa, somar, temBicho, voltarSocios, type GameWithWorld } from "./diplomacy.ts";
+import { SPECIES_IDS, type AjudanteId, type Resources, type SpeciesId } from "./game.ts";
 import {
   avancarLuta, casaDoJogador, casaEm, criarLuta, distancia, problemaDaArrumacao, TODAS_AS_CASAS,
   type GritoDado, type HeroiNoTabuleiro, type Luta, type MotivoDoFim, type OpcoesDaLuta, type Plano, type TerraDeLuta,
-} from "./tabuleiro";
-import { contarFeitos, type Novidades } from "./sonhos";
-import { tabuleiroDaTerra } from "./terras";
+} from "./tabuleiro.ts";
+import { contarFeitos, type Novidades } from "./sonhos.ts";
+import { tabuleiroDaTerra } from "./terras.ts";
 import {
   addNews, canReach, changeOpinion, getAi, getTerritory, JOGADOR, pactBetween,
   type Marcha, type Personalidade, type PlayerId, type Territorio, type WorldState,
-} from "./world";
-import type { Tropa } from "./tropa";
-import { diaDaIlha } from "./turno";
+} from "./world.ts";
+import type { Tropa } from "./tropa.ts";
+import { diaDaIlha } from "./turno.ts";
 
 // ───────────────────────────── Tipos ─────────────────────────────
 

@@ -20,31 +20,31 @@
  * Ordem de imports: game < balance < (ajudantes, tropa, turno) < (village, world < diplomacy < (base, terras) <
  * invasao < ai) < temporada < continente < jogada.
  */
-import { AJUDANTES, colher, comAjudantes, horaExtra, mandar, moradoresDaVila, nivelDoAjudante, trabalhando, voltarDeOndeNaoExiste, type Colheita } from "./ajudantes";
-import { answerProposal, attackStatus, comChefesDeHoje, ensureWorld, runWorldTurn } from "./ai";
-import { BALANCE } from "./balance";
-import { comHerois, escolherClasse, treinarHeroi } from "./base";
-import { irParaOContinente, MAPA_CHEGOU } from "./continente";
-import { troopStrength } from "./tropa";
+import { AJUDANTES, colher, comAjudantes, horaExtra, mandar, moradoresDaVila, nivelDoAjudante, trabalhando, voltarDeOndeNaoExiste, type Colheita } from "./ajudantes.ts";
+import { answerProposal, attackStatus, comChefesDeHoje, ensureWorld, runWorldTurn } from "./ai.ts";
+import { BALANCE } from "./balance.ts";
+import { comHerois, escolherClasse, treinarHeroi } from "./base.ts";
+import { irParaOContinente, MAPA_CHEGOU } from "./continente.ts";
+import { troopStrength } from "./tropa.ts";
 import {
   betrayAlly, copiar, declareWar, giveGift, hasWorld, leaveAlliance, proposeAlliance, proposePeace, proposeTrade,
   NOME_RECURSO, RECURSOS, type GameWithWorld, type OfertaDeTroca, type Recurso,
-} from "./diplomacy";
+} from "./diplomacy.ts";
 import {
   applyProduction, buildingCost, BUILDINGS, dueJobs, MAX_RESOURCE, PASSOS_TUTORIAL, SPECIES_IDS, validateVillageName, villageNameError,
   type AjudanteId, type Atributo, type ClasseId, type GameState, type LugarDeTrabalho, type PassoTutorial, type Resources, type SpeciesId,
-} from "./game";
+} from "./game.ts";
 import {
   acharMarcha, aplicarLuta, lutaGuardada, prepararBatalha, problemaDoAtaque, refazerLuta,
   type BatalhaPendente, type Desfecho, type LugarDoHeroi, type OndeLutar,
-} from "./invasao";
-import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro";
-import { aTurnos, diaDaIlha, relogio, TURNO_MS } from "./turno";
-import { contarLutas, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada";
-import { cancelJob, isSpeciesId, startBuilding } from "./village";
-import { dayOrNight, getTerritory, JOGADOR, pactBetween, type Noticia, type PlayerId, type Territorio } from "./world";
+} from "./invasao.ts";
+import { PLANOS, type GritoDado, type Luta, type Plano } from "./tabuleiro.ts";
+import { aTurnos, diaDaIlha, relogio, TURNO_MS } from "./turno.ts";
+import { contarLutas, proximaTemporada, temporadaAcabou, temporadaDe } from "./temporada.ts";
+import { cancelJob, isSpeciesId, startBuilding } from "./village.ts";
+import { dayOrNight, getTerritory, JOGADOR, pactBetween, type Noticia, type PlayerId, type Territorio } from "./world.ts";
 
-export type { BatalhaPendente, Desfecho } from "./invasao";
+export type { BatalhaPendente, Desfecho } from "./invasao.ts";
 
 // ───────────────────────────── Tipos públicos ─────────────────────────────
 

@@ -6,8 +6,8 @@
  *
  * Ordem de imports: game < balance < turno < village.
  */
-import { BALANCE } from "./balance";
-import { applyProduction, getQueues, type GameState } from "./game";
+import { BALANCE } from "./balance.ts";
+import { applyProduction, getQueues, type GameState } from "./game.ts";
 
 export const TURNO_MS = BALANCE.mundo.turnoMin * 60_000;
 

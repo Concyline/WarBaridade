@@ -7,11 +7,11 @@
  *
  * Ordem de imports: game < balance < sonhos < poder < base. Os números ficam em BALANCE.poder.
  */
-import { BALANCE } from "./balance";
-import { ATRIBUTOS, BUILDING_IDS, heroisNovos, SPECIES_IDS, type GameState, type SpeciesId } from "./game";
-import { duplaDe } from "./herois";
-import { amizadeDe, sonhoDe } from "./sonhos";
-import type { WorldState } from "./world";
+import { BALANCE } from "./balance.ts";
+import { ATRIBUTOS, BUILDING_IDS, heroisNovos, SPECIES_IDS, type GameState, type SpeciesId } from "./game.ts";
+import { duplaDe } from "./herois.ts";
+import { amizadeDe, sonhoDe } from "./sonhos.ts";
+import type { WorldState } from "./world.ts";
 
 const P = BALANCE.poder;
 

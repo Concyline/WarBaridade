@@ -11,19 +11,19 @@
  * Ordem de imports: game < balance < ajudantes, herois < tabuleiro < sonhos, village, world < diplomacy < base. As ações não alteram o
  * state recebido e recebem os pedidos do cliente sem confiar neles.
  */
-import { cercaDe, comFome, pesoDaCerca } from "./ajudantes";
-import { BALANCE } from "./balance";
-import { fightsAshamed, type GameWithWorld } from "./diplomacy";
+import { cercaDe, comFome, pesoDaCerca } from "./ajudantes.ts";
+import { BALANCE } from "./balance.ts";
+import { fightsAshamed, type GameWithWorld } from "./diplomacy.ts";
 import {
   ATRIBUTOS, canAfford, CLASSES_DO_HEROI, heroisNovos, MAX_TREINO, SPECIES_IDS,
   type Atributo, type ClasseId, type GameState, type Herois, type Resources, type SpeciesId, type TreinoDoHeroi,
-} from "./game";
-import { CLASSES, HEROIS } from "./herois";
-import { pesoDoPoder } from "./poder";
-import { golpeDaDupla, sonhoDe } from "./sonhos";
-import type { AjustesDaLuta, Peso, Reforco } from "./tabuleiro";
-import { addResources, isSpeciesId, missingText, type VillageResult } from "./village";
-import { alliesOf, getAi, JOGADOR, pactBetween, type Personalidade, type PlayerId, type Territorio, type WorldState } from "./world";
+} from "./game.ts";
+import { CLASSES, HEROIS } from "./herois.ts";
+import { pesoDoPoder } from "./poder.ts";
+import { golpeDaDupla, sonhoDe } from "./sonhos.ts";
+import type { AjustesDaLuta, Peso, Reforco } from "./tabuleiro.ts";
+import { addResources, isSpeciesId, missingText, type VillageResult } from "./village.ts";
+import { alliesOf, getAi, JOGADOR, pactBetween, type Personalidade, type PlayerId, type Territorio, type WorldState } from "./world.ts";
 
 const B = BALANCE.base;
 

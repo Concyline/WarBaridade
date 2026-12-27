@@ -2,7 +2,7 @@
  * Falas dos chefes de IA. Só texto: nenhuma regra mora aqui.
  * Curtas, engraçadas e sem ofensa (público 10+). Cada recusa deixa claro o motivo.
  */
-import type { Personalidade } from "./world";
+import type { Personalidade } from "./world.ts";
 
 export type Momento =
   // Iniciativa da IA

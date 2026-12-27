@@ -4,10 +4,10 @@
  * Só consulta, nunca altera. A tela usa a mesma leitura, então o que ela avisa é o que os chefes veem.
  * Ordem de imports: diplomacy < leitura < ai.
  */
-import { rendaDoTurno } from "./ajudantes";
-import { BALANCE } from "./balance";
-import { fullStrength, hash, type GameWithWorld } from "./diplomacy";
-import { getAi, isBetrayed, JOGADOR, pactBetween, relation, territoriesOf, type PlayerId, type WorldState } from "./world";
+import { rendaDoTurno } from "./ajudantes.ts";
+import { BALANCE } from "./balance.ts";
+import { fullStrength, hash, type GameWithWorld } from "./diplomacy.ts";
+import { getAi, isBetrayed, JOGADOR, pactBetween, relation, territoriesOf, type PlayerId, type WorldState } from "./world.ts";
 
 const R = BALANCE.ia.reage;
 

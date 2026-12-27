@@ -1,6 +1,6 @@
-import { comHerois } from "./base";
-import { ATRIBUTOS, SPECIES_IDS, type GameState } from "./game";
-import { JOGADOR, territoriesOf } from "./world";
+import { comHerois } from "./base.ts";
+import { ATRIBUTOS, SPECIES_IDS, type GameState } from "./game.ts";
+import { JOGADOR, territoriesOf } from "./world.ts";
 
 /** Pontos de uma vila, por partes: o total é a soma dos pesos abaixo. */
 export interface Pontuacao {

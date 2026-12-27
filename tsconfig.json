@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["bun-types", "vite/client"]
   },
-  "include": ["src", "api", "scripts", "vite.config.ts"]
+  "include": ["src", "server", "api", "scripts", "vite.config.ts"]
 }

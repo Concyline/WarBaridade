@@ -7,9 +7,9 @@
  * No save a tropa dos rivais segue contada por espécie (`Tropa`), como sempre. Aqui se diz que servo cada espécie vira.
  * As fichas ficam em BALANCE.tabuleiro.viloes e as regras de cada um, em tabuleiro.ts.
  */
-import { SPECIES_IDS, type SpeciesId } from "./game";
-import type { Tropa } from "./tropa";
-import { getAi, getTerritory, JOGADOR, type PlayerId, type Territorio, type WorldState } from "./world";
+import { SPECIES_IDS, type SpeciesId } from "./game.ts";
+import type { Tropa } from "./tropa.ts";
+import { getAi, getTerritory, JOGADOR, type PlayerId, type Territorio, type WorldState } from "./world.ts";
 
 export const VILAO_IDS = ["ganso", "tatu", "urubu", "tamandua"] as const;
 export type VilaoId = (typeof VILAO_IDS)[number];

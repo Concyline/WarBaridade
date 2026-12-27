@@ -6,7 +6,7 @@
  * A luta conta rodadas e casas; a vila e o mapa contam turnos. A produção é por minuto da ilha, como `calculateRates` em
  * game.ts, e um turno tem `mundo.turnoMin` desses minutos.
  */
-import { SPECIES, type BuildingId, type Resources, type SpeciesId } from "./game";
+import { SPECIES, type BuildingId, type Resources, type SpeciesId } from "./game.ts";
 
 export interface EspecieBalance {
   /** Peso nas brigas entre chefes e na guarda das terras. Na luta do bando valem as `fichas` do tabuleiro. */

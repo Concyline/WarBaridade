@@ -9,10 +9,10 @@
  *
  * As regras ficam em tabuleiro.ts, as chances em BALANCE.tabuleiro.habilidades, e a imagem em ui/ImagemDaHabilidade.tsx.
  */
-import { BALANCE } from "./balance";
-import type { SpeciesId } from "./game";
-import { HEROIS } from "./herois";
-import { eVilao, SERVOS, VILOES, type CorpoId, type VilaoId } from "./viloes";
+import { BALANCE } from "./balance.ts";
+import type { SpeciesId } from "./game.ts";
+import { HEROIS } from "./herois.ts";
+import { eVilao, SERVOS, VILOES, type CorpoId, type VilaoId } from "./viloes.ts";
 
 const H = BALANCE.tabuleiro.habilidades;
 

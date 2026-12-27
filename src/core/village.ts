@@ -10,14 +10,14 @@
  *
  * Ordem de imports: game < balance < (tropa, turno) < village.
  */
-import { BALANCE } from "./balance";
-import { troopSlots } from "./tropa";
+import { BALANCE } from "./balance.ts";
+import { troopSlots } from "./tropa.ts";
 import {
   BUILDING_IDS, buildingCost, BUILDINGS, canAfford, getQueues, MAX_BUILDING_LEVEL,
   MAX_RESOURCE, MAX_TROOP_COUNT, SPECIES, SPECIES_IDS,
   type BuildingId, type BuildJob, type GameState, type Resources, type SpeciesId, type TrainJob,
-} from "./game";
-import { relogio, TURNO_MS } from "./turno";
+} from "./game.ts";
+import { relogio, TURNO_MS } from "./turno.ts";
 
 export interface VillageResult {
   state: GameState;
