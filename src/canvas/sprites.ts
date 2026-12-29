@@ -50,25 +50,28 @@ export function tamanhoDaFolha(id: Figura): { w: number; h: number } {
 }
 
 const imagens = new Map<Figura, HTMLImageElement>();
-let carga: Promise<void> | null = null;
+const cargas = new Map<Figura, Promise<void>>();
 
 /**
- * Baixa as folhas uma vez só. As cenas chamam sozinhas; chame antes para adiantar.
- * Se uma falhar, o bicho aparece como uma bolinha com a inicial, e o jogo continua.
+ * Baixa as folhas uma vez só, bicho por bicho: quem já baixou ou está baixando não baixa de novo,
+ * e pedir um subconjunto não impede pedir o resto depois. Sem argumento, baixa todos, como antes;
+ * passando os ids, só aqueles — a cena pede só quem desenha. Se uma falhar, o bicho aparece como
+ * uma bolinha com a inicial, e o próximo pedido tenta de novo.
  */
-export function carregarSprites(): Promise<void> {
-  carga ??= Promise.all((Object.keys(SPRITES) as Figura[]).map(async (id) => {
+export function carregarSprites(quem?: Iterable<Figura>): Promise<void> {
+  const ids = quem ? [...new Set(quem)] : (Object.keys(SPRITES) as Figura[]);
+  return Promise.all(ids.map((id) => {
+    const antes = cargas.get(id);
+    if (antes) return antes;
     const im = new Image();
     im.src = SPRITES[id].url;
-    try {
-      await im.decode();
-      imagens.set(id, im);
-    } catch {
+    const carga = im.decode().then(() => void imagens.set(id, im), () => {
       console.warn(`Sprite não carregou: ${id} (${SPRITES[id].url})`);
-      carga = null; // a próxima cena tenta de novo
-    }
+      cargas.delete(id); // o próximo pedido tenta de novo
+    });
+    cargas.set(id, carga);
+    return carga;
   })).then(() => undefined);
-  return carga;
 }
 
 // ── Cópias já reduzidas: desenhar 80 bichos reduzindo a arte grande a cada quadro pesa e serrilha ──

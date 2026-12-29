@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { audio } from "../audio/audio";
 import type { EfeitoId } from "../audio/sons";
 import { carregarMovimentos, corpoDe, criarCenaTabuleiro, type CenaTabuleiro } from "../canvas";
@@ -69,7 +69,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
   const [rapida, setRapida] = useState(false);
   const [licao, setLicao] = useState(false);
   const [aberto, setAberto] = useState<SpeciesId | null>(null);
-  const [, redesenhar] = useState(0);
+  const [tick, redesenhar] = useState(0);
   /** A luta já está um lance à frente: as barras seguem o que a cena mostrou. */
   const [vidas, setVidas] = useState<Record<string, number>>(() => Object.fromEntries(luta.pecas.map((p) => [p.id, p.vida])));
   const [vez, setVez] = useState<string | null>(null);
@@ -120,8 +120,9 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
           vidaNaCena.set(e.alvo, e.vida);
           subir(2);
           const dePe = (time: Time) => luta.pecas.filter((p) => p.time === time && (vidaNaCena.get(p.id) ?? 0) > 0);
-          if (dePe("jogador").some((p) => vidaNaCena.get(p.id)! < p.vidaMax / 2)) subir(3);
-          if (dePe("jogador").length <= 1 || dePe("inimigo").length <= 1) subir(4);
+          const dePeJogador = dePe("jogador");
+          if (dePeJogador.some((p) => vidaNaCena.get(p.id)! < p.vidaMax / 2)) subir(3);
+          if (dePeJogador.length <= 1 || dePe("inimigo").length <= 1) subir(4);
         }
         if (e.tipo === "fim") audio.fimDeLuta(e.fim.venceu ? "vitoria" : "derrota");
         if (e.tipo === "golpe") setVidas((v) => ({ ...v, [e.alvo]: e.vida }));
@@ -177,24 +178,45 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
     redesenhar((n) => n + 1);
   }
 
-  const time = luta.pecas.filter((p) => p.time === "jogador");
+  // A luta muda por dentro (proximoLance e gritar mexem no mesmo objeto, cuja referência não muda):
+  // quem sinaliza a mudança é o tick, que sobe a cada lance — depois do lance — e a cada grito,
+  // mais vidas/vez nos valores que a cena contou. Sem isto, abrir um herói ou pausar refazia tudo.
+  const time = useMemo(() => luta.pecas.filter((p) => p.time === "jogador"), [luta, tick]);
   const vidaDe = (p: Peca) => vidas[p.id] ?? p.vida;
-  const parte = (qual: Time) => {
-    const lista = luta.pecas.filter((p) => p.time === qual);
-    return lista.reduce((s, p) => s + vidaDe(p), 0) / Math.max(1, lista.reduce((s, p) => s + p.vidaMax, 0));
-  };
-  const dePe = (qual: Time) => luta.pecas.filter((p) => p.time === qual && vidaDe(p) > 0).length;
-  const escolhido = aberto && time.find((p) => p.especie === aberto && vidaDe(p) > 0);
-  const agindo = luta.pecas.find((p) => p.id === vez);
-  const faltam = luta.fila.flatMap((id) => pecaDe(luta, id) ?? []).filter((p) => p.vida > 0 && p !== agindo);
-  const depois = ordemDaRodada(luta).filter((p) => p !== agindo && !faltam.includes(p));
+  const placar = useMemo(() => {
+    const parte = (qual: Time) => {
+      const lista = luta.pecas.filter((p) => p.time === qual);
+      return lista.reduce((s, p) => s + (vidas[p.id] ?? p.vida), 0) / Math.max(1, lista.reduce((s, p) => s + p.vidaMax, 0));
+    };
+    const dePe = (qual: Time) => luta.pecas.filter((p) => p.time === qual && (vidas[p.id] ?? p.vida) > 0).length;
+    return {
+      jogador: { parte: parte("jogador"), dePe: dePe("jogador") },
+      inimigo: { parte: parte("inimigo"), dePe: dePe("inimigo") },
+    };
+  }, [luta, vidas, tick]);
+  const escolhido = useMemo(
+    () => aberto && time.find((p) => p.especie === aberto && (vidas[p.id] ?? p.vida) > 0),
+    [aberto, time, vidas],
+  );
+  const ordem = useMemo(() => {
+    const agindo = luta.pecas.find((p) => p.id === vez);
+    const faltam = luta.fila.flatMap((id) => pecaDe(luta, id) ?? []).filter((p) => p.vida > 0 && p !== agindo);
+    const depois = ordemDaRodada(luta).filter((p) => p !== agindo && !faltam.includes(p));
+    return { agindo, faltam, depois };
+  }, [luta, vez, tick]);
+  const { agindo, faltam, depois } = ordem;
+  const problemas = useMemo(() => {
+    const mapa = new Map<string, string | null>();
+    for (const p of time) mapa.set(p.id, problemaDoGrito(luta, { tipo: "poder", heroi: p.especie }));
+    return mapa;
+  }, [luta, time, tick]);
 
   return (
     <section className="wb-luta" aria-label={`Batalha em ${lugar}`}>
       <div className="wb-placar">
-        <div className="wb-vida"><span>Seu bando ({dePe("jogador")})</span><div><i style={{ width: `${parte("jogador") * 100}%` }} /></div></div>
+        <div className="wb-vida"><span>Seu bando ({placar.jogador.dePe})</span><div><i style={{ width: `${placar.jogador.parte * 100}%` }} /></div></div>
         <p>{lugar}<small>Rodada {Math.max(1, luta.rodada)} de {RODADAS}</small></p>
-        <div className="wb-vida rival"><span>Eles ({dePe("inimigo")})</span><div><i style={{ width: `${parte("inimigo") * 100}%` }} /></div></div>
+        <div className="wb-vida rival"><span>Eles ({placar.inimigo.dePe})</span><div><i style={{ width: `${placar.inimigo.parte * 100}%` }} /></div></div>
       </div>
       <div className="wb-moldura">
         <div className="wb-rola" ref={caixa}>
@@ -238,7 +260,7 @@ export function LutaNoTabuleiro({ luta, lugar, terreno, ensinar, onMarcar, onEnd
         {time.map((p) => {
           const { nome, poder } = HEROIS[p.especie];
           const g: Grito = { tipo: "poder", heroi: p.especie };
-          const problema = problemaDoGrito(luta, g);
+          const problema = problemas.get(p.id) ?? null;
           const vida = vidaDe(p);
           return (
             <div key={p.id} className={`wb-lutador${vida > 0 ? "" : " fora"}${aberto === p.especie ? " aberto" : ""}`}>

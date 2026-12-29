@@ -31,10 +31,14 @@ const noChao = (casa: number): Ponto => ({
   y: TOPO + linhaDe(casa) * RAIO * 1.5 * ACHATA,
 });
 
-/** Meio da casa, já em cima do morro quando é morro. */
+/** Centro de cada casa, calculado uma vez só: `centroDaCasa` roda a cada quadro (caminho, setas, enfeites). */
+const CENTROS: readonly Ponto[] = TODAS_AS_CASAS.map((casa) => noChao(casa));
+const CENTROS_NO_MORRO: readonly Ponto[] = CENTROS.map((p) => ({ x: p.x, y: p.y - MORRO }));
+
+/** Meio da casa, já em cima do morro quando é morro. Devolve o ponto guardado: quem chama só lê x/y, nunca muda o ponto. */
 export function centroDaCasa(terra: Pick<TerraDeLuta, "morro">, casa: number): Ponto {
-  const p = noChao(casa);
-  return terra.morro.includes(casa) ? { x: p.x, y: p.y - MORRO } : p;
+  const base = CENTROS[casa] ?? noChao(casa);
+  return terra.morro.includes(casa) ? (CENTROS_NO_MORRO[casa] ?? { x: base.x, y: base.y - MORRO }) : base;
 }
 
 /** Casa embaixo de um ponto do cenário, ou null fora do campo. */
@@ -52,12 +56,15 @@ export function casaNoPonto(p: Ponto, terra: Pick<TerraDeLuta, "morro"> = { morr
   return melhor;
 }
 
+/** Seno/cosseno dos 6 vértices, uma vez só: o hexágono é pintado a cada quadro nas casas destacadas. */
+const VERTICES_DO_HEXAGONO: readonly (readonly [number, number])[] = Array.from({ length: 6 }, (_, i) => {
+  const a = (Math.PI / 3) * i + Math.PI / 6;
+  return [Math.cos(a), Math.sin(a)] as const;
+});
+
 export function hexagono(g: G, x: number, y: number, raio = RAIO - 2): void {
   g.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i + Math.PI / 6;
-    g.lineTo(x + Math.cos(a) * raio, y + Math.sin(a) * raio * ACHATA);
-  }
+  for (const [cosseno, seno] of VERTICES_DO_HEXAGONO) g.lineTo(x + cosseno * raio, y + seno * raio * ACHATA);
   g.closePath();
 }
 
@@ -179,9 +186,43 @@ function colmeia(g: G, x: number, y: number, s: number): void {
   g.fill();
 }
 
+/**
+ * Sombra de tamanho/alfa fixos (peão, pote, paliçada, bandeira): igual à de `sombra` de pintura.ts,
+ * mas o gradiente radial é criado uma vez por contexto em vez de a cada quadro.
+ * O gradiente vale no espaço de quem pinta, então reusar o objeto sob outra translação dá o mesmo desenho.
+ */
+const sombrasFixas = new WeakMap<G, Array<{ rx: number; alfa: number; gradiente: CanvasGradient }>>();
+function sombraFixa(g: G, x: number, y: number, rx: number, ry: number, alfa: number): void {
+  let lista = sombrasFixas.get(g);
+  if (!lista) sombrasFixas.set(g, (lista = []));
+  let entrada: (typeof lista)[number] | undefined;
+  for (const s of lista) if (s.rx === rx && s.alfa === alfa) { entrada = s; break; }
+  if (!entrada) {
+    const d = g.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
+    d.addColorStop(0, `rgba(35,20,30,${alfa})`);
+    d.addColorStop(0.65, `rgba(35,20,30,${alfa * 0.75})`);
+    d.addColorStop(1, "rgba(35,20,30,0)");
+    entrada = { rx, alfa, gradiente: d };
+    lista.push(entrada);
+  }
+  g.save();
+  g.translate(x + rx * 0.16, y);
+  g.scale(1, ry / rx);
+  g.fillStyle = entrada.gradiente;
+  g.beginPath();
+  g.arc(0, 0, rx, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** Gradiente de cada mourão da paliçada, pela posição dele: as pedras do forte não mudam de lugar. */
+const gradientesDaPalicada = new WeakMap<G, Map<number, CanvasGradient>>();
+
 /** Trecho de paliçada: o muro do forte. */
 export function palicada(g: G, x: number, y: number): void {
-  sombra(g, x, y + 20, 50, 13, 0.4);
+  sombraFixa(g, x, y + 20, 50, 13, 0.4);
+  let porPx = gradientesDaPalicada.get(g);
+  if (!porPx) gradientesDaPalicada.set(g, (porPx = new Map()));
   for (let i = 0; i < 5; i++) {
     const px = x - 40 + i * 20;
     const alto = 74 + (i % 2) * 8;
@@ -193,9 +234,13 @@ export function palicada(g: G, x: number, y: number): void {
     g.lineTo(px + 10, pe - alto + 13);
     g.lineTo(px + 10, pe);
     g.closePath();
-    const cor = g.createLinearGradient(px - 10, 0, px + 10, 0);
-    cor.addColorStop(0, "#c08a4c");
-    cor.addColorStop(1, "#7d5029");
+    let cor = porPx.get(px);
+    if (!cor) {
+      cor = g.createLinearGradient(px - 10, 0, px + 10, 0);
+      cor.addColorStop(0, "#c08a4c");
+      cor.addColorStop(1, "#7d5029");
+      porPx.set(px, cor);
+    }
     g.fillStyle = cor;
     g.fill();
     g.strokeStyle = "#2a180d";
@@ -246,7 +291,8 @@ function longe(g: G, terreno: Terreno, clima: Clima, semente: number): void {
   ], c);
 }
 
-interface Enfeite { y: number; pintar(): void }
+/** `x` só nos enfeites do campo de luta, para a cena pular o que está fora da parte visível. */
+interface Enfeite { y: number; x?: number; pintar(): void }
 
 function enfeitesDaBeira(g: G, terreno: Terreno, c: Tintas, semente: number): Enfeite[] {
   const r = sorteio(40 + semente);
@@ -486,6 +532,7 @@ export function enfeitesDoCampo(g: G, terra: TerraDeLuta, terreno: Terreno, mel:
       const muro = terreno === "forte";
       return {
         y: y + 4,
+        x,
         pintar() {
           if (muro) return palicada(g, x, y);
           rocha(g, x - 10, y + 6, 3.4, c, casa);
@@ -499,6 +546,7 @@ export function enfeitesDoCampo(g: G, terra: TerraDeLuta, terreno: Terreno, mel:
       const { x, y } = em(casa);
       return {
         y: y - 12,
+        x,
         pintar() {
           pinheiro(g, x - 24, y - 20, 0.82, c, casa);
           carvalho(g, x + 12, y - 24, 0.78, c, casa);
@@ -509,13 +557,13 @@ export function enfeitesDoCampo(g: G, terra: TerraDeLuta, terreno: Terreno, mel:
     }),
     ...mel.map((casa): Enfeite => {
       const { x, y } = em(casa);
-      return { y: y + 4, pintar: () => potao(g, x, y) };
+      return { y: y + 4, x, pintar: () => potao(g, x, y) };
     }),
   ];
 }
 
 function potao(g: G, x: number, y: number): void {
-  sombra(g, x, y + 8, 18, 6);
+  sombraFixa(g, x, y + 8, 18, 6, 0.3);
   g.lineWidth = 3;
   g.strokeStyle = "#2a180d";
   g.beginPath();
@@ -531,12 +579,16 @@ function potao(g: G, x: number, y: number): void {
   g.fillRect(x - 8, y - 18, 6, 13);
 }
 
-/** Bandeira de cada lado, balançando. */
-export function bandeirasDosLados(g: G, t: number): void {
-  for (const [x, y, cor, d] of [[20, 452, "#3f86df", 1], [W - 20, 356, "#d94a35", -1]] as const) {
-    sombra(g, x, y, 14, 5);
+const LADOS_DA_BANDEIRA = [[20, 452, "#3f86df", 1], [W - 20, 356, "#d94a35", -1]] as const;
+const TINTAS_DO_MASTRO = [["#2a180d", 7], ["#a8703a", 3.5]] as const;
+
+/** Bandeira de cada lado, balançando. Com a vista recortada, pula a bandeira que está fora dela. */
+export function bandeirasDosLados(g: G, t: number, visX0 = 0, visX1 = W): void {
+  for (const [x, y, cor, d] of LADOS_DA_BANDEIRA) {
+    if (x < visX0 - 60 || x > visX1 + 60) continue;
+    sombraFixa(g, x, y, 14, 5, 0.3);
     g.lineCap = "round";
-    for (const [tinta, l] of [["#2a180d", 7], ["#a8703a", 3.5]] as const) {
+    for (const [tinta, l] of TINTAS_DO_MASTRO) {
       g.strokeStyle = tinta;
       g.lineWidth = l;
       g.beginPath();
@@ -544,11 +596,10 @@ export function bandeirasDosLados(g: G, t: number): void {
       g.lineTo(x, y - 84);
       g.stroke();
     }
-    const onda = (i: number) => Math.sin(t / 210 - i * 0.7) * i * 0.7;
     g.beginPath();
     g.moveTo(x, y - 84);
-    for (let i = 1; i <= 8; i++) g.lineTo(x + d * i * 5.5, y - 84 + onda(i));
-    for (let i = 8; i >= 0; i--) g.lineTo(x + d * i * 5.5 - (i === 8 ? d * 9 : 0), y - 56 + onda(i));
+    for (let i = 1; i <= 8; i++) g.lineTo(x + d * i * 5.5, y - 84 + Math.sin(t / 210 - i * 0.7) * i * 0.7);
+    for (let i = 8; i >= 0; i--) g.lineTo(x + d * i * 5.5 - (i === 8 ? d * 9 : 0), y - 56 + Math.sin(t / 210 - i * 0.7) * i * 0.7);
     g.closePath();
     g.fillStyle = cor;
     g.fill();
@@ -558,28 +609,38 @@ export function bandeirasDosLados(g: G, t: number): void {
   }
 }
 
-/** Sombra de nuvem e poeira de luz passeando por cima de tudo. */
-export function arDoCampo(g: G, terreno: Terreno, t: number): void {
+/** Onde cada poeira começa e com que velocidade anda: o resto é o relógio do quadro. */
+const POEIRA_DO_AR = Array.from({ length: 30 }, (_, i) => ({ x: i * 137, y: (i * 71) % (H - 170), v: 60 + (i % 5) * 14 }));
+
+/** Sombra de nuvem e poeira de luz passeando por cima de tudo. Com a vista recortada, pula o que está fora dela. */
+export function arDoCampo(g: G, terreno: Terreno, t: number, visX0 = 0, visX1 = W): void {
   g.save();
+  let nuvem: CanvasGradient | null = null;
   for (let i = 0; i < 2; i++) {
     const x = ((t / 45 + i * 700) % 1_900) - 270;
-    const s = g.createRadialGradient(0, 0, 10, 0, 0, 150);
-    s.addColorStop(0, "#10203426");
-    s.addColorStop(1, "#10203400");
+    if (x < visX0 - 260 || x > visX1 + 260) continue;
+    if (!nuvem) {
+      nuvem = g.createRadialGradient(0, 0, 10, 0, 0, 150);
+      nuvem.addColorStop(0, "#10203426");
+      nuvem.addColorStop(1, "#10203400");
+    }
     g.save();
     g.translate(x, 250 + i * 170);
     g.scale(1.5, 0.5);
-    g.fillStyle = s;
+    g.fillStyle = nuvem;
     g.fillRect(-150, -150, 300, 300);
     g.restore();
   }
   g.fillStyle = CLIMAS[terreno].po;
+  const raioDaPoeira = terreno === "forte" ? 4 : 2.2;
   for (let i = 0; i < 30; i++) {
-    const x = (i * 137 + t / (60 + (i % 5) * 14)) % W;
-    const y = 110 + ((i * 71) % (H - 170)) + Math.sin(t / 900 + i) * 14;
+    const p = POEIRA_DO_AR[i]!;
+    const x = (p.x + t / p.v) % W;
+    if (x < visX0 - 8 || x > visX1 + 8) continue;
+    const y = 110 + p.y + Math.sin(t / 900 + i) * 14;
     g.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(t / 700 + i * 2));
     g.beginPath();
-    g.ellipse(x, y, terreno === "forte" ? 4 : 2.2, 2.2, t / 600 + i, 0, Math.PI * 2);
+    g.ellipse(x, y, raioDaPoeira, 2.2, t / 600 + i, 0, Math.PI * 2);
     g.fill();
   }
   g.restore();
@@ -587,7 +648,7 @@ export function arDoCampo(g: G, terreno: Terreno, t: number): void {
 
 /** Peão embaixo do pé: a cor diz de que lado ele está, e o anel dourado, quem é o capitão. */
 export function peao(g: G, x: number, y: number, nosso: boolean, capitao: boolean, vez: number | null): void {
-  sombra(g, x + 6, y + 14, 56, 21, 0.5);
+  sombraFixa(g, x + 6, y + 14, 56, 21, 0.5);
   g.lineWidth = 3;
   g.strokeStyle = "#2a180d";
   g.beginPath();

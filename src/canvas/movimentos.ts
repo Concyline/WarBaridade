@@ -39,7 +39,7 @@ const telaPequena = () => Math.min(innerWidth, 1_240) * Math.min(2, devicePixelR
 export function carregarMovimentos(quem: Iterable<Lutador>): Promise<void> {
   const leve = telaPequena();
   return Promise.all([...new Set(quem)].map((id) => {
-    if (ePintado(id)) return carregarSprites();
+    if (ePintado(id)) return carregarSprites([id]);
     const antes = cargas.get(id);
     if (antes) return antes;
     const im = new Image();
