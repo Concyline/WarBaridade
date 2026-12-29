@@ -145,6 +145,10 @@
 .wb-obra progress::-webkit-progress-bar { background: #5a3519; }
 .wb-obra progress::-webkit-progress-value { background: linear-gradient(#ffd25e, #e8971c); }
 .wb-obra progress::-moz-progress-bar { background: #f2b632; }
+.wb-resumo progress { appearance: none; width: 100%; height: 14px; border: 2px solid var(--traco); border-radius: 7px; overflow: hidden; background: #5a3519; }
+.wb-resumo progress::-webkit-progress-bar { background: #5a3519; }
+.wb-resumo progress::-webkit-progress-value { background: linear-gradient(#ffd25e, #e8971c); }
+.wb-resumo progress::-moz-progress-bar { background: #f2b632; }
 .wb-janela-pe .wb-motivo + .wb-btn { margin-top: 8px; }
 
 .wb-heroi { display: grid; grid-template-columns: 1fr 1.12fr; gap: 4px 26px; }

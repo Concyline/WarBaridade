@@ -137,6 +137,39 @@ interface Boneco {
 
 interface Texto { texto: string; x: number; y: number; desde: number; cor: string; tamanho: number }
 
+/** Quem se pinta por cima de todo mundo ao fim da fila: placa de vida ou, se caiu, o galo/carrossel/nuvem do tombo. */
+interface PorCima {
+  b: Boneco;
+  x: number;
+  y: number;
+  eTombo: boolean;
+  cx: number;
+  cy: number;
+  giro: number;
+  alfa: number;
+  t: number;
+}
+
+/** Ordem da fila de profundidade, reutilizada nos dois lados da mistura (sem closure nova por quadro). */
+const porY = (a: { y: number }, b: { y: number }): number => a.y - b.y;
+/** Pontos da coroa do capitão e os traços repetidos de seta/flecha/língua/terra: os mesmos a cada quadro. */
+const COROA = [[-15, 8], [-17, -9], [-7, -1], [0, -13], [7, -1], [17, -9], [15, 8]] as const;
+const TRACOS_DA_SETA = [[VISUAL.tinta, 11], ["#ff6a52", 6]] as const;
+const TRACOS_DA_FLECHA = [[VISUAL.tinta, 8], ["#e9d3a4", 4]] as const;
+const TRACOS_DA_LINGUA = [[VISUAL.tinta, 11], ["#e87f8c", 7]] as const;
+const TRACOS_DA_TERRA = [["#7a5230", 1], ["#9a6b40", 0.66]] as const;
+const PONTOS_DA_PEDRA = [[-10, -4], [-4, -11], [6, -9], [11, 1], [5, 10], [-7, 8]] as const;
+/**
+ * Opções de pintura reutilizadas quadro a quadro: `desenharMovimento`/`desenharFolha` leem tudo na
+ * mesma chamada e não guardam a referência, então o mesmo objeto pode ser preenchido de novo.
+ */
+const OPC_DO_HEROI: { virado?: boolean; alfa?: number; clarao?: number; densidade?: number; giro?: number } = {};
+const OPC_DA_FOLHA: { virado?: boolean; clarao?: number; giro?: number } = {};
+/** Fora da parte que a rolagem mostra, não pinta: folga para o corpo, o peão, a placa e o avanço do golpe. */
+const MARGEM_BONECO = 240;
+/** Folga dos enfeites de pedra/mata/mel em volta do meio da casa (árvore mais larga passa de 60). */
+const MARGEM_DO_ENFEITE = 140;
+
 /** Herói desenhado com os movimentos novos ou, enquanto eles não chegam, com o sprite comum. */
 const RESERVA: Partial<Record<Movendo, QuadroId>> = {
   andar: "correndo", chega: "correndo", bater: "golpe", poder: "poder", guarda: "defesa", defesa: "defesa", apanhar: "defesa", cair: "tonto", tonto: "tonto", festa: "festa",
@@ -170,7 +203,25 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   /** Pixels reais por unidade do cenário, e quanto a letra cresce em tela pequena. */
   let escala = 1;
   let letra = 1;
-  let chao: { imagem: HTMLCanvasElement; chave: string } | null = null;
+  let chao: { imagem: HTMLCanvasElement; chave: number } | null = null;
+  /** Casas do jogador na arrumação: só mudam com a terra, não precisam ser filtradas a cada quadro. */
+  let casasDoJogador: { terra: TerraDeLuta; lista: number[] } | null = null;
+  /** Enfeites de pedra/mata/mel já montados: só mudam quando a terra, o mel ou o contexto mudam. */
+  let enfeites: { terra: TerraDeLuta; mel: readonly number[]; g: CanvasRenderingContext2D; lista: ReturnType<typeof enfeitesDoCampo> } | null = null;
+  /** Parte visível do cenário (unidades), dada pela rolagem do celular; sem rolagem, o campo inteiro. */
+  let visX0 = 0;
+  let visX1 = W;
+  const naVista = (x: number, margem: number): boolean => x >= visX0 - margem && x <= visX1 + margem;
+  /** Arranjos reutilizados a cada quadro para a fila e para quem se pinta por cima. */
+  const visiveis: Boneco[] = [];
+  const porCima: PorCima[] = [];
+  let nPorCima = 0;
+  const proximoPorCima = (b: Boneco): PorCima => {
+    const s = porCima[nPorCima] ?? (porCima[nPorCima] = { b, x: 0, y: 0, eTombo: false, cx: 0, cy: 0, giro: 0, alfa: 1, t: 0 });
+    s.b = b;
+    nPorCima++;
+    return s;
+  };
   let fila: EventoDoTabuleiro[] = [];
   let livreEm = 0;
   let agenda: Array<{ em: number; fazer(): void }> = [];
@@ -180,7 +231,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   let avisar: (() => void) | null = null;
   let mexeu = -Infinity;
 
-  void carregarSprites();
+  void carregarSprites(inicial.pecas.map(corpoDe));
 
   const lugar = (casa: number) => centroDaCasa(terra, casa);
   const daqui = (ms: number, fazer: () => void) => agenda.push({ em: relogio + ms, fazer });
@@ -190,6 +241,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     terra = luta.terra;
     arrumando = novo;
     mel = [...luta.mel];
+    void carregarSprites(luta.pecas.map(corpoDe));
     void carregarMovimentos(luta.pecas.map(corpoDe));
     carregarHabilidades(luta.pecas.map(corpoDe));
     bonecos = new Map(luta.pecas.map((p) => [p.id, novoBoneco(p, bonecos.get(p.id)?.desde)]));
@@ -449,9 +501,18 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
 
   function passarTempo(dt: number): void {
     relogio += dt * vel;
-    const prontos = agenda.filter((a) => a.em <= relogio);
-    if (prontos.length) {
-      agenda = agenda.filter((a) => a.em > relogio);
+    // Sem nada pronto (o comum), nem toca na agenda; com algo pronto, separa no lugar e só então roda.
+    let haPronto = false;
+    for (const a of agenda) if (a.em <= relogio) { haPronto = true; break; }
+    if (haPronto) {
+      let ficam = 0;
+      const prontos: typeof agenda = [];
+      for (let r = 0; r < agenda.length; r++) {
+        const a = agenda[r]!;
+        if (a.em <= relogio) prontos.push(a);
+        else agenda[ficam++] = a;
+      }
+      agenda.length = ficam;
       for (const a of prontos) a.fazer();
     }
     if (relogio < livreEm) return;
@@ -466,7 +527,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
 
   // ── Bichos ──
 
-  function pintarBoneco(q: Tique, b: Boneco, porCima: Array<() => void>): void {
+  function pintarBoneco(q: Tique, b: Boneco): void {
     const g = q.ctx;
     const id = corpoDe(b.peca);
     const nosso = b.peca.time === "jogador";
@@ -489,8 +550,9 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       if (b.vai === "rolando") giro = k * Math.PI * 2 * Math.max(1, Math.round(b.caminho.length / 2));
       if (b.vai === "cavando") { // desce onde estava, some e brota do outro lado
         fundo = k < 0.35 ? k / 0.35 : k > 0.65 ? (1 - k) / 0.35 : 1;
-        [x, y] = k < 0.5 ? [b.de.x, b.de.y] : [depois.x, depois.y];
-        [b.x, b.y] = [x, y];
+        if (k < 0.5) { x = b.de.x; y = b.de.y; } else { x = depois.x; y = depois.y; }
+        b.x = x;
+        b.y = y;
       }
       if (Math.abs(depois.x - antes.x) > 4 && b.faz === "andar") b.virado = depois.x < antes.x;
       if (k >= 1) {
@@ -501,12 +563,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       }
     }
 
-    if (b.caiu !== null) return pintarTombo(q, b, porCima);
+    if (b.caiu !== null) return pintarTombo(q, b);
 
     if (b.folha && relogio - b.folha.desde >= DURA_A_FOLHA) b.folha = null;
     let faz = b.faz;
     let t = relogio - b.desde;
-    if (!["parado", "andar", "festa", "tonto", "defesa"].includes(faz) && passou > duraMovimento(id, faz)) {
+    if (faz !== "parado" && faz !== "andar" && faz !== "festa" && faz !== "tonto" && faz !== "defesa" && passou > duraMovimento(id, faz)) {
       if (faz === "guarda") comecarMovimento(b, "defesa");
       else descansar(b);
       faz = b.faz;
@@ -534,6 +596,10 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       if (beira < 80) [faz, quadro] = ["chega", quadroEm(id, "chega", Math.max(0, beira))];
     }
 
+    // Daqui em diante é só desenho: fora da parte visível, pula peão, corpo, casulo e placa.
+    // O estado (caminho, folha vencida, virado, descansar) já foi resolvido acima neste quadro.
+    if (!naVista(x, MARGEM_BONECO)) return;
+
     peao(g, b.x, b.y, nosso, b.peca.capitao, vez === b.peca.id && !arrumando ? relogio : null);
     if (fundo > 0) {
       g.save();
@@ -542,8 +608,16 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.clip();
       // A toupeira mergulha de cabeça e sai pulando do outro lado.
       const mergulha = (relogio - b.partiu) / b.viagem < 0.5;
-      if (!desenharFolha(g, "truque-toupeira", mergulha ? 2 : 3, x, y + 4 + fundo * altura * 1.1, altura, { virado: b.virado })) {
-        pintarHeroi(g, id, "parado", 0, x, y + 4 + fundo * altura * 1.1, altura, { virado: b.virado, densidade: escala });
+      OPC_DA_FOLHA.virado = b.virado;
+      OPC_DA_FOLHA.clarao = 0;
+      OPC_DA_FOLHA.giro = 0;
+      if (!desenharFolha(g, "truque-toupeira", mergulha ? 2 : 3, x, y + 4 + fundo * altura * 1.1, altura, OPC_DA_FOLHA)) {
+        OPC_DO_HEROI.virado = b.virado;
+        OPC_DO_HEROI.alfa = 1;
+        OPC_DO_HEROI.clarao = 0;
+        OPC_DO_HEROI.densidade = escala;
+        OPC_DO_HEROI.giro = 0;
+        pintarHeroi(g, id, "parado", 0, x, y + 4 + fundo * altura * 1.1, altura, OPC_DO_HEROI);
       }
       g.restore();
       monteDeTerra(g, x, y + 4, altura * 0.42, q.calmo ? 0 : relogio);
@@ -552,8 +626,17 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     // Rolando, ela é a bola de casco da folha. Soltando habilidade, vale a folha dela. No resto, o movimento comum.
     const folha = b.vai === "rolando" ? "poder-tatu" : b.folha?.id;
     const naFolha = b.vai === "rolando" || q.calmo || !b.folha ? FOLHA.contato : quadroDaFolha(relogio - b.folha.desde);
-    if (!folha || !desenharFolha(g, folha, naFolha, x, y + 4 - pulo, altura, { virado: b.virado, clarao, giro })) {
-      pintarHeroi(g, id, faz, quadro, x, y + 4 - pulo, altura, { virado: b.virado, clarao, densidade: escala, giro });
+    OPC_DA_FOLHA.virado = b.virado;
+    OPC_DA_FOLHA.clarao = clarao;
+    OPC_DA_FOLHA.giro = giro;
+    const pintouNaFolha = folha ? desenharFolha(g, folha, naFolha, x, y + 4 - pulo, altura, OPC_DA_FOLHA) : false;
+    if (!pintouNaFolha) {
+      OPC_DO_HEROI.virado = b.virado;
+      OPC_DO_HEROI.alfa = 1;
+      OPC_DO_HEROI.clarao = clarao;
+      OPC_DO_HEROI.densidade = escala;
+      OPC_DO_HEROI.giro = giro;
+      pintarHeroi(g, id, faz, quadro, x, y + 4 - pulo, altura, OPC_DO_HEROI);
     }
     if (b.casulo) {
       g.beginPath();
@@ -566,14 +649,19 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.stroke();
       g.setLineDash([]);
     }
-    if (!acabou) porCima.push(() => pintarPlaca(g, b, x));
+    if (!acabou) {
+      const s = proximoPorCima(b);
+      s.x = x;
+      s.eTombo = false;
+    }
   }
 
   /** Barra de vida, coroa do capitão e o que está acontecendo com ele. */
   function pintarPlaca(g: CanvasRenderingContext2D, b: Boneco, x: number): void {
+    const id = corpoDe(b.peca);
     const largo = 62 * Math.min(1.25, letra);
     const alto = 11 * letra;
-    const topo = b.y - ALTURA[corpoDe(b.peca)] - 18 - (corpoDe(b.peca) === "lobo" ? 14 : 0);
+    const topo = b.y - ALTURA[id] - 18 - (id === "lobo" ? 14 : 0);
     g.beginPath();
     g.roundRect(x - largo / 2, topo, largo, alto, 5);
     g.fillStyle = VISUAL.tinta;
@@ -589,7 +677,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.save();
       g.translate(x, topo - 12);
       g.beginPath();
-      for (const [px, py] of [[-15, 8], [-17, -9], [-7, -1], [0, -13], [7, -1], [17, -9], [15, 8]] as const) g.lineTo(px, py);
+      for (const [px, py] of COROA) g.lineTo(px, py);
       g.closePath();
       g.fillStyle = "#ffd34d";
       g.fill();
@@ -603,7 +691,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   }
 
   /** Os efeitos ficam por cima de todo mundo, para nunca sumirem no aperto. */
-  function pintarTombo(q: Tique, b: Boneco, porCima: Array<() => void>): void {
+  function pintarTombo(q: Tique, b: Boneco): void {
     const g = q.ctx;
     const id = corpoDe(b.peca);
     const { x, y } = b;
@@ -611,6 +699,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     // Quem está no chão quando a luta acaba fica para a foto.
     if (!acabou && passou >= DERROTA.fim) b.sumiu = true;
     if (b.sumiu) return;
+    if (!naVista(x, MARGEM_BONECO)) return;
     const t = acabou ? Math.min(passou, DERROTA.some - 100) : passou;
     const girando = q.calmo ? 1_400 : passou;
     const alfa = Math.max(0, 1 - Math.max(0, t - DERROTA.some) / 260);
@@ -626,18 +715,22 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       bandeirinha(g, x, y + 4, girando, b.virado, 1.1);
       g.restore();
       const cai = passou < caindo;
-      pintarHeroi(g, id, cai ? "cair" : "tonto", cai ? quadroEm(id, "cair", passou + 90) : q.calmo ? 0 : quadroEm(id, "tonto", passou - caindo), x, y + 4, ALTURA[id], {
-        virado: b.virado, alfa, densidade: escala,
-      });
+      OPC_DO_HEROI.virado = b.virado;
+      OPC_DO_HEROI.alfa = alfa;
+      OPC_DO_HEROI.clarao = 0;
+      OPC_DO_HEROI.densidade = escala;
+      OPC_DO_HEROI.giro = 0;
+      pintarHeroi(g, id, cai ? "cair" : "tonto", cai ? quadroEm(id, "cair", passou + 90) : q.calmo ? 0 : quadroEm(id, "tonto", passou - caindo), x, y + 4, ALTURA[id], OPC_DO_HEROI);
     }
-    porCima.push(() => {
-      g.save();
-      g.globalAlpha = alfa;
-      galo(g, cx, cy, girando, b.virado, 1.15);
-      carrossel(g, b.peca.especie, cx, cy, girando, true, 1.2);
-      g.restore();
-      nuvemDeSaida(g, x, y, t);
-    });
+    const s = proximoPorCima(b);
+    s.x = x;
+    s.y = y;
+    s.eTombo = true;
+    s.cx = cx;
+    s.cy = cy;
+    s.giro = girando;
+    s.alfa = alfa;
+    s.t = t;
   }
 
   // ── Por cima do campo ──
@@ -645,15 +738,17 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   function pintarSeta(g: CanvasRenderingContext2D, s: Seta, sozinha: boolean): void {
     const a = lugar(s.de);
     const b = lugar(s.para);
-    const de = { x: a.x - 8, y: a.y - 56 };
-    const ate = { x: b.x + 14, y: b.y - 62 };
-    const mx = (de.x + ate.x) / 2;
-    const my = Math.min(de.y, ate.y) - 46;
-    const giro = Math.atan2(ate.y - my, ate.x - mx);
+    const deX = a.x - 8;
+    const deY = a.y - 56;
+    const ateX = b.x + 14;
+    const ateY = b.y - 62;
+    const mx = (deX + ateX) / 2;
+    const my = Math.min(deY, ateY) - 46;
+    const giro = Math.atan2(ateY - my, ateX - mx);
     const forca = sozinha ? 1 : s.bate ? 0.85 : 0.6;
     g.save();
     g.lineCap = "round";
-    for (const [cor, l] of [[VISUAL.tinta, 11], ["#ff6a52", 6]] as const) {
+    for (const [cor, l] of TRACOS_DA_SETA) {
       const contorno = l === 11;
       g.setLineDash(contorno ? [] : [12, 11]);
       g.lineDashOffset = -relogio / 30;
@@ -661,12 +756,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       g.strokeStyle = cor;
       g.lineWidth = l;
       g.beginPath();
-      g.moveTo(de.x, de.y);
-      g.quadraticCurveTo(mx, my, ate.x - Math.cos(giro) * 26, ate.y - Math.sin(giro) * 26);
+      g.moveTo(deX, deY);
+      g.quadraticCurveTo(mx, my, ateX - Math.cos(giro) * 26, ateY - Math.sin(giro) * 26);
       g.stroke();
     }
     g.setLineDash([]);
-    g.translate(ate.x, ate.y);
+    g.translate(ateX, ateY);
     g.rotate(giro);
     g.beginPath();
     g.moveTo(0, 0);
@@ -682,7 +777,12 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
   }
 
   function pintarFlechas(g: CanvasRenderingContext2D): void {
-    flechas = flechas.filter((f) => relogio < f.desde + f.dura);
+    let ficam = 0;
+    for (let r = 0; r < flechas.length; r++) {
+      const f = flechas[r]!;
+      if (relogio < f.desde + f.dura) flechas[ficam++] = f;
+    }
+    flechas.length = ficam;
     for (const f of flechas) {
       const k = (relogio - f.desde) / f.dura;
       if (k < 0) continue;
@@ -707,7 +807,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       if (f.leva === "pedra") { // estilingue do urubu e do pombo
         g.rotate(relogio / 70);
         g.beginPath();
-        for (const [px, py] of [[-10, -4], [-4, -11], [6, -9], [11, 1], [5, 10], [-7, 8]] as const) g.lineTo(px, py);
+        for (const [px, py] of PONTOS_DA_PEDRA) g.lineTo(px, py);
         g.closePath();
         g.fillStyle = "#a49c90";
         g.fill();
@@ -718,7 +818,7 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         continue;
       }
       g.lineCap = "round";
-      for (const [cor, l] of [[VISUAL.tinta, 8], ["#e9d3a4", 4]] as const) {
+      for (const [cor, l] of TRACOS_DA_FLECHA) {
         g.strokeStyle = cor;
         g.lineWidth = l;
         g.beginPath();
@@ -748,17 +848,19 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
     if (k >= 1 || !dele || !pego) return void (lingua = null);
     const lado = dele.virado ? -1 : 1;
     const altura = ALTURA[corpoDe(dele.peca)];
-    const boca = { x: dele.x + lado * altura * 0.52, y: dele.y - altura * 0.74 };
+    const bocaX = dele.x + lado * altura * 0.52;
+    const bocaY = dele.y - altura * 0.74;
     const vai = Math.min(1, k / 0.32);
-    const ponta = { x: boca.x + (pego.x - boca.x) * vai, y: boca.y + (pego.y - 50 - boca.y) * vai };
+    const pontaX = bocaX + (pego.x - bocaX) * vai;
+    const pontaY = bocaY + (pego.y - 50 - bocaY) * vai;
     g.save();
     g.lineCap = "round";
-    for (const [cor, l] of [[VISUAL.tinta, 11], ["#e87f8c", 7]] as const) {
+    for (const [cor, l] of TRACOS_DA_LINGUA) {
       g.strokeStyle = cor;
       g.lineWidth = l;
       g.beginPath();
-      g.moveTo(boca.x, boca.y);
-      g.quadraticCurveTo((boca.x + ponta.x) / 2, Math.max(boca.y, ponta.y) + 22 * Math.sin(k * 9), ponta.x, ponta.y);
+      g.moveTo(bocaX, bocaY);
+      g.quadraticCurveTo((bocaX + pontaX) / 2, Math.max(bocaY, pontaY) + 22 * Math.sin(k * 9), pontaX, pontaY);
       g.stroke();
     }
     g.restore();
@@ -798,20 +900,32 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
 
   function desenhar(q: Tique): void {
     passarTempo(q.dt);
+    // A câmera anda antes de pintar: assim o recorte abaixo já é o lugar que este quadro vai mostrar.
+    seguir(q.calmo);
+    const caixaDaRolagem = o.rolagem;
+    if (caixaDaRolagem && caixaDaRolagem.scrollWidth > caixaDaRolagem.clientWidth + 4) {
+      visX0 = (caixaDaRolagem.scrollLeft / caixaDaRolagem.scrollWidth) * W;
+      visX1 = visX0 + (caixaDaRolagem.clientWidth / caixaDaRolagem.scrollWidth) * W;
+    } else {
+      visX0 = 0;
+      visX1 = W;
+    }
     const g = q.ctx;
     escala = canvas.width / W;
     letra = Math.max(1, Math.min(1.7, 860 / q.largura));
-    const chave = `${canvas.width}`;
-    if (chao?.chave !== chave) chao = { imagem: pintarCampo(terra, terreno, canvas.width), chave };
+    if (chao?.chave !== canvas.width) chao = { imagem: pintarCampo(terra, terreno, canvas.width), chave: canvas.width };
     g.setTransform(escala, 0, 0, escala, 0, 0);
     if (treme > relogio && !q.calmo) g.translate(Math.sin(relogio) * 4, Math.cos(relogio * 1.3) * 3);
     g.drawImage(chao.imagem, 0, 0, W, H);
-    bandeirasDosLados(g, q.calmo ? 0 : q.t);
+    bandeirasDosLados(g, q.calmo ? 0 : q.t, visX0, visX1);
 
     if (arrumando) {
       if (arrumando.porNoCampo) {
         const brilho = q.calmo ? 0.26 : 0.22 + Math.sin(q.t / 260) * 0.1;
-        pintarCasas(g, TODAS_AS_CASAS.filter((c) => casaDoJogador(terra, c)), `rgba(255, 243, 160, ${brilho})`);
+        if (!casasDoJogador || casasDoJogador.terra !== terra) {
+          casasDoJogador = { terra, lista: TODAS_AS_CASAS.filter((c) => casaDoJogador(terra, c)) };
+        }
+        pintarCasas(g, casasDoJogador.lista, `rgba(255, 243, 160, ${brilho})`);
       }
       if (arrumando.alcance) pintarCasas(g, arrumando.alcance, "#ffffff3a");
       if (arrumando.escolhida != null) pintarCasas(g, [arrumando.escolhida], "#fff3a0", 6);
@@ -828,22 +942,62 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
       }
     }
 
-    const porCima: Array<() => void> = [];
-    const camadas = [
-      ...enfeitesDoCampo(g, terra, terreno, mel),
-      ...[...bonecos.values()].filter((b) => !b.sumiu).map((b) => ({ y: b.y, pintar: () => pintarBoneco(q, b, porCima) })),
-    ].sort((a, b) => a.y - b.y);
-    for (const c of camadas) c.pintar();
-    for (const pintar of porCima) pintar();
-    if (!q.calmo) arDoCampo(g, terreno, q.t);
+    // Fila de profundidade sem montar lista nova por quadro: enfeites (já ordenados uma vez só) e
+    // bonecos (ordenados no arranjo reutilizado) se misturam pelo y, enfeite primeiro no empate —
+    // a mesma ordem de antes. Quem está fora da vista não é pintado (o estado dele já foi resolvido).
+    nPorCima = 0;
+    if (!enfeites || enfeites.terra !== terra || enfeites.mel !== mel || enfeites.g !== g) {
+      enfeites = { terra, mel, g, lista: enfeitesDoCampo(g, terra, terreno, mel).sort(porY) };
+    }
+    const listaDeEnfeites = enfeites.lista;
+    visiveis.length = 0;
+    for (const b of bonecos.values()) if (!b.sumiu) visiveis.push(b);
+    visiveis.sort(porY);
+    let iEnfeite = 0;
+    let iVisivel = 0;
+    while (iEnfeite < listaDeEnfeites.length || iVisivel < visiveis.length) {
+      const enfeite = iEnfeite < listaDeEnfeites.length ? listaDeEnfeites[iEnfeite] : null;
+      const visivel = iVisivel < visiveis.length ? visiveis[iVisivel] : null;
+      if (enfeite && (!visivel || enfeite.y <= visivel.y)) {
+        iEnfeite++;
+        if (enfeite.x === undefined || naVista(enfeite.x, MARGEM_DO_ENFEITE)) enfeite.pintar();
+      } else if (visivel) {
+        iVisivel++;
+        pintarBoneco(q, visivel);
+      }
+    }
+    for (let i = 0; i < nPorCima; i++) {
+      const s = porCima[i]!;
+      if (s.eTombo) {
+        g.save();
+        g.globalAlpha = s.alfa;
+        galo(g, s.cx, s.cy, s.giro, s.b.virado, 1.15);
+        carrossel(g, s.b.peca.especie, s.cx, s.cy, s.giro, true, 1.2);
+        g.restore();
+        nuvemDeSaida(g, s.x, s.y, s.t);
+      } else {
+        pintarPlaca(g, s.b, s.x);
+      }
+    }
+    if (!q.calmo) arDoCampo(g, terreno, q.t, visX0, visX1);
     const setas = arrumando?.setas ?? [];
     for (const s of setas) pintarSeta(g, s, setas.length === 1);
     pintarFlechas(g);
     pintarLingua(g);
 
-    estouros = estouros.filter((e) => relogio - e.desde < 260);
+    let ficamEstouros = 0;
+    for (let r = 0; r < estouros.length; r++) {
+      const e = estouros[r]!;
+      if (relogio - e.desde < 260) estouros[ficamEstouros++] = e;
+    }
+    estouros.length = ficamEstouros;
     for (const e of estouros) estouro(g, e.x, e.y, e.tamanho, (relogio - e.desde) / 260);
-    textos = textos.filter((n) => relogio - n.desde < 1_100);
+    let ficamTextos = 0;
+    for (let r = 0; r < textos.length; r++) {
+      const n = textos[r]!;
+      if (relogio - n.desde < 1_100) textos[ficamTextos++] = n;
+    }
+    textos.length = ficamTextos;
     for (const n of textos) {
       const k = (relogio - n.desde) / 1_100;
       if (k < 0) continue;
@@ -865,7 +1019,6 @@ export function criarCenaTabuleiro(canvas: HTMLCanvasElement, inicial: Luta, o: 
         g.globalAlpha = 1;
       }
     }
-    seguir(q.calmo);
   }
 
   const noCenario = (x: number, y: number) => casaNoPonto({ x: (x / canvas.clientWidth) * W, y: (y / canvas.clientHeight) * H }, terra);
@@ -905,7 +1058,7 @@ function monteDeTerra(g: CanvasRenderingContext2D, x: number, y: number, r: numb
   g.save();
   g.strokeStyle = VISUAL.tinta;
   g.lineWidth = 3;
-  for (const [cor, k] of [["#7a5230", 1], ["#9a6b40", 0.66]] as const) {
+  for (const [cor, k] of TRACOS_DA_TERRA) {
     g.beginPath();
     g.ellipse(x, y, r * k, r * 0.34 * k, 0, Math.PI, 0);
     g.quadraticCurveTo(x, y + r * 0.3 * k, x - r * k, y);

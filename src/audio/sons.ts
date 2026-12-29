@@ -4,7 +4,7 @@
  * Um som é uma lista de notas. Para mudar um timbre, mexa aqui; não precisa saber Web Audio.
  * Volumes e timbres são PROVISÓRIOS até Áureo ouvir e validar.
  */
-import type { SpeciesId } from "../core/game";
+import type { AjudanteId, SpeciesId } from "../core/game";
 import type { VilaoId } from "../core/viloes";
 
 export interface Nota {
@@ -111,6 +111,37 @@ export const SONS_VILAO: Record<VilaoId, Som> = {
     { onda: "sine", curva: [[0, 240], [0.3, 900], [0.36, 300]], dura: 0.38, volume: 0.35 },
     { onda: "ruido", dura: 0.34, volume: 0.2, filtro: ["bandpass", 1_600, 3] },
     { onda: "sawtooth", curva: [[0, 95], [0.2, 125], [0.5, 60]], dura: 0.55, volume: 0.6, em: 0.42, filtro: ["lowpass", 460, 4] },
+  ],
+};
+
+/** As vozes dos seis ajudantes, para quando a pessoa toca neles na vila. */
+export const SONS_AJUDANTE: Record<AjudanteId, Som> = {
+  /** capivara: hum baixinho e calmo */
+  capivara: [
+    { onda: "sine", curva: [[0, 185], [0.5, 165]], dura: 0.55, volume: 0.4, vibrato: [4, 6], filtro: ["lowpass", 700, 1] },
+    { onda: "ruido", dura: 0.3, volume: 0.1, em: 0.08, filtro: ["lowpass", 600, 1] },
+  ],
+  /** castor: roendo madeira, toc toc toc */
+  castor: [0, 0.11, 0.22, 0.33, 0.44].flatMap((em): Nota[] => [
+    { onda: "triangle", curva: [[0, 320], [0.04, 180]], dura: 0.06, volume: 0.35, em },
+    { onda: "ruido", dura: 0.05, volume: 0.16, em, filtro: ["bandpass", 1_600, 1] },
+  ]),
+  /** esquilo: guinchos fininhos */
+  esquilo: [0, 0.12, 0.24].map((em): Nota => ({
+    onda: "square", curva: [[0, 1_700], [0.06, 2_400], [0.1, 1_900]], dura: 0.11, volume: 0.28, em, filtro: ["bandpass", 2_400, 1.5],
+  })),
+  /** jumento: iôôô, descendo e reclamando */
+  jumento: [
+    { onda: "sawtooth", curva: [[0, 310], [0.35, 260], [0.7, 180], [1, 240]], dura: 1.05, volume: 0.4, tremor: 16, filtro: ["bandpass", 800, 2] },
+  ],
+  /** macaco: tagarelice rápida */
+  macaco: [0, 0.09, 0.18, 0.27, 0.36, 0.45].map((em): Nota => ({
+    onda: "square", curva: [[0, 700 - em * 500], [0.05, 520 - em * 400]], dura: 0.07, volume: 0.3, em, filtro: ["bandpass", 1_300, 2],
+  })),
+  /** preguiça: bocejo bem devagar */
+  preguica: [
+    { onda: "sine", curva: [[0, 520], [0.8, 380], [1.3, 300]], dura: 1.35, volume: 0.38, filtro: ["lowpass", 900, 1] },
+    { onda: "ruido", dura: 0.8, volume: 0.08, em: 0.15, filtro: ["lowpass", 500, 1] },
   ],
 };
 

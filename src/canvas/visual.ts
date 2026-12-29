@@ -11,7 +11,10 @@ export const VISUAL = {
   papel: "#fffdf3",
   cor: { jogador: "#3b7dd8", aliado: "#35b38a", rival: "#d8372a", neutro: "#cdbb8f" },
 
-  /** Acima de 2, o celular gasta bateria e ninguém nota. */
+  /**
+   * Acima de 2, o celular gasta bateria e ninguém nota. É só o teto global: em tela pequena o
+   * palco (palco.ts) usa um teto efetivo menor, sem mudar este valor.
+   */
   densidadeMax: 2,
 
   /**

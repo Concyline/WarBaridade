@@ -16,20 +16,23 @@
  * Navegador só libera som depois de um toque ou tecla. Antes disso (ou sem Web Audio) as chamadas
  * não dão erro: efeito se perde, e a música pedida começa quando o som liberar.
  */
-import type { SpeciesId } from "../core/game";
+import type { AjudanteId, SpeciesId } from "../core/game";
 import type { VilaoId } from "../core/viloes";
 import { criarInstrumentos, type Instrumento, type InstrumentoId } from "./instrumentos";
 import {
   FINS, lerSecao, MOTIVOS, MUSICAS, TOQUES, VOLUME_MUSICA,
   type FimId, type MusicaId, type NotaDaMusica, type Secao, type ToqueId,
 } from "./musica";
-import { ESPERA_MS, SONS_EFEITO, SONS_ESPECIE, SONS_VILAO, VOLUME_GERAL, type EfeitoId, type Nota, type Som } from "./sons";
+import { ESPERA_MS, SONS_AJUDANTE, SONS_EFEITO, SONS_ESPECIE, SONS_VILAO, VOLUME_GERAL, type EfeitoId, type Nota, type Som } from "./sons";
 
 const CHAVE = "warbaridade:mudo";
 const CHAVE_MUSICA = "warbaridade:mudo-musica";
 /** Só estes segundos de música ficam agendados: criar uma faixa inteira de uma vez engasga celular fraco. */
 const ADIANTE = 1.6;
 const DE_QUANTO_EM_QUANTO_MS = 250;
+/** Teto de notas de efeito novas por janela: o throttle por chave sozinho deixa passar centenas por segundo se várias chaves disparam juntas. O clique nunca é cortado. */
+const VOZES_MAX = 32;
+const JANELA_VOZES_MS = 500;
 const QUASE_ZERO = 0.0001;
 
 function lerMudo(chave: string): boolean {
@@ -57,7 +60,8 @@ interface FaixaTocando {
   id: MusicaId;
   bus: GainNode;
   camadas: GainNode[];
-  relogio: ReturnType<typeof setInterval>;
+  /** Null com o contexto suspenso: o relógio não acorda à toa nem agenda nota. */
+  relogio: ReturnType<typeof setInterval> | null;
   /** Qual seção vem agora, qual nota dela, e quando ela começou. */
   secao: number;
   nota: number;
@@ -70,6 +74,9 @@ export class Audio {
   #chiado: AudioBuffer | null = null;
   #mudo = lerMudo(CHAVE);
   #ultimo = new Map<string, number>();
+  /** Janela fixa do teto de vozes (#tocar), no relógio do áudio. */
+  #janelaVozes = -Infinity;
+  #vozes = 0;
   #ouvintes = new Set<(mudo: boolean) => void>();
 
   /** Música: volume e mudo em `#saidaMusica`; `#fundo` é a faixa, que abaixa quando um bicho fala. */
@@ -120,6 +127,8 @@ export class Audio {
       this.#saidaMusica = saidaMusica;
       this.#fundo = fundo;
       this.#instrumentos = criarInstrumentos(ctx, chiado);
+      // Suspender/retomar (aba oculta, interrupção do iPhone) pausa e religa o agendamento da música.
+      ctx.onstatechange = () => this.#aoMudarEstado();
       this.#comecar();
       if (ctx.state !== "running") void ctx.resume().catch(() => {});
     } catch {
@@ -173,6 +182,11 @@ export class Audio {
     return this.#tocar(`especie:${id}`, { ...SONS_ESPECIE, ...SONS_VILAO }[id], ESPERA_MS.especie);
   }
 
+  /** Som-assinatura de um ajudante, quando a pessoa toca nele na vila. */
+  ajudante(id: AjudanteId): boolean {
+    return this.#tocar(`ajudante:${id}`, SONS_AJUDANTE[id], ESPERA_MS.especie);
+  }
+
   efeito(id: EfeitoId): boolean {
     return this.#tocar(id, SONS_EFEITO[id], ESPERA_MS[id] ?? ESPERA_MS.padrao);
   }
@@ -182,7 +196,15 @@ export class Audio {
     if (!ctx || this.#mudo || ctx.state !== "running") return false;
     const agora = ctx.currentTime * 1_000;
     if (agora - (this.#ultimo.get(chave) ?? -Infinity) < esperaMs) return false;
+    // Teto global de notas novas: sem isto, chaves diferentes juntas passam do throttle uma da outra.
+    // Rejeitado não marca #ultimo, então o som pode tocar quando a janela virar; o clique nunca é cortado.
+    if (agora - this.#janelaVozes >= JANELA_VOZES_MS) {
+      this.#janelaVozes = agora;
+      this.#vozes = 0;
+    }
+    if (chave !== "clique" && this.#vozes + som.length > VOZES_MAX) return false;
     this.#ultimo.set(chave, agora);
+    this.#vozes += som.length;
     if (chave !== "clique") this.#abaixar(0.6, ctx.currentTime + 0.4);
     for (const nota of som) this.#nota(ctx, nota);
     return true;
@@ -307,21 +329,29 @@ export class Audio {
     const inicio = Math.max(ctx.currentTime + 0.25, this.#ocupadaAte);
     bus.gain.setValueAtTime(0, inicio - 0.05);
     bus.gain.linearRampToValueAtTime(1, inicio + 0.3);
-    const f: FaixaTocando = { id, bus, camadas, secao: 0, nota: 0, inicio, relogio: setInterval(() => this.#agendar(f), DE_QUANTO_EM_QUANTO_MS) };
+    const f: FaixaTocando = { id, bus, camadas, secao: 0, nota: 0, inicio, relogio: null };
     this.#tocando = f;
-    this.#agendar(f);
+    // Com o contexto suspenso, quem liga o relógio (e agenda) é a volta a "running" (#aoMudarEstado).
+    if (ctx.state === "running") this.#ligarRelogio(f);
   }
 
   #agendar(f: FaixaTocando): void {
+    const ctx = this.#ctx;
+    // Sem o que tocar (contexto suspenso/interrompido ou faixa já parada), o relógio se aposenta:
+    // o currentTime fica congelado, então nada se perde — a volta a "running" reagenda daqui.
+    if (!ctx || this.#tocando !== f || ctx.state !== "running") {
+      this.#pausarRelogio(f);
+      return;
+    }
     const { secoes, repeteDe } = MUSICAS[f.id];
-    const ate = this.#ctx!.currentTime + ADIANTE;
+    const ate = ctx.currentTime + ADIANTE;
     for (;;) {
       const { notas, dura } = ler(secoes[f.secao]!);
       for (; f.nota < notas.length; f.nota++) {
         const n: NotaDaMusica = notas[f.nota]!;
         if (f.inicio + n.t > ate) return;
         // Celular que travou não toca as notas atrasadas todas juntas.
-        if (f.inicio + n.t > this.#ctx!.currentTime) this.#instrumentos![n.inst](f.inicio + n.t, n.hz, n.d, n.vol, f.camadas[n.camada - 1]!);
+        if (f.inicio + n.t > ctx.currentTime) this.#instrumentos![n.inst](f.inicio + n.t, n.hz, n.d, n.vol, f.camadas[n.camada - 1]!);
       }
       if (f.inicio + dura > ate) return;
       f.inicio += dura;
@@ -330,12 +360,33 @@ export class Audio {
     }
   }
 
+  /** O contexto voltou a tocar (ou parou): religa ou aposenta só o relógio, sem trocar a faixa. */
+  #aoMudarEstado(): void {
+    const f = this.#tocando;
+    if (!f || !this.#ctx) return;
+    if (this.#ctx.state === "running") this.#ligarRelogio(f);
+    else this.#pausarRelogio(f);
+  }
+
+  #ligarRelogio(f: FaixaTocando): void {
+    if (f.relogio || this.#tocando !== f) return;
+    f.relogio = setInterval(() => this.#agendar(f), DE_QUANTO_EM_QUANTO_MS);
+    this.#agendar(f);
+  }
+
+  #pausarRelogio(f: FaixaTocando): void {
+    const relogio = f.relogio;
+    if (!relogio) return;
+    clearInterval(relogio);
+    f.relogio = null;
+  }
+
   /** Some em mais ou menos três vezes `some`, a partir de `quando`. */
   #parar(some: number, quando = 0): void {
     const f = this.#tocando;
     if (!f) return;
     this.#tocando = null;
-    clearInterval(f.relogio);
+    this.#pausarRelogio(f);
     const inicio = Math.max(quando, this.#ctx!.currentTime);
     f.bus.gain.cancelScheduledValues(inicio);
     f.bus.gain.setTargetAtTime(0, inicio, some);

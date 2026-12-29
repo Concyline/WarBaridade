@@ -76,11 +76,27 @@ export function letreiro(ctx: Ctx, texto: string, x: number, y: number, tamanho:
   ctx.fillText(texto, x, y);
 }
 
+/** Larguras já medidas: nomes de prédios/terras se repetem a cada quadro, e medir texto é caro. */
+const largurasDeTexto = new Map<string, number>();
+const MAX_LARGURAS = 200;
+
 export function plaquinha(ctx: Ctx, texto: string, x: number, y: number, tamanho = 13): number {
   ctx.font = `800 ${tamanho}px ${VISUAL.fonte}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const w = ctx.measureText(texto).width + 12;
+  const chave = `${tamanho}|${texto}`;
+  // Com a fonte ainda carregando, a largura medida é a do substituto: não cacheia senão
+  // a placa fica com a largura errada depois que a fonte chega.
+  const carregandoFontes = typeof document !== "undefined" && document.fonts?.status === "loading";
+  let largura = carregandoFontes ? undefined : largurasDeTexto.get(chave);
+  if (largura === undefined) {
+    largura = ctx.measureText(texto).width;
+    if (!carregandoFontes) {
+      if (largurasDeTexto.size >= MAX_LARGURAS) largurasDeTexto.clear();
+      largurasDeTexto.set(chave, largura);
+    }
+  }
+  const w = largura + 12;
   const h = tamanho + 6;
   ctx.fillStyle = "#3b2214e0";
   ctx.beginPath();

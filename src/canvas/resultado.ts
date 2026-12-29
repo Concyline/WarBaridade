@@ -13,7 +13,7 @@ import { pintarHeroi } from "./tabuleiro";
 export interface NaFoto { heroi: SpeciesId; caiu: boolean }
 
 export function criarCenaDoResultado(canvas: HTMLCanvasElement, bando: readonly NaFoto[], venceu: boolean, terreno: Terreno): { destruir(): void } {
-  void carregarSprites();
+  void carregarSprites(bando.map((m) => m.heroi));
   void carregarMovimentos(bando.map((m) => m.heroi));
   const fundo = criarCache();
   const clima = climaDe(terreno);

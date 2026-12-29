@@ -36,6 +36,7 @@ export function TelaAldeia({ jogo, jogada, passo, formato, avisos, janela, abrir
         onPredio={(id) => abrir({ tipo: "predio", id })}
         onHeroi={(quem) => abrir({ tipo: "heroi", quem })}
         onPresente={() => { if (!ocupado) void jogada({ tipo: "presenteDoDia" }); }}
+        onEscalarAjudante={(ajudante, lugar) => { if (!ocupado) void jogada({ tipo: "mandarAjudante", ajudante, lugar }); }}
         onNada={fechar}
       />
 
